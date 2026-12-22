@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bilanDe, classement, comparer, courbePoints, dansPeriode, fiche, manchesJouees, parMoment, progression, records, series } from '../ui/tracker.js';
+import { bilanDe, classement, comparer, courbePoints, dansPeriode, fiche, manchesJouees, parMoment, progression, records, series, joueEn } from '../ui/tracker.js';
 
 const p = (quand, nous, eux, kills = 5, morts = 5, plus = {}) => ({ partie: quand, date_ms: new Date(quand).getTime(), map: 'Bank', resultat: { manches: nous + eux, nous, eux, kills, morts, degats: kills * 100, ...plus } });
 const jours = (n, f) => Array.from({ length: n }, (_, i) => f(`2026-12-${String(i + 1).padStart(2, '0')}T20:00`, i));
@@ -60,4 +60,9 @@ test('comparaison : le meilleur, l\'égalité, et pas de points sans classement'
   assert.deepEqual(l.map((x) => [x.nom, x.mieux]), [['Points', 'lui'], ['KD', 'toi'], ['Victoires', ''], ['Kills par partie', 'toi']]);
   assert.equal(comparer(st(0, 1, 1), st(3000, 1, 1))[0].nom, 'KD');
   assert.deepEqual(comparer(null, st(1, 1, 1)), []);
+});
+
+test('opérateurs par camp : un camp inconnu ne compte pas', () => {
+  const c = joueEn([{ op: 'Ash', attaque: true }, { op: 'Doc', attaque: false }, { op: 'Mute', attaque: null }, { op: null, attaque: true }]);
+  assert.deepEqual([[...c.attaque], [...c.defense]], [['Ash'], ['Doc']]);
 });

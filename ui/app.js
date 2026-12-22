@@ -3,8 +3,8 @@ import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
 import { creerVue3d, chargerPlan, slug } from './vue3d.js';
 import { ouvrirRevoir } from './revoir3d.js';
-import { bilanDe, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, fiche, manchesJouees, parMoment, progression, records, series } from './tracker.js';
-import { cartesMaps, comparaison, detailPartie, dessinerCourbe, faitsMarquants, ficheHtml, graphiqueTemps, pointsProgres, pointsRang, rangCourbe, tableauClassement, tableOperateurs } from './tracker-vues.js';
+import { bilanDe, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, fiche, joueEn, manchesJouees, parMoment, progression, records, series } from './tracker.js';
+import { cartesMaps, comparaison, detailPartie, dessinerCourbe, faitsMarquants, ficheHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
 import { aRevoir, filtrer, issue as issuePartie } from './parties.js';
 import { choisirMoments } from './bestof.js';
@@ -2154,6 +2154,7 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.6.0': [{ icone: 'courbe', titre: 'Tes parties, map par map', texte: 'Dans le tracker, choisis une map pour voir tes dernières parties dessus. Les opérateurs se trient en attaque ou en défense.' }],
   '1.5.0': [
     { icone: 'courbe', titre: 'Le coach surveille tes sessions', texte: 'Il te dit si tu perds surtout après deux défaites de suite, ou quand tu joues trop longtemps.' },
     { icone: 'duo', titre: 'Quelle équipe est la plus forte ?', texte: 'Le tableau en jeu (Ctrl+X) montre le rang et le KD moyens des deux équipes.' },
@@ -2388,7 +2389,7 @@ async function afficherProfilR6() {
 }
 
 /* ---------- Tracker : onglets, progression, fiches, historique ---------- */
-const tk = { onglet: 'resume', mesure: '', jours: '', toutes: [], parties: [], points: [], manches: [], lieux: [], map: '', op: '', tri: 'manches', vues: 20, ouverte: '' };
+const tk = { onglet: 'resume', mesure: '', camp: '', jours: '', toutes: [], parties: [], points: [], manches: [], lieux: [], map: '', op: '', tri: 'manches', vues: 20, ouverte: '' };
 const TK_SECTIONS = ['progres', 'coach', 'impact', 'temps', 'saisons', 'maps', 'chaleur', 'operateurs', 'historique', 'potes', 'duos'];
 function viderTracker() {
   r6.demande++;
@@ -2460,13 +2461,17 @@ $('#tk-mesures').addEventListener('click', (e) => {
   const b = e.target.closest('[data-mesure]');
   if (b) { tk.mesure = b.dataset.mesure; afficherProgres(); }
 });
-$('#tk-faits').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-aller-partie]');
-  if (!b) return;
-  tk.ouverte = b.dataset.allerPartie;
+/** Ouvre une partie dans l'historique, dépliée */
+function allerPartie(partie) {
+  tk.ouverte = partie;
   tk.vues = Math.max(tk.vues, tk.parties.findIndex((p) => p.partie === tk.ouverte) + 1);
   choisirOngletTracker('parties');
   afficherHistorique(r6.choisi, r6.demande).then(() => document.querySelector('.tk-detail')?.previousElementSibling.scrollIntoView({ block: 'center' }));
+}
+$('#tk-faits').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-aller-partie]');
+  if (!b) return;
+  allerPartie(b.dataset.allerPartie);
 });
 
 function afficherFiches() {
@@ -2475,10 +2480,15 @@ function afficherFiches() {
   if (!operateurs.some((o) => o.nom === tk.op)) tk.op = operateurs[0]?.nom || '';
   $('#tk-maps').innerHTML = cartesMaps(maps, tk.map);
   $('#tk-fiche-map').innerHTML = ficheHtml(fiche(tk.manches, 'map', tk.map), 'map');
-  $('#tk-ops').innerHTML = tableOperateurs(operateurs, tk.tri, tk.op);
+  const surMap = tk.parties.filter((p) => p.map === tk.map && p.resultat);
+  $('#tk-parties-map').hidden = !surMap.length;
+  $('#tk-parties-map').innerHTML = partiesMap(tk.map, surMap);
+  $('#tk-ops').innerHTML = tableOperateurs(operateurs, tk.tri, tk.op, tk.camp, joueEn(tk.manches));
   $('#tk-fiche-op').innerHTML = ficheHtml(fiche(tk.manches, 'op', tk.op), 'op');
 }
 $('#r6-maps').addEventListener('click', (e) => {
+  const p = e.target.closest('[data-aller-partie]');
+  if (p) return allerPartie(p.dataset.allerPartie);
   const b = e.target.closest('[data-fiche-map]');
   if (!b) return;
   tk.map = b.dataset.ficheMap;
@@ -2488,12 +2498,13 @@ $('#r6-maps').addEventListener('click', (e) => {
   if (chaleur.map !== tk.map && chaleur.manches.some((m) => m.map === tk.map && m.lieux.length)) { chaleur.map = tk.map; dessinerChaleur(); }
 });
 $('#r6-operateurs').addEventListener('click', (e) => {
-  const op = e.target.closest('[data-fiche-op]'), tri = e.target.closest('[data-tri]');
+  const op = e.target.closest('[data-fiche-op]'), tri = e.target.closest('[data-tri]'), camp = e.target.closest('[data-camp-op]');
   if (op) tk.op = op.dataset.ficheOp;
   else if (tri) tk.tri = tri.dataset.tri;
+  else if (camp) tk.camp = camp.dataset.campOp;
   else return;
   afficherFiches();
-  document.querySelector(op ? `[data-fiche-op="${CSS.escape(tk.op)}"]` : `[data-tri="${tk.tri}"]`)?.focus();
+  document.querySelector(op ? `[data-fiche-op="${CSS.escape(tk.op)}"]` : tri ? `[data-tri="${tk.tri}"]` : `[data-camp-op="${tk.camp}"]`)?.focus();
 });
 
 async function afficherHistorique(c, demande) {

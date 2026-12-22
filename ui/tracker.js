@@ -83,6 +83,12 @@ export function grouper(manches, cle) {
   return [...o.values()].sort((a, b) => b.manches - a.manches || a.nom.localeCompare(b.nom));
 }
 
+/** Opérateurs joués dans chaque camp : { attaque, defense }, deux ensembles de noms */
+export function joueEn(manches) {
+  const noms = (a) => new Set(manches.filter((m) => m.attaque === a && m.op).map((m) => m.op));
+  return { attaque: noms(true), defense: noms(false) };
+}
+
 /** Fiche d'une map ou d'un opérateur : `cle` = 'map' | 'op' */
 export function fiche(manches, cle, nom) {
   const l = manches.filter((m) => m[cle] === nom), camp = (a) => l.filter((m) => m.attaque === a);

@@ -64,12 +64,22 @@ export function cartesMaps(maps, choisie) {
 }
 
 const TRIS = { manches: (o) => o.jouees, kd: (o) => (o.manches >= 5 ? ratio(o.kills, o.morts) : -1), victoires: (o) => (o.connues >= 5 ? o.gagnees / o.connues : -1) };
-export function tableOperateurs(ops, tri, choisi) {
-  const l = [...ops].sort((a, b) => TRIS[tri](b) - TRIS[tri](a)), max = Math.max(1, ...ops.map((o) => o.jouees));
+export function tableOperateurs(ops, tri, choisi, camp, camps) {
+  const l = ops.filter((o) => !camp || camps[camp].has(o.nom)).sort((a, b) => TRIS[tri](b) - TRIS[tri](a)), max = Math.max(1, ...ops.map((o) => o.jouees));
   const tete = (cle, nom) => `<button data-tri="${cle}" class="${tri === cle ? 'actif' : ''}" aria-pressed="${tri === cle}">${nom}</button>`;
-  return `<div class="tk-op entete"><span></span><span>Opérateur</span>${tete('manches', 'Manches')}${tete('victoires', 'Gagnées')}${tete('kd', 'KD')}</div>
+  const choix = [['', 'Tous'], ['attaque', 'Attaque'], ['defense', 'Défense']].map(([c, nom]) => `<button data-camp-op="${c}" class="${c === camp ? 'actif' : ''}" aria-pressed="${c === camp}">${nom}</button>`).join('');
+  return `<div class="choix-duree tk-camp-op" aria-label="Camp">${choix}</div><div class="tk-op entete"><span></span><span>Opérateur</span>${tete('manches', 'Manches')}${tete('victoires', 'Gagnées')}${tete('kd', 'KD')}</div>
     ${l.map((o) => `<button class="tk-op${o.nom === choisi ? ' actif' : ''}" data-fiche-op="${esc(o.nom)}" aria-pressed="${o.nom === choisi}">${icone(o.nom)}<strong>${esc(o.nom)}</strong>
       <span class="tk-manches"><i style="width:${(60 * o.jouees) / max}%"></i>${o.jouees}</span><span>${pourcent(o.gagnees, o.connues)}</span><span>${kd(o)}</span></button>`).join('')}`;
+}
+
+/** Tes 6 dernières parties sur une map ; un clic ouvre la partie dans l'historique */
+export function partiesMap(nom, parties) {
+  const l = [...parties].sort((a, b) => b.date_ms - a.date_ms).slice(0, 6);
+  return `<h2>Tes dernières parties sur ${esc(nom)}</h2>${l.map((p) => {
+    const r = p.resultat, issue = r.nous > r.eux ? 'gagnee' : r.nous < r.eux ? 'perdue' : '', ops = [...new Set(r.operateurs.filter(Boolean))].slice(0, 3).map((o) => icone(o)).join('');
+    return `<button class="r6-partie ${issue}" data-aller-partie="${esc(p.partie)}" title="Voir le détail"><span class="discret">${jour(p.date_ms)}</span><b>${r.nous} – ${r.eux}</b><span>${r.partiel ? '' : `${r.kills} / ${r.morts} / ${r.assists}`}</span><span class="r6-ops">${ops}</span></button>`;
+  }).join('')}`;
 }
 
 /** Fiche d'une map (genre 'map') ou d'un opérateur (genre 'op') */
