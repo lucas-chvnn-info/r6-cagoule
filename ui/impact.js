@@ -25,3 +25,21 @@ export function conseilImpact(i) {
   if (i.survie < 0.2) return 'Tu survis à peu de manches : une fois ton kill fait, change de place.';
   return null;
 }
+
+const PREPARATION = 45, TRANCHE = 30, TRANCHES = 6;
+/** Kills et morts par tranche de 30 s d'action (la préparation ne compte pas ; tout ce qui dépasse 3 min va dans la dernière). null sous 20. */
+export function parTemps(manches, camp = '') {
+  const l = Array.from({ length: TRANCHES }, (_, i) => ({ de: i * TRANCHE, a: (i + 1) * TRANCHE, kills: 0, morts: 0 }));
+  for (const m of manches) {
+    if (camp && m.attaque !== (camp === 'attaque')) continue;
+    for (const x of m.lieux) l[Math.max(0, Math.min(TRANCHES - 1, Math.floor((x.t - PREPARATION) / TRANCHE)))][x.kill ? 'kills' : 'morts']++;
+  }
+  return l.reduce((t, x) => t + x.kills + x.morts, 0) >= 20 ? l : null;
+}
+const minutes = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+export const nomTranche = (x) => `${minutes(x.de)} – ${minutes(x.a)}`;
+/** La tranche où tu perds nettement plus de duels que tu n'en gagnes, sinon rien */
+export function conseilTemps(l) {
+  const pire = l?.filter((x) => x.morts >= 8 && x.morts > x.kills * 1.5).sort((a, b) => b.morts - b.kills - (a.morts - a.kills))[0];
+  return pire ? `Tu perds surtout tes duels entre ${minutes(pire.de)} et ${minutes(pire.a)} d'action : joue plus prudent à ce moment-là.` : null;
+}

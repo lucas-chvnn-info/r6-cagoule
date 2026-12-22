@@ -4,13 +4,14 @@ import { conseils } from './coach.js';
 import { creerVue3d, chargerPlan, slug } from './vue3d.js';
 import { ouvrirRevoir } from './revoir3d.js';
 import { bilanDe, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, fiche, manchesJouees, parMoment, progression, records, series } from './tracker.js';
-import { cartesMaps, comparaison, detailPartie, dessinerCourbe, faitsMarquants, ficheHtml, pointsProgres, pointsRang, rangCourbe, tableauClassement, tableOperateurs } from './tracker-vues.js';
+import { cartesMaps, comparaison, detailPartie, dessinerCourbe, faitsMarquants, ficheHtml, graphiqueTemps, pointsProgres, pointsRang, rangCourbe, tableauClassement, tableOperateurs } from './tracker-vues.js';
+import { nouveautesDepuis } from './nouveautes.js';
 import { aRevoir, filtrer, issue as issuePartie } from './parties.js';
 import { choisirMoments } from './bestof.js';
 import { creerChaleur, pointsDe, resumer } from './chaleur3d.js';
 import { NIVEAUX, calculer, comparer, resumerR6 } from './trophees.js';
 import { creerTrophees3d } from './trophees3d.js';
-import { impact, conseilImpact } from './impact.js';
+import { impact, conseilImpact, conseilTemps, parTemps } from './impact.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -2153,6 +2154,7 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.4.0': [{ icone: 'courbe', titre: 'Quand ça se joue', texte: 'Tes kills et tes morts selon le moment de la manche, en attaque et en défense.' }],
   '1.3.0': [
     { icone: 'duo', titre: 'Toi et tes potes', texte: 'Le classement entre vous : rang, points, KD et victoires. Clique sur un joueur pour vous comparer.' },
     { icone: 'courbe', titre: '7 jours, 30 jours ou tout', texte: 'Tout le tracker se recalcule sur la période choisie.' },
@@ -2171,7 +2173,7 @@ function afficherNouveautes() {
   const n = nouveautes.liste.length;
   const e = nouveautes.liste[nouveautes.etape];
   $('#nouveautes-etape').innerHTML = `<div class="nouveaute-icone">${ICONES_NOUVEAUTES[e.icone] || ''}</div>
-    <p class="nouveaute-version">Nouveau dans la ${esc(etat.version)}</p>
+    <p class="nouveaute-version">Nouveau dans la ${esc(e.version)}</p>
     <h2 id="nouveautes-titre">${esc(e.titre)}</h2>
     <p>${esc(e.texte)}</p>`;
   $('.nouveautes-points').innerHTML = nouveautes.liste.map((_, i) => `<span class="${i === nouveautes.etape ? 'actif' : ''}"></span>`).join('');
@@ -2186,8 +2188,8 @@ function montrerNouveautes() {
     vue = localStorage.getItem('versionVue');
     localStorage.setItem('versionVue', etat.version);
   } catch {}
-  const liste = (NOUVEAUTES[etat.version] || []).filter((e) => e.icone !== 'discord' || etat.discord);
-  if (!liste.length || vue === etat.version || !reglages?.assistant_fait) return;
+  const liste = nouveautesDepuis(NOUVEAUTES, vue, etat.version);
+  if (!liste.length || !reglages?.assistant_fait) return;
   Object.assign(nouveautes, { liste, etape: 0 });
   afficherNouveautes();
   $('#nouveautes').hidden = false;
@@ -2383,7 +2385,7 @@ async function afficherProfilR6() {
 
 /* ---------- Tracker : onglets, progression, fiches, historique ---------- */
 const tk = { onglet: 'resume', mesure: '', jours: '', toutes: [], parties: [], points: [], manches: [], lieux: [], map: '', op: '', tri: 'manches', vues: 20, ouverte: '' };
-const TK_SECTIONS = ['progres', 'coach', 'impact', 'saisons', 'maps', 'chaleur', 'operateurs', 'historique', 'potes', 'duos'];
+const TK_SECTIONS = ['progres', 'coach', 'impact', 'temps', 'saisons', 'maps', 'chaleur', 'operateurs', 'historique', 'potes', 'duos'];
 function viderTracker() {
   r6.demande++;
   for (const x of ['profil', 'barre-onglets', ...TK_SECTIONS]) $(`#r6-${x}`).hidden = true;
@@ -2627,7 +2629,9 @@ function afficherBilanR6(c) {
 // Ton impact dans les manches : ce que regardent les équipes pro
 let campImpact = '';
 function afficherImpact(manches) {
-  const zone = $('#r6-impact'), i = impact(manches, campImpact);
+  const zone = $('#r6-impact'), i = impact(manches, campImpact), temps = parTemps(manches, campImpact);
+  $('#r6-temps').hidden = !temps;
+  if (temps) $('#r6-temps').innerHTML = graphiqueTemps(temps, conseilTemps(temps));
   zone.hidden = !impact(manches);
   if (zone.hidden) return;
   const p = (x) => Math.round(x * 100), choix = [['', 'Les deux camps'], ['attaque', 'Attaque'], ['defense', 'Défense']];

@@ -1,6 +1,7 @@
 // Morceaux d'interface du tracker : reçoivent des chiffres (tracker.js), rendent du HTML. icone() et logoRang() viennent d'operateurs.js et rangs.js.
 import { slug } from './vue3d.js';
 import { ratio } from './tracker.js';
+import { nomTranche } from './impact.js';
 
 const { icone, logoRang, nomRang } = globalThis;
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -107,3 +108,11 @@ export function tableauClassement(l) {
       <span class="r6-rang">${logoRang(j.points ? j.stats.rang : 0, j.stats.saison, 22)}${j.points ? nomRang(j.stats.rang, j.stats.saison) : 'Non classé'}</span><span>${j.points || '–'}</span><span>${j.kd.toFixed(2)}</span><span>${j.victoires == null ? '–' : `${Math.round(100 * j.victoires)} %`}</span></${j.moi ? 'div' : 'button'}>`).join('')}</div>`;
 }
 export const comparaison = (l, lui) => `<div class="tk-duel"><div class="entete"><b>Toi</b><span></span><b>${esc(lui)}</b></div>${l.map((x) => `<div><b class="${x.mieux === 'toi' ? 'mieux' : ''}">${x.toi}</b><span>${x.nom}</span><b class="${x.mieux === 'lui' ? 'mieux' : ''}">${x.lui}</b></div>`).join('')}</div>`;
+
+/** Kills vers le haut, morts vers le bas, par tranche de 30 s d'action */
+export function graphiqueTemps(l, conseil) {
+  const max = Math.max(1, ...l.flatMap((x) => [x.kills, x.morts])), h = (n) => (80 * n) / max;
+  return `<div class="tk-temps-tete"><h2>Quand ça se joue</h2><span><i class="kill"></i>Kills</span><span><i class="mort"></i>Morts</span></div>
+    <div class="tk-temps">${l.map((x) => `<div title="${nomTranche(x)} d'action : ${pluriel(x.kills, 'kill')}, ${pluriel(x.morts, 'mort')}"><div class="haut"><small>${x.kills || ''}</small><i class="kill" style="height:${h(x.kills)}px"></i></div><div class="bas"><i class="mort" style="height:${h(x.morts)}px"></i><small>${x.morts || ''}</small></div><span>${nomTranche(x)}</span></div>`).join('')}</div>
+    ${conseil ? `<p class="im-conseil">${esc(conseil)}</p>` : ''}`;
+}
