@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { conseils } from '../ui/coach.js';
+import { conseilSession, conseils } from '../ui/coach.js';
 
 const map = (nom, gagnees, connues) => ({ nom, gagnees, connues, jouees: connues });
 const mort = (x, y) => ({ kill: false, moi: [x, y, 0], lui: null, headshot: false, t: 60 });
@@ -23,4 +23,28 @@ test('coach : opérateur rentable seulement s\'il se détache', () => {
   const op = (nom, kills, morts, manches) => ({ nom, kills, morts, manches });
   assert.equal(conseils({ maps: [], operateurs: [op('Ash', 30, 12, 20), op('Doc', 10, 12, 15), op('Mute', 11, 12, 15)] })[0].titre, 'Prends Ash plus souvent');
   assert.deepEqual(conseils({ maps: [], operateurs: [op('Ash', 12, 12, 20), op('Doc', 12, 12, 15), op('Mute', 12, 12, 15)] }), []);
+});
+
+const H = 36e5, soir = (jour, suite) => [...suite].map((c, i) => ({ date_ms: jour * 24 * H + i * H, resultat: { nous: c === 'v' ? 4 : 1, eux: c === 'v' ? 1 : 4 } }));
+const soirs = (n, suite) => Array.from({ length: n }, (_, i) => soir(i + 1, suite)).flat();
+
+test('coach : pause après deux défaites, seulement si ça se voit vraiment', () => {
+  const c = conseilSession(soirs(5, 'vvddddv'.slice(0, 6)));
+  assert.equal(c.titre, 'Fais une pause après 2 défaites');
+  assert.equal(c.detail, '0 % de victoires ensuite, contre 50 % sinon');
+  // Trop peu de parties, ou aucune différence
+  assert.equal(conseilSession(soirs(2, 'vvdddd')), null);
+  assert.equal(conseilSession(soirs(8, 'ddvddv')), null);
+  assert.equal(conseilSession([]), null);
+});
+
+test('coach : une nouvelle session remet les défaites à zéro', () => {
+  // Deux défaites le soir, victoire le lendemain : jamais « après deux défaites »
+  assert.equal(conseilSession(soirs(20, 'vdd')), null);
+});
+
+test('coach : session trop longue', () => {
+  const c = conseilSession(soirs(6, 'vvvvdvd'));
+  assert.equal(c.titre, 'Arrête-toi après 4 parties');
+  assert.equal(conseils(null, [], soirs(6, 'vvvvdvd'))[0].genre, 'pause');
 });

@@ -419,7 +419,7 @@ $('#ac-scene-nom').addEventListener('click', () => {
 });
 
 function afficherCoachAccueil(b, manches) {
-  const l = conseils(b, manches).slice(0, 3), zone = $('#ac-coach');
+  const l = conseils(b, manches, accueil.parties).slice(0, 3), zone = $('#ac-coach');
   zone.hidden = !l.length;
   zone.innerHTML = l.map((c, i) => carteConseil(c, i, true)).join('');
 }
@@ -2154,6 +2154,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.5.0': [
+    { icone: 'courbe', titre: 'Le coach surveille tes sessions', texte: 'Il te dit si tu perds surtout après deux défaites de suite, ou quand tu joues trop longtemps.' },
+    { icone: 'duo', titre: 'Quelle équipe est la plus forte ?', texte: 'Le tableau en jeu (Ctrl+X) montre le rang et le KD moyens des deux équipes.' },
+  ],
   '1.4.0': [{ icone: 'courbe', titre: 'Quand ça se joue', texte: 'Tes kills et tes morts selon le moment de la manche, en attaque et en défense.' }],
   '1.3.0': [
     { icone: 'duo', titre: 'Toi et tes potes', texte: 'Le classement entre vous : rang, points, KD et victoires. Clique sur un joueur pour vous comparer.' },
@@ -2583,7 +2587,7 @@ $('#pa-liste').addEventListener('click', (e) => {
 // Conseils du coach : un clic mène à la map concernée dans la carte de chaleur
 let coachListe = [];
 function afficherCoach(bilan, manches) {
-  coachListe = conseils(bilan, manches);
+  coachListe = conseils(bilan, manches, r6.choisi?.moi ? tk.parties : []);
   const zone = $('#r6-coach');
   zone.hidden = !coachListe.length;
   zone.innerHTML = coachListe.map((c, i) => carteConseil(c, i, c.map && manches.some((m) => m.map === c.map))).join('');
@@ -2596,6 +2600,7 @@ const COACH_ICONES = {
   ban: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
   map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>',
   mort: '<path d="M12 21s-7-6.3-7-11.5a7 7 0 0 1 14 0C19 14.700 12 21 12 21z"/><path d="M9.800 7.500l4.400 4.400M14.200 7.500l-4.400 4.400"/>',
+  pause: '<circle cx="12" cy="12" r="8.500"/><path d="M10 9v6M14 9v6"/>',
   camp: '<path d="M4 19V11M10 19V5M16 19v-6M21 19H3"/>',
 };
 $('#r6-coach').addEventListener('click', async (e) => {

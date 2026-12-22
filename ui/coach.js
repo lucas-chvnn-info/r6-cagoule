@@ -2,14 +2,38 @@
 // une map jouée 3 fois ne donne jamais un conseil.
 import { regrouper } from './chaleur3d.js';
 
+const PAUSE_MS = 2 * 36e5, LONGUE = 5, SUITE_MIN = 8, ECART = 0.12;
+
 const PARTIES_MIN = 5, MANCHES_MIN = 8, CAMP_MIN = 15, MORTS_MIN = 3;
 /** Taux ramené vers ta moyenne quand il y a peu de parties : 1 sur 5 pèse moins que 4 sur 20 */
 const prudent = (gagnees, total, moyen, poids) => (gagnees + poids * moyen) / (total + poids);
 const s = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 
-/** `bilan` : r6_bilan ; `manches` : r6_lieux. Renvoie [{ genre, titre, detail, map?, points?, operateur? }], 4 au plus. */
-export function conseils(bilan, manches = []) {
-  const out = [], maps = (bilan?.maps || []).filter((m) => m.connues >= PARTIES_MIN);
+/** Ce qui se passe après deux défaites de suite, ou quand la session s'allonge. Un conseil au plus, sinon rien.
+ *  Deux parties à plus de 2 h d'écart ne sont pas de la même session. */
+export function conseilSession(parties) {
+  const l = parties.filter((p) => p.resultat && p.resultat.nous !== p.resultat.eux).sort((a, b) => a.date_ms - b.date_ms);
+  const apres = [], fraiches = [], tard = [], tot = [];
+  let rang = 0, defaites = 0, avant = -Infinity;
+  for (const p of l) {
+    if (p.date_ms - avant > PAUSE_MS) rang = defaites = 0;
+    const g = p.resultat.nous > p.resultat.eux;
+    rang++;
+    (defaites >= 2 ? apres : fraiches).push(g);
+    (rang >= LONGUE ? tard : tot).push(g);
+    defaites = g ? 0 : defaites + 1;
+    avant = p.date_ms;
+  }
+  const taux = (x) => x.filter(Boolean).length / x.length, pct = (x) => `${Math.round(100 * taux(x))} %`;
+  const net = (a, b) => a.length >= SUITE_MIN && b.length >= SUITE_MIN && prudent(a.filter(Boolean).length, a.length, taux(b), 4) <= taux(b) - ECART;
+  if (net(apres, fraiches)) return { genre: 'pause', titre: 'Fais une pause après 2 défaites', detail: `${pct(apres)} de victoires ensuite, contre ${pct(fraiches)} sinon` };
+  if (net(tard, tot)) return { genre: 'pause', titre: `Arrête-toi après ${LONGUE - 1} parties`, detail: `${pct(tard)} de victoires ensuite, contre ${pct(tot)} avant` };
+  return null;
+}
+
+/** `bilan` : r6_bilan ; `manches` : r6_lieux ; `parties` : r6_historique. Renvoie [{ genre, titre, detail, map?, points?, operateur? }], 4 au plus. */
+export function conseils(bilan, manches = [], parties = []) {
+  const session = conseilSession(parties), out = session ? [session] : [], maps = (bilan?.maps || []).filter((m) => m.connues >= PARTIES_MIN);
   const connues = maps.reduce((t, m) => t + m.connues, 0), moyen = connues ? maps.reduce((t, m) => t + m.gagnees, 0) / connues : 0.5;
   if (maps.length >= 3) {
     const tri = maps.map((m) => ({ m, v: prudent(m.gagnees, m.connues, moyen, 4) })).sort((a, b) => a.v - b.v);

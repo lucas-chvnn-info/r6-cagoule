@@ -31,6 +31,16 @@ function groupesDe(b, rencontres) {
   return out;
 }
 
+// Niveau d'une équipe : rang et KD moyens des joueurs dont Ubisoft donne les stats. Rien sous 3 joueurs connus.
+function niveauEquipe(joueurs, ubisoft) {
+  const l = joueurs.map((j) => ubisoft[j.pseudo]).filter(Boolean), classes = l.filter((s) => s.rang), duels = l.filter((s) => s.kills + s.morts >= 50);
+  const moyenne = (x) => x.reduce((t, v) => t + v, 0) / x.length;
+  return {
+    rang: classes.length >= 3 ? Math.round(moyenne(classes.map((s) => s.rang))) : null, saison: classes[0]?.saison ?? 0,
+    kd: duels.length >= 3 ? moyenne(duels.map((s) => s.kills / Math.max(1, s.morts))) : null,
+  };
+}
+
 // Rang : son logo seul (rangs.js), le nom au survol
 function badge(id, saison) {
   return `<span class="rang">${logoRang(id, saison, 18)}</span>`;
@@ -124,9 +134,12 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   // Bande du milieu : chaque manche (ton côté, gagnée ou perdue) et les totaux des deux équipes
   const chips = manches.map((m) => `<div class="m ${m.gagnee === true ? 'g' : m.gagnee === false ? 'p' : ''}">${m.attaque === true ? 'ATK' : m.attaque === false ? 'DEF' : '·'}<b>${m.gagnee === true ? 'G' : m.gagnee === false ? 'P' : '–'}</b>${m.manche}</div>`).join('');
   const total = (e, cle) => b.joueurs.filter((j) => j.equipe === e).reduce((s, j) => s + (cumul[j.pseudo][cle] || 0), 0);
+  const [nous, eux] = [monEquipe, 1 - monEquipe].map((e) => niveauEquipe(b.joueurs.filter((j) => j.equipe === e), ubiOk ? ubisoft : {}));
+  const paire = (nom, f) => `<div class="a">${nom}<b>${f(nous)}</b></div><div class="b">${nom}<b>${f(eux)}</b></div>`;
+  const niveaux = (nous.rang && eux.rang ? paire('Rang moyen', (n) => logoRang(n.rang, n.saison, 20)) : '') + (nous.kd != null && eux.kd != null ? paire('KD moyen', (n) => n.kd.toFixed(2)) : '');
   const totaux = `<div class="totaux">
     <div class="a">Kills<b>${total(monEquipe, 'k')}</b></div><div class="b">Kills<b>${total(1 - monEquipe, 'k')}</b></div>
-    <div class="a">Dégâts<b>${total(monEquipe, 'donnes')}</b></div><div class="b">Dégâts<b>${total(1 - monEquipe, 'donnes')}</b></div></div>`;
+    <div class="a">Dégâts<b>${total(monEquipe, 'donnes')}</b></div><div class="b">Dégâts<b>${total(1 - monEquipe, 'donnes')}</b></div>${niveaux}</div>`;
 
   cadre.innerHTML = `${haut(`${esc(b.map || '')} · ${b.debut ? 'Début de partie' : `Manche ${b.manche}`}`)}
     ${equipe(monEquipe, 'nous', b.nous)}
@@ -134,7 +147,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
     ${equipe(1 - monEquipe, 'eux', b.eux)}
     <div class="pied">D'après les replays de la partie : mis à jour à chaque fin de manche.${ubiOk
       ? ' Rang, KD et victoires : saison en cours (Ubisoft). Pic : meilleur rang vu par R6 Cagoule.'
-      : ' Tracker désactivé : rangs masqués (Rainbow Six → Réglages).'}</div>`;
+      : ' Tracker désactivé : rangs masqués (à activer dans les réglages).'}</div>`;
   cadre.classList.toggle('sans-ubi', !ubiOk);
   cadre.insertAdjacentHTML('beforeend', '<aside id="fiche" class="fiche" hidden></aside>');
   etat = { b, rencontres, ubisoft, ubiOk, cumul };
