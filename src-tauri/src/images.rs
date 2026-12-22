@@ -193,6 +193,11 @@ fn choisir_resultat(nom: &str, resultats: &[(u32, String)]) -> Option<u32> {
     }).map(|(id, _)| *id)
 }
 
+/// Rainbow Six Siege : numéro Steam connu, la recherche de Steam ne le renvoie pas toujours
+fn appid_connu(nom: &str) -> Option<u32> {
+    matches!(normaliser(nom).as_str(), "rainbowsixsiege" | "rainbowsixsiegex").then_some(359550)
+}
+
 fn url_steam(appid: u32) -> String {
     format!("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{appid}/library_600x900.jpg")
 }
@@ -277,7 +282,7 @@ pub fn chercher(stock: &Stockage, profils: &[Profil], forcer: Option<&str>) {
             garder(Path::new(ico), &fichier(stock, &p.nom, "icone"));
         }
         let mut urls = Vec::new();
-        if let Some(appid) = j.and_then(|j| j.steam) {
+        if let Some(appid) = j.and_then(|j| j.steam).or_else(|| appid_connu(&p.nom)) {
             if cache_steam(appid).is_some_and(|c| garder(&c, &jaquette)) {
                 continue;
             }
@@ -375,6 +380,11 @@ mod tests {
     fn recherche_steam() {
         let r = vec![(377560, "Tom Clancy's Rainbow Six® Siege - Ultra HD Texture Pack".to_string()), (359550, "Tom Clancy's Rainbow Six® Siege".to_string())];
         assert_eq!(choisir_resultat("Rainbow Six Siege", &r), Some(359550));
+        assert_eq!(appid_connu("Tom Clancy's Rainbow Six® Siege X"), Some(359550));
+        assert_eq!(appid_connu("Rainbow Six Extraction"), None);
+        // Réponse réelle de Steam sans le jeu : ni accès classé, ni pack de textures
+        let sans = [(5327540, "Ranked Access - Rainbow Six Siege".to_string()), (377560, "Tom Clancy's Rainbow Six® Siege - Ultra HD Texture Pack".to_string())];
+        assert_eq!(choisir_resultat("Rainbow Six Siege", &sans), None);
         assert_eq!(choisir_resultat("Apex Legends", &[(1172470, "Apex Legends™".into())]), Some(1172470));
         assert_eq!(choisir_resultat("Fortnite", &[(1, "Fortnite Skins Wallpaper Pack Deluxe".into())]), None);
     }
@@ -384,12 +394,12 @@ mod tests {
     fn steam_en_ligne() {
         let r = rechercher_steam(&["Rainbow Six Siege".into(), "Counter-Strike 2".into()]);
         assert_eq!(r.len(), 2, "réponse : {r:?}");
-        assert_eq!(choisir_resultat("Rainbow Six Siege", &r[0]), Some(359550), "{:?}", r[0]);
-        // Steam ne renvoie pas toujours Counter-Strike 2 : sans lui, aucune jaquette plutôt que celle d'un autre jeu
+        // La recherche de Steam oublie parfois le jeu lui-même : aucune jaquette alors, plutôt que celle d'un autre jeu
+        assert!(matches!(choisir_resultat("Rainbow Six Siege", &r[0]), None | Some(359550)), "{:?}", r[0]);
         assert!(matches!(choisir_resultat("Counter-Strike 2", &r[1]), None | Some(730)), "{:?}", r[1]);
         let f = std::env::temp_dir().join("r6-cagoule-jaquette.jpg");
         let _ = fs::remove_file(&f);
-        telecharger(&[(f.clone(), vec!["https://exemple.invalid/x.jpg".into(), url_steam(730)])]);
+        telecharger(&[(f.clone(), vec!["https://exemple.invalid/x.jpg".into(), url_steam(appid_connu("Rainbow Six Siege").unwrap())])]);
         let octets = fs::read(&f).expect("jaquette téléchargée");
         assert_eq!(type_image(&octets), Some("image/jpeg"));
         let _ = fs::remove_file(&f);
