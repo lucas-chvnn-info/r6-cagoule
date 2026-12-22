@@ -5,7 +5,8 @@ import { programmeGl } from './gl.js';
 import { creerCarte } from './carte3d.js';
 
 const escV = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const slug = (m) => (m || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+/** Nom de fichier d'une map dans cartes/ */
+export const slug = (m) => (m || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /* ---------- Matrices (colonnes d'abord, comme WebGL) ---------- */
 export const mul = (a, b) => {

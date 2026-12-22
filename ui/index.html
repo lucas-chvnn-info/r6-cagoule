@@ -32,6 +32,7 @@
     <nav>
       <button data-page="accueil" class="actif"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/></svg><span>Tableau de bord</span></button>
       <button data-page="r6"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span>Tracker</span></button>
+      <button data-page="parties"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span>Parties 3D</span></button>
       <button data-page="clips"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-3v9l-5-3z"/></svg><span>Clips</span></button>
       <button data-page="trophees"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5.5H3.8c0 3 1.2 4.7 3.7 5M17 5.5h3.2c0 3-1.2 4.7-3.7 5M12 14v3.5M8.5 20h7"/></svg><span>Trophées</span></button>
     </nav>
@@ -124,6 +125,16 @@
         <div id="r6-duos" class="carte r6-duos" hidden></div>
         <div id="r6-historique" class="carte r6-historique" hidden></div>
       </div>
+    </section>
+
+    <!-- Parties à revoir en 3D -->
+    <section id="page-parties" class="page">
+      <header><h1>Parties 3D</h1><span id="pa-total" class="discret"></span></header>
+      <div id="pa-filtres" class="pa-filtres" hidden>
+        <div class="choix-duree" id="pa-issues" aria-label="Filtrer par résultat"><button data-v="" class="actif">Toutes</button><button data-v="gagnee">Gagnées</button><button data-v="perdue">Perdues</button></div>
+        <select id="pa-map" class="clips-menu" aria-label="Filtrer par map"></select>
+      </div>
+      <div id="pa-liste"></div>
     </section>
 
     <!-- Clips -->

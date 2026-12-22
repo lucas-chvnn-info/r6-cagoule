@@ -1,8 +1,9 @@
 import { resumerSemaine, dessinerSemaineCarte } from './carte-semaine.js';
 import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
-import { creerVue3d, chargerPlan } from './vue3d.js';
+import { creerVue3d, chargerPlan, slug } from './vue3d.js';
 import { ouvrirRevoir } from './revoir3d.js';
+import { aRevoir, filtrer, issue as issuePartie } from './parties.js';
 import { choisirMoments } from './bestof.js';
 import { creerChaleur, pointsDe, resumer } from './chaleur3d.js';
 import { NIVEAUX, calculer, comparer, resumerR6 } from './trophees.js';
@@ -58,6 +59,7 @@ document.querySelectorAll('button[data-page]').forEach((b) =>
     if (page === 'trophees') chargerTrophees(); else fermerTrophees();
     if (page === 'clips') chargerClips();
     if (page === 'r6') chargerR6();
+    if (page === 'parties') chargerParties();
     if (page === 'reglages') chargerOngletReglages();
   })
 );
@@ -2133,6 +2135,7 @@ async function init() {
 /* ---------- Nouveautés après une mise à jour ---------- */
 
 const ICONES_NOUVEAUTES = {
+  cube: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>',
   recherche: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>',
   sauvegarde: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/><path d="M12 16v-5M9.5 13.5 12 11l2.5 2.5"/></svg>',
   duo: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="16.5" cy="9" r="2.5"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M14 14.5a4.5 4.5 0 0 1 6.5 4.5"/></svg>',
@@ -2147,7 +2150,9 @@ const ICONES_NOUVEAUTES = {
 };
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
-const NOUVEAUTES = {};
+const NOUVEAUTES = {
+  '1.1.0': [{ icone: 'cube', titre: 'Tes parties en 3D', texte: 'Une page pour toutes les parties encore sur ton PC : choisis-en une et revois-la sur la map.' }],
+};
 
 const nouveautes = { liste: [], etape: 0 };
 
@@ -2380,6 +2385,47 @@ async function revoirPartie(partie, titre, bouton) {
   if (!manches.length) return toast("Ce replay n'est plus sur ton PC.");
   ouvrirRevoir({ titre, manches, premiere: manches[0], charger: (manche) => invoke('r6_vue', { partie, manche }), icone });
 }
+
+/* ---------- Parties 3D : les replays encore sur le PC ---------- */
+const parties3d = { liste: [], map: '', issue: '', demande: 0 };
+async function chargerParties() {
+  const demande = ++parties3d.demande;
+  const [dossiers, parties] = await Promise.all([invoke('r6_replays').catch(() => []), invoke('r6_session', { depuisMs: 0 }).catch(() => [])]);
+  if (demande !== parties3d.demande) return;
+  parties3d.liste = aRevoir(dossiers, parties);
+  const maps = [...new Set(parties3d.liste.map((p) => p.map).filter(Boolean))].sort();
+  if (!maps.includes(parties3d.map)) parties3d.map = '';
+  $('#pa-map').innerHTML = `<option value="">Toutes les maps</option>${maps.map((m) => `<option${m === parties3d.map ? ' selected' : ''}>${esc(m)}</option>`).join('')}`;
+  $('#pa-filtres').hidden = parties3d.liste.length < 2;
+  afficherParties();
+}
+function afficherParties() {
+  const { liste } = parties3d, vues = filtrer(liste, parties3d);
+  $('#pa-total').textContent = liste.length ? `${liste.length} sur ton PC` : '';
+  $('#pa-total').title = 'Rainbow Six efface lui-même les plus anciens replays';
+  document.querySelectorAll('#pa-issues button').forEach((b) => b.classList.toggle('actif', b.dataset.v === parties3d.issue));
+  $('#pa-liste').innerHTML = vues.length
+    ? `<div class="pa-grille">${vues.map(cartePartie).join('')}</div>`
+    : `<div class="carte pa-vide"><p>${liste.length ? 'Aucune partie avec ces filtres.' : 'Aucun replay sur ce PC.'}</p>${liste.length ? '' : '<p class="discret">Dans Rainbow Six : Options → Général → Match Replay.</p>'}</div>`;
+}
+function cartePartie(p) {
+  const r = p.resultat, ops = r ? [...new Set(r.operateurs.filter(Boolean))].slice(0, 4).map((o) => icone(o)).join('') : '';
+  const date = p.date_ms ? quand(p.date_ms) : '';
+  const fond = p.map ? ` style="background-image:url('cartes/${slug(p.map)}-0.webp')"` : '';
+  return `<button class="pa-carte ${issuePartie(r)}" data-revoir="${esc(p.partie)}" data-titre="${esc(`${p.map || 'Rainbow Six'} · ${datePartieR6(p.date_ms)}`)}" title="Revoir en 3D">
+    <span class="pa-image"${fond}></span>${r ? `<b class="pa-score">${r.nous} – ${r.eux}</b>` : ''}
+    <span class="pa-bas"><strong>${esc(p.map || 'Partie')}</strong><small>${date}</small>
+      <span class="pa-kda">${r && !r.partiel ? `${r.kills} / ${r.morts} / ${r.assists}` : ''}</span><span class="r6-ops">${ops}</span></span></button>`;
+}
+$('#pa-issues').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) { parties3d.issue = b.dataset.v; afficherParties(); }
+});
+$('#pa-map').addEventListener('change', (e) => { parties3d.map = e.target.value; afficherParties(); });
+$('#pa-liste').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-revoir]');
+  if (b) revoirPartie(b.dataset.revoir, b.dataset.titre, b);
+});
 
 // Conseils du coach : un clic mène à la map concernée dans la carte de chaleur
 let coachListe = [];
@@ -2846,6 +2892,7 @@ const sansAccents = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, 
 const MOTS_PAGES = {
   accueil: 'tableau bord session semaine rang',
   r6: 'rainbow six siege tracker rang ranked kd duo stats degats coach carte chaleur replay 3d joueur',
+  parties: 'replay revoir manche match map 3d',
   clips: 'video enregistrer medal replay montage partage discord touche f8 best of',
   trophees: 'succes medailles recompenses objectifs',
   reglages: 'parametres options sauvegarde code mise a jour demarrage windows ubisoft ctrl+x',
