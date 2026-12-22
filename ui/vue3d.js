@@ -1,6 +1,7 @@
 // La manche en 3D : maquette de la map (cartes/*.json), joueurs, gadgets, tirs et morts, en WebGL sans bibliothèque.
 // Ne dessine que quand quelque chose bouge ; tout est libéré à la fermeture.
 
+import { programmeGl } from './gl.js';
 import { creerCarte } from './carte3d.js';
 
 const escV = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -191,21 +192,15 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
   const toile = boite.querySelector('canvas'), etiquettes = boite.querySelector('.v3-etiquettes');
   const gl = toile.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: false, powerPreference: 'low-power' });
   if (!gl) throw new Error('La 3D n\'est pas disponible sur ce PC.');
-  const programme = (v, f) => {
-    const p = gl.createProgram();
-    for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
-      const x = gl.createShader(t);
-      gl.shaderSource(x, s);
-      gl.compileShader(x);
-      if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x));
-      gl.attachShader(p, x);
-    }
-    gl.linkProgram(p);
-    const u = {};
-    for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); }
-    return { p, u, a: (n) => gl.getAttribLocation(p, n) };
+  // Compilés en arrière-plan : rien n'est dessiné tant qu'ils ne sont pas tous prêts
+  const programmes = [];
+  const programme = (v, f, attributs = ['p']) => {
+    const o = programmeGl(gl, v, f, attributs);
+    o.a = (n) => attributs.indexOf(n);
+    programmes.push(o);
+    return o;
   };
-  const pSol = programme(VS_SOL, FS_SOL), pMur = programme(VS_MUR, FS_MUR), pObj = programme(VS_OBJ, FS_OBJ), pLibre = programme(VS_LIBRE, FS_LIBRE);
+  const pSol = programme(VS_SOL, FS_SOL), pMur = programme(VS_MUR, FS_MUR), pObj = programme(VS_OBJ, FS_OBJ, ['p', 'n']), pLibre = programme(VS_LIBRE, FS_LIBRE, ['p', 'c']);
   const tableau = (donnees, champs) => {
     const v = gl.createVertexArray(), b = gl.createBuffer();
     gl.bindVertexArray(v);
@@ -347,6 +342,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
   function image(maintenant) {
     e.demande = 0;
     if (e.detruit || !toile.clientWidth) return;
+    if (!programmes.every((o) => o.pret())) return dessiner();
     const dt = Math.min(0.1, (maintenant - (e.dernier || maintenant)) / 1000);
     e.dernier = maintenant;
     let encore = false;

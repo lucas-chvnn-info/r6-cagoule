@@ -491,7 +491,7 @@ $('#tb-clips-tout').addEventListener('click', () => allerA('clips'));
 /* ---------- FPS Cagoule d'avant la séparation encore ouvert : il enregistre déjà, R6 Cagoule attend ---------- */
 function afficherConflit() {
   $('#alertes').innerHTML = etat.conflit
-    ? `<div class="carte banniere"><p><strong>R6 Cagoule est en pause.</strong> FPS Cagoule ${esc(etat.conflit.version || etat.conflit)} enregistre encore tes parties : mets-le à jour, ou ferme-le.</p></div>`
+    ? `<div class="carte banniere"><p><strong>R6 Cagoule est en pause.</strong> FPS Cagoule ${esc(etat.conflit.version || '')} enregistre encore tes parties : mets-le à jour, ou ferme-le.</p></div>`
     : '';
   if (reglages) afficherEnregistreur();
 }
