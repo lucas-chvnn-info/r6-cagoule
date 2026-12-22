@@ -294,7 +294,9 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
   /* ---------- Souris : tourner, déplacer (clic droit ou Maj), zoomer ---------- */
   const doigts = new Map(), calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let attente = 0;
-  const tourne = () => tourner && !calme && !document.hidden && document.hasFocus();
+  // En pause dès qu'une fenêtre ou une partie en 3D passe devant ; `veille` relance quand elle se ferme
+  const libreDevant = () => !document.querySelector('.revoir, .fenetre:not([hidden])');
+  const tourne = () => tourner && !calme && !document.hidden && document.hasFocus() && libreDevant();
   let ecartDoigts = 0;
   toile.addEventListener('contextmenu', (x) => x.preventDefault());
   toile.addEventListener('pointerdown', (x) => { toile.setPointerCapture(x.pointerId); doigts.set(x.pointerId, [x.clientX, x.clientY]); ecartDoigts = 0; });
@@ -556,7 +558,12 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
   const perte = (x) => x.preventDefault();
   toile.addEventListener('webglcontextlost', perte);
   const reveil = () => dessiner();
-  if (tourner) addEventListener('focus', reveil);
+  const veille = new MutationObserver(reveil);
+  if (tourner) {
+    addEventListener('focus', reveil);
+    veille.observe(document.body, { childList: true });
+    document.querySelectorAll('.fenetre').forEach((f) => veille.observe(f, { attributeFilter: ['hidden'] }));
+  }
   recentrer(false);
   return {
     etages,
@@ -582,6 +589,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       cancelAnimationFrame(e.demande);
       clearTimeout(attente);
       removeEventListener('focus', reveil);
+      veille.disconnect();
       taille.disconnect();
       toile.removeEventListener('webglcontextlost', perte);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
