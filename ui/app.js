@@ -3,6 +3,8 @@ import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
 import { creerVue3d, chargerPlan, slug } from './vue3d.js';
 import { ouvrirRevoir } from './revoir3d.js';
+import { courbePoints, fiche, manchesJouees, parMoment, progression, records, series } from './tracker.js';
+import { cartesMaps, detailPartie, dessinerCourbe, faitsMarquants, ficheHtml, pointsProgres, pointsRang, rangCourbe, tableOperateurs } from './tracker-vues.js';
 import { aRevoir, filtrer, issue as issuePartie } from './parties.js';
 import { choisirMoments } from './bestof.js';
 import { creerChaleur, pointsDe, resumer } from './chaleur3d.js';
@@ -2151,6 +2153,11 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.2.0': [
+    { icone: 'courbe', titre: 'Ta progression', texte: 'Tes points classés, ton KD et tes victoires en courbe, avec tes records.' },
+    { icone: 'cube', titre: 'Une fiche par map et par opérateur', texte: 'Attaque, défense, avec qui tu joues le mieux et où.' },
+    { icone: 'recherche', titre: 'Chaque partie en détail', texte: 'Clique sur une partie : tes manches une par une et tous les joueurs.' },
+  ],
   '1.1.0': [{ icone: 'cube', titre: 'Tes parties en 3D', texte: 'Une page pour toutes les parties encore sur ton PC : choisis-en une et revois-la sur la map.' }],
 };
 
@@ -2264,6 +2271,8 @@ $('#r6-resultats').addEventListener('click', (e) => {
 function choisirJoueurR6(profil, pseudo) {
   const mien = r6.comptes.find((c) => c.profil === profil);
   r6.choisi = { profil, pseudo, moi: !!mien };
+  tk.vues = 20;
+  tk.ouverte = '';
   afficherComptesR6();
   afficherProfilR6();
 }
@@ -2272,10 +2281,10 @@ const datePartieR6 = (ms) => new Date(ms).toLocaleString('fr-CH', { day: 'numeri
 
 async function afficherProfilR6() {
   const c = r6.choisi;
-  const message = $('#r6-message'), profil = $('#r6-profil'), histo = $('#r6-historique');
+  const message = $('#r6-message'), profil = $('#r6-profil');
   // Suivi R6 désactivé (par défaut) : un bouton pour tout activer
   if (!reglages.tracker_r6 && !reglages.tableau_r6 && !reglages.degats_fin_manche) {
-    profil.hidden = histo.hidden = $('#r6-saisons').hidden = $('#r6-duos').hidden = $('#r6-bilan').hidden = $('#r6-chaleur').hidden = true;
+    viderTracker();
     message.hidden = false;
     message.innerHTML = `<div class="r6-active"><div><strong>Suivi Rainbow Six désactivé</strong>
       <small class="discret">Dégâts de fin de manche, tableau Ctrl+X, rangs et historique des joueurs.</small></div>
@@ -2287,14 +2296,27 @@ async function afficherProfilR6() {
     return;
   }
   if (!c) {
-    profil.hidden = histo.hidden = $('#r6-saisons').hidden = $('#r6-duos').hidden = $('#r6-bilan').hidden = $('#r6-chaleur').hidden = true;
+    viderTracker();
     message.hidden = false;
     message.innerHTML = '<span class="discret">Joue une partie de Rainbow Six avec le Match Replay activé, ou cherche un joueur.</span>';
     return;
   }
   message.hidden = true;
   const demande = ++r6.demande;
-  const parties = await invoke('r6_parties', { profil: c.profil });
+  const [parties, points] = c.moi
+    ? await Promise.all([invoke('r6_historique', { profil: c.profil }).catch(() => []), invoke('r6_points', { profil: c.profil }).catch(() => [])])
+    : [await invoke('r6_parties', { profil: c.profil }).catch(() => []), []];
+  if (demande !== r6.demande) return;
+  tk.parties = parties;
+  tk.points = points;
+  tk.manches = c.moi ? manchesJouees(parties) : [];
+  choisirOngletTracker(tk.onglet);
+  // Le local s'affiche tout de suite ; les stats d'Ubisoft arrivent ensuite
+  afficherProgres();
+  afficherBilanR6(c, demande);
+  afficherChaleurR6(c, demande);
+  afficherDuosR6(c.moi, demande);
+  afficherHistorique(c, demande);
   // Stats Ubisoft
   let stats, note = '';
   if (!reglages.tracker_r6) note = 'Le tracker est désactivé (Réglages → Rainbow Six).';
@@ -2344,12 +2366,100 @@ async function afficherProfilR6() {
       }).join('')}
       ${saisons.length < 2 ? '<p class="discret r6-note">L\'historique se remplit au fil des saisons : Ubisoft ne donne que la saison en cours, R6 Cagoule garde chaque saison vue.</p>' : ''}`;
   }
-  afficherBilanR6(c, demande);
-  afficherChaleurR6(c, demande);
-  afficherDuosR6(c.moi, demande);
-  // Historique local ; les parties dont le replay est encore sur le PC se revoient en 3D
-  histo.hidden = !parties.length;
-  if (!parties.length) return;
+  if (c.moi && s) {
+    tk.points = await invoke('r6_points', { profil: c.profil }).catch(() => tk.points);
+    if (demande === r6.demande) afficherProgres();
+  }
+}
+
+/* ---------- Tracker : onglets, progression, fiches, historique ---------- */
+const tk = { onglet: 'resume', mesure: '', parties: [], points: [], manches: [], map: '', op: '', tri: 'manches', vues: 20, ouverte: '' };
+const TK_SECTIONS = ['progres', 'coach', 'impact', 'saisons', 'maps', 'chaleur', 'operateurs', 'historique', 'duos'];
+function viderTracker() {
+  r6.demande++;
+  for (const x of ['profil', 'onglets', ...TK_SECTIONS]) $(`#r6-${x}`).hidden = true;
+  $('#tk-vide').hidden = true;
+  fermerChaleur();
+}
+/** Un autre joueur n'a que ses saisons et vos parties : pas d'onglets, les deux à la suite */
+function choisirOngletTracker(nom) {
+  const moi = !!r6.choisi?.moi;
+  tk.onglet = nom;
+  $('#r6-onglets').hidden = !moi;
+  document.querySelectorAll('#r6-onglets [data-tk]').forEach((b) => { b.classList.toggle('actif', b.dataset.tk === nom); b.setAttribute('aria-selected', b.dataset.tk === nom); });
+  document.querySelectorAll('[data-tk-panneau]').forEach((p) => (p.hidden = moi ? p.dataset.tkPanneau !== nom : !['resume', 'parties'].includes(p.dataset.tkPanneau)));
+  if (!moi || nom !== 'maps') fermerChaleur();
+  else if (!chaleur.scene && !$('#r6-chaleur').hidden) dessinerChaleur();
+  verifierVide();
+}
+function verifierVide() {
+  const p = document.querySelector(`[data-tk-panneau="${tk.onglet}"]`);
+  $('#tk-vide').hidden = !r6.choisi?.moi || [...p.children].some((x) => !x.hidden);
+}
+$('#r6-onglets').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tk]');
+  if (b) choisirOngletTracker(b.dataset.tk);
+});
+
+function afficherProgres() {
+  const zone = $('#r6-progres'), c = r6.choisi?.moi ? courbePoints(tk.points) : null, l = r6.choisi?.moi ? progression(tk.parties) : [];
+  const possibles = { points: c?.points.length > 1, kd: l.length > 1, victoires: l.length > 1 };
+  zone.hidden = !Object.values(possibles).some(Boolean);
+  verifierVide();
+  if (zone.hidden) return;
+  const m = possibles[tk.mesure] ? tk.mesure : Object.keys(possibles).find((x) => possibles[x]);
+  $('#tk-mesures').querySelectorAll('button').forEach((b) => { b.disabled = !possibles[b.dataset.mesure]; b.classList.toggle('actif', b.dataset.mesure === m); b.setAttribute('aria-pressed', b.dataset.mesure === m); b.title = b.disabled ? 'La courbe se remplit au fil de tes parties classées' : b.dataset.mesure === 'points' ? 'Tes points classés cette saison' : 'Moyenne de tes 10 dernières parties, à chaque partie'; });
+  $('#tk-rang').innerHTML = m === 'points' ? rangCourbe(c) : '';
+  if (m === 'points') dessinerCourbe($('#tk-courbe'), pointsRang(c), { nom: 'Points classés', format: (v) => String(Math.round(v)) });
+  else if (m === 'kd') dessinerCourbe($('#tk-courbe'), pointsProgres(l, 'kd'), { nom: 'KD', format: (v) => v.toFixed(2), repere: 1 });
+  else dessinerCourbe($('#tk-courbe'), pointsProgres(l, 'victoires'), { nom: 'Victoires', format: (v) => `${Math.round(v)} %`, repere: 50 });
+  $('#tk-faits').innerHTML = faitsMarquants({ series: series(tk.parties), records: records(tk.parties), moments: parMoment(tk.parties) });
+}
+$('#tk-mesures').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-mesure]');
+  if (b) { tk.mesure = b.dataset.mesure; afficherProgres(); }
+});
+$('#tk-faits').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-aller-partie]');
+  if (!b) return;
+  tk.ouverte = b.dataset.allerPartie;
+  tk.vues = Math.max(tk.vues, tk.parties.findIndex((p) => p.partie === tk.ouverte) + 1);
+  choisirOngletTracker('parties');
+  afficherHistorique(r6.choisi, r6.demande).then(() => document.querySelector('.tk-detail')?.previousElementSibling.scrollIntoView({ block: 'center' }));
+});
+
+function afficherFiches() {
+  const { maps, operateurs } = r6.bilan;
+  if (!maps.some((m) => m.nom === tk.map)) tk.map = maps[0]?.nom || '';
+  if (!operateurs.some((o) => o.nom === tk.op)) tk.op = operateurs[0]?.nom || '';
+  $('#tk-maps').innerHTML = cartesMaps(maps, tk.map);
+  $('#tk-fiche-map').innerHTML = ficheHtml(fiche(tk.manches, 'map', tk.map), 'map');
+  $('#tk-ops').innerHTML = tableOperateurs(operateurs, tk.tri, tk.op);
+  $('#tk-fiche-op').innerHTML = ficheHtml(fiche(tk.manches, 'op', tk.op), 'op');
+}
+$('#r6-maps').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fiche-map]');
+  if (!b) return;
+  tk.map = b.dataset.ficheMap;
+  afficherFiches();
+  document.querySelector(`[data-fiche-map="${CSS.escape(tk.map)}"]`)?.focus();
+  // La carte en 3D suit la map choisie, si on y a des kills ou des morts
+  if (chaleur.map !== tk.map && chaleur.manches.some((m) => m.map === tk.map && m.lieux.length)) { chaleur.map = tk.map; dessinerChaleur(); }
+});
+$('#r6-operateurs').addEventListener('click', (e) => {
+  const op = e.target.closest('[data-fiche-op]'), tri = e.target.closest('[data-tri]');
+  if (op) tk.op = op.dataset.ficheOp;
+  else if (tri) tk.tri = tri.dataset.tri;
+  else return;
+  afficherFiches();
+  document.querySelector(op ? `[data-fiche-op="${CSS.escape(tk.op)}"]` : `[data-tri="${tk.tri}"]`)?.focus();
+});
+
+async function afficherHistorique(c, demande) {
+  const histo = $('#r6-historique'), parties = tk.parties.slice(0, tk.vues), message = $('#r6-message');
+  histo.hidden = !parties.length || !message.hidden;
+  verifierVide();
+  if (histo.hidden) return;
   const replays = new Set(await invoke('r6_replays').catch(() => []));
   if (demande !== r6.demande) return;
   const bouton3d = (p) => (replays.has(p.partie) ? `<button class="petit r6-3d" data-revoir="${esc(p.partie)}" data-titre="${esc(`${p.map || 'Rainbow Six'} · ${datePartieR6(p.date_ms)}`)}" title="Revoir cette partie en 3D"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>3D</button>` : '<span></span>');
@@ -2362,21 +2472,27 @@ async function afficherProfilR6() {
       const ops = r ? [...new Set(r.operateurs.filter(Boolean))].slice(0, 3).map((o) => icone(o)).join('') : '';
       // Partie relue après coup : score seulement ; sans résultat : rien
       const complet = r && !r.partiel;
-      return `<div class="r6-partie ${issue}">${date}${carte}
+      const ouverte = p.partie === tk.ouverte;
+      return `<div class="r6-partie ${issue}" data-detail="${esc(p.partie)}" title="Voir le détail"><button class="tk-ouvrir" aria-expanded="${ouverte}" aria-label="Détail de la partie">${date}</button>${carte}
         <b>${r ? `${r.nous} – ${r.eux}` : ''}</b><span>${complet ? `${r.kills} / ${r.morts} / ${r.assists}` : ''}</span>
-        <span>${complet ? r.degats + ' dégâts' : ''}</span><span class="r6-ops">${ops}</span>${bouton3d(p)}</div>`;
+        <span>${complet ? r.degats + ' dégâts' : ''}</span><span class="r6-ops">${ops}</span>${bouton3d(p)}</div>${ouverte ? `<div class="tk-detail">${detailPartie(p)}</div>` : ''}`;
     }
     const lui = p.joueurs.find((j) => j.profil === c.profil.toLowerCase());
     const issue = !p.resultat ? '' : p.resultat.nous > p.resultat.eux ? 'gagnee' : p.resultat.nous < p.resultat.eux ? 'perdue' : '';
     return `<div class="r6-partie ${issue}">${date}${carte}<b>${lui?.avec ? 'Avec toi' : 'Contre toi'}</b>
       <span>${p.resultat ? `${p.resultat.nous} – ${p.resultat.eux}` : ''}</span><span class="discret">sur ${esc(p.moi_pseudo)}</span><span></span>${bouton3d(p)}</div>`;
   };
-  histo.innerHTML = `<h2>${c.moi ? 'Tes dernières parties' : 'Vos parties'}</h2>${parties.map(ligne).join('')}`;
+  histo.innerHTML = `<h2>${c.moi ? 'Tes parties' : 'Vos parties'}</h2>${parties.map(ligne).join('')}${tk.parties.length > tk.vues ? '<button class="petit tk-plus" data-plus>Voir plus</button>' : ''}`;
 }
 
 $('#r6-historique').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-revoir]');
-  if (b) revoirPartie(b.dataset.revoir, b.dataset.titre, b);
+  const b = e.target.closest('[data-revoir]'), joueur = e.target.closest('[data-joueur]'), partie = e.target.closest('[data-detail]');
+  if (b) return revoirPartie(b.dataset.revoir, b.dataset.titre, b);
+  if (joueur) { choisirJoueurR6(joueur.dataset.joueur, joueur.dataset.nom); return $('#r6-tracker').scrollIntoView(); }
+  if (e.target.closest('[data-plus]')) tk.vues += 40;
+  else if (partie) tk.ouverte = tk.ouverte === partie.dataset.detail ? '' : partie.dataset.detail;
+  else return;
+  afficherHistorique(r6.choisi, r6.demande).then(() => partie && document.querySelector(`[data-detail="${CSS.escape(partie.dataset.detail)}"] .tk-ouvrir`)?.focus());
 });
 
 /** Une partie entière en 3D, manche par manche */
@@ -2449,6 +2565,9 @@ $('#r6-coach').addEventListener('click', async (e) => {
   const c = coachListe[e.target.closest('button[data-i]')?.dataset.i];
   if (!c) return;
   Object.assign(chaleur, { map: c.map, camp: '', genre: c.genre === 'mort' ? 'mort' : '' });
+  tk.map = c.map;
+  if (r6.bilan) afficherFiches();
+  choisirOngletTracker('maps');
   $('#r6-chaleur').scrollIntoView({ behavior: 'smooth', block: 'center' });
   await dessinerChaleur();
   if (!c.centre || !chaleur.scene) return;
@@ -2461,30 +2580,14 @@ $('#r6-coach').addEventListener('click', async (e) => {
 
 // Tes maps, tes opérateurs, attaque et défense : d'après les parties suivies par l'app
 async function afficherBilanR6(c, demande) {
-  const zone = $('#r6-bilan');
   const b = c.moi ? await invoke('r6_bilan', { profil: c.profil }).catch(() => null) : null;
   if (demande !== r6.demande) return;
   r6.bilan = b;
   afficherCoach(b, c.moi ? chaleur.manches : []);
-  zone.hidden = !b || !b.maps.length;
-  if (zone.hidden) return;
-  const pc = (l) => (l.connues ? Math.round((100 * l.gagnees) / l.connues) : null);
-  const kd = (l) => (l.manches ? (l.morts ? l.kills / l.morts : l.kills).toFixed(2) : '–');
-  const s = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
-  const maps = b.maps.slice(0, 8).map((l) => {
-    const v = pc(l);
-    return `<li title="${esc(`${l.nom} : ${s(l.gagnees, 'victoire')} sur ${s(l.connues, 'partie')}`)}"><span class="nom">${esc(l.nom)}<small>${s(l.jouees, 'partie')}</small></span>
-      <span class="barre"><i class="${v != null && v >= 50 ? '' : 'moins'}" style="width:${v ?? 0}%"></i></span><b>${v == null ? '–' : v + ' %'}</b><span class="kd">${kd(l)}</span></li>`;
-  }).join('');
-  const ops = b.operateurs.slice(0, 10).map((l) => {
-    const v = pc(l);
-    const detail = [s(l.jouees, 'manche'), v != null ? `${v} % gagnées` : '', l.manches ? `KD ${kd(l)}` : ''].filter(Boolean).join(' · ');
-    return `<div class="r6-op" title="${esc(`${l.nom} : ${detail}`)}">${icone(l.nom)}<span><b>${esc(l.nom)}</b><small>${s(l.jouees, 'manche')}${l.manches >= 3 ? ` · KD ${kd(l)}` : ''}</small></span></div>`;
-  }).join('');
-  const camp = (nom, l) => (l.jouees ? `<div class="r6-camp"><small>${nom}</small><b>${pc(l) ?? '–'} %</b><small>${s(l.jouees, 'manche')} · KD ${kd(l)}</small></div>` : '');
-  const forme = b.forme.length > 2 ? `<div class="r6-forme" title="Tes ${b.forme.length} dernières parties, la plus récente à droite">${b.forme.map((g) => `<i class="${g ? 'gagnee' : 'perdue'}"></i>`).join('')}</div>` : '';
-  zone.innerHTML = `<div class="carte"><h2>Tes maps${forme}</h2><ul class="r6-maps"><li class="entete"><span>Map</span><span></span><span>Victoires</span><span>KD</span></li>${maps}</ul></div>
-    <div class="carte"><h2>Tes opérateurs</h2><div class="r6-ops-grille">${ops}</div>${b.attaque.jouees + b.defense.jouees ? `<div class="r6-camps">${camp('Attaque', b.attaque)}${camp('Défense', b.defense)}</div>` : ''}</div>`;
+  $('#r6-maps').hidden = !b?.maps.length;
+  $('#r6-operateurs').hidden = !b?.operateurs.length;
+  verifierVide();
+  if (b) afficherFiches();
 }
 
 // Ton impact dans les manches : ce que regardent les équipes pro
@@ -2529,6 +2632,7 @@ async function afficherChaleurR6(c, demande) {
   chaleur.manches = manches;
   const places = manches.some((m) => m.lieux.length);
   $('#r6-chaleur').hidden = !places;
+  verifierVide();
   afficherCoach(c.moi ? r6.bilan : null, manches);
   afficherImpact(manches);
   if (!places) fermerChaleur();
@@ -2545,8 +2649,10 @@ async function afficherChaleurR6(c, demande) {
   }
 }
 async function dessinerChaleur() {
+  // La 3D n'existe que dans l'onglet ouvert
+  if (tk.onglet !== 'maps') return fermerChaleur();
   const maps = Object.entries(chaleur.manches.reduce((o, m) => ({ ...o, [m.map]: (o[m.map] || 0) + m.lieux.length }), {})).filter((m) => m[1]).sort((a, b) => b[1] - a[1]);
-  if (!maps.some((m) => m[0] === chaleur.map)) chaleur.map = maps[0][0];
+  if (!maps.some((m) => m[0] === chaleur.map)) chaleur.map = (maps.find((m) => m[0] === tk.map) || maps[0])[0];
   $('#ch-maps').innerHTML = maps.map(([nom, n]) => `<button role="tab" aria-selected="${nom === chaleur.map}" class="${nom === chaleur.map ? 'actif' : ''}" data-map="${esc(nom)}">${esc(nom)}<small>${n}</small></button>`).join('');
   document.querySelectorAll('#r6-chaleur [data-ch]').forEach((g) => g.querySelectorAll('button').forEach((b) => { const oui = b.dataset.v === chaleur[g.dataset.ch]; b.classList.toggle('actif', oui); b.setAttribute('aria-pressed', oui); }));
   const points = pointsDe(chaleur.manches, chaleur);
@@ -2578,7 +2684,10 @@ function ficheChaleur(g, points) {
 }
 $('#r6-chaleur').addEventListener('click', (e) => {
   const map = e.target.closest('[data-map]'), choix = e.target.closest('[data-ch] button'), etage = e.target.closest('[data-etage]'), ecart = e.target.closest('[data-ecart]');
-  if (map) chaleur.map = map.dataset.map;
+  if (map) {
+    chaleur.map = map.dataset.map;
+    if (r6.bilan?.maps.some((m) => m.nom === chaleur.map)) { tk.map = chaleur.map; afficherFiches(); }
+  }
   else if (choix) chaleur[choix.parentElement.dataset.ch] = choix.dataset.v;
   if (map || choix) return dessinerChaleur();
   if (etage) {
@@ -2599,6 +2708,7 @@ async function afficherDuosR6(moi, demande) {
   const d = await invoke('r6_duos').catch(() => null);
   if (demande !== r6.demande) return;
   zone.hidden = !d?.duos.length;
+  verifierVide();
   if (zone.hidden) return;
   const moyenne = d.jouees ? d.victoires / d.jouees : 0;
   const ligne = (x, i) => {
@@ -2902,7 +3012,7 @@ const indexFixe = [];
 document.querySelectorAll('.page').forEach((page) => {
   const id = page.id.replace('page-', '');
   page.querySelectorAll('h2, h3, label.bascule, label.option-partie').forEach((el) => {
-    if (el.closest('#r6-profil, #r6-saisons, #r6-historique, #r6-duos, #r6-resultats')) return;
+    if (el.closest('#r6-profil, #r6-progres, #r6-saisons, #r6-historique, #r6-duos, #r6-resultats')) return;
     const titre = (el.matches('label') ? el.textContent : el.childNodes[0]?.textContent || el.textContent).replace(/\s+/g, ' ').trim();
     if (titre.length < 3 || titre.length > 70) return;
     indexFixe.push({ titre, page: id, el });

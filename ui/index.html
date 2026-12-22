@@ -105,25 +105,44 @@
         <div id="r6-resultats" class="carte r6-resultats" hidden></div>
         <div id="r6-message" class="carte r6-message" hidden></div>
         <div id="r6-profil" class="carte r6-profil" hidden></div>
-        <div id="r6-coach" class="r6-coach" hidden></div>
-        <div id="r6-impact" class="carte im-carte" hidden></div>
-        <div id="r6-bilan" class="r6-bilan" hidden></div>
-        <div id="r6-chaleur" class="carte ch-carte" hidden>
-          <div class="ch-tete">
-            <h2>Où ça se joue</h2>
-            <div class="choix-duree" data-ch="genre"><button data-v="">Tout</button><button data-v="mort"><i class="mort"></i>Morts</button><button data-v="kill"><i class="kill"></i>Kills</button></div>
-            <div class="choix-duree" data-ch="camp"><button data-v="">Les deux camps</button><button data-v="attaque">Attaque</button><button data-v="defense">Défense</button></div>
+        <div id="r6-onglets" class="onglets-r6 onglets-reglages" role="tablist" aria-label="Tracker" hidden>
+          <button data-tk="resume" role="tab">Résumé</button>
+          <button data-tk="maps" role="tab">Maps</button>
+          <button data-tk="operateurs" role="tab">Opérateurs</button>
+          <button data-tk="parties" role="tab">Historique</button>
+          <button data-tk="joueurs" role="tab">Duos</button>
+        </div>
+        <div data-tk-panneau="resume">
+          <div id="r6-progres" class="carte tk-progres" hidden>
+            <div class="ch-tete"><h2>Progression</h2><div id="tk-rang" class="tk-rang"></div><div class="choix-duree" id="tk-mesures"><button data-mesure="points">Points</button><button data-mesure="kd">KD</button><button data-mesure="victoires">Victoires</button></div></div>
+            <div class="tk-progres-corps"><div id="tk-courbe"></div><div id="tk-faits" class="tk-faits"></div></div>
           </div>
-          <div class="ch-corps">
-            <div id="ch-maps" class="ch-maps" role="tablist" aria-label="Map"></div>
-            <div class="v3-scene ch-scene" id="ch-scene"></div>
-            <div class="ch-etages" id="ch-etages"></div>
-            <div class="ch-fiche" id="ch-fiche" aria-live="polite"></div>
+          <div id="r6-coach" class="r6-coach" hidden></div>
+          <div id="r6-impact" class="carte im-carte" hidden></div>
+          <div id="r6-saisons" class="carte r6-saisons" hidden></div>
+        </div>
+        <div data-tk-panneau="maps">
+          <div id="r6-maps" class="tk-double" hidden><div id="tk-maps" class="tk-maps"></div><div id="tk-fiche-map" class="carte tk-fiche" aria-live="polite"></div></div>
+          <div id="r6-chaleur" class="carte ch-carte" hidden>
+            <div class="ch-tete">
+              <h2>Où ça se joue</h2>
+              <div class="choix-duree" data-ch="genre"><button data-v="">Tout</button><button data-v="mort"><i class="mort"></i>Morts</button><button data-v="kill"><i class="kill"></i>Kills</button></div>
+              <div class="choix-duree" data-ch="camp"><button data-v="">Les deux camps</button><button data-v="attaque">Attaque</button><button data-v="defense">Défense</button></div>
+            </div>
+            <div class="ch-corps">
+              <div id="ch-maps" class="ch-maps" role="tablist" aria-label="Map"></div>
+              <div class="v3-scene ch-scene" id="ch-scene"></div>
+              <div class="ch-etages" id="ch-etages"></div>
+              <div class="ch-fiche" id="ch-fiche" aria-live="polite"></div>
+            </div>
           </div>
         </div>
-        <div id="r6-saisons" class="carte r6-saisons" hidden></div>
-        <div id="r6-duos" class="carte r6-duos" hidden></div>
-        <div id="r6-historique" class="carte r6-historique" hidden></div>
+        <div data-tk-panneau="operateurs">
+          <div id="r6-operateurs" class="tk-double" hidden><div id="tk-ops" class="carte tk-ops"></div><div id="tk-fiche-op" class="carte tk-fiche" aria-live="polite"></div></div>
+        </div>
+        <div data-tk-panneau="parties"><div id="r6-historique" class="carte r6-historique" hidden></div></div>
+        <div data-tk-panneau="joueurs"><div id="r6-duos" class="carte r6-duos" hidden></div></div>
+        <p id="tk-vide" class="carte discret" hidden>Rien ici pour l'instant : ça se remplit à chaque partie.</p>
       </div>
     </section>
 

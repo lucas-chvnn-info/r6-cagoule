@@ -1134,34 +1134,19 @@ nav button[data-page].actif:hover svg { filter: drop-shadow(0 0 6px rgba(111, 15
 .ed-3d-outils { position: absolute; right: 10px; top: 10px; z-index: 1; display: flex; gap: 6px; }
 #ed-3d-bouton.actif { background: var(--accent); border-color: transparent; color: #fff; }
 .r6-partie { grid-template-columns: 130px 1fr 90px 110px 110px 96px 62px; }
+.r6-partie[data-detail] { cursor: pointer; } .r6-partie[data-detail]:hover { background: var(--fond); }
 .r6-3d { display: inline-flex; align-items: center; gap: 5px; }
 .r6-3d svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 @media (max-width: 1000px) { .ed-haut.avec-3d { grid-template-columns: minmax(0, 1fr); } .ed-3d { height: 34vh; } }
 
 /* Page Rainbow Six : tes maps et tes opérateurs */
-.r6-bilan { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
-.r6-bilan .carte { margin: 0; }
-.r6-bilan h2 { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.r6-maps { list-style: none; margin: 0; padding: 0; }
-.r6-maps li { display: grid; grid-template-columns: 150px minmax(40px, 1fr) 62px 46px; align-items: center; gap: 12px; padding: 7px 0; }
-.r6-maps li.entete { padding: 0 0 4px; color: var(--discret); font-size: 12px; }
-.r6-maps .nom small { display: block; color: var(--discret); font-size: 11.5px; }
-.r6-maps .barre { height: 6px; border-radius: 3px; background: #303236; overflow: hidden; }
-.r6-maps .barre i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
-.r6-maps .barre i.moins { background: #6b6e77; }
-.r6-maps b, .r6-maps .kd { text-align: right; font-variant-numeric: tabular-nums; }
-.r6-maps .entete span:nth-child(n+3) { text-align: right; }
 .r6-forme { display: flex; gap: 3px; }
 .r6-forme i { width: 7px; height: 16px; border-radius: 2.5px; background: var(--rouge); opacity: .8; }
 .r6-forme i.gagnee { background: var(--vert); }
-.r6-ops-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 12px; }
-.r6-op { display: flex; align-items: center; gap: 10px; padding: 5px 0; min-width: 0; }
 .r6-op .op { width: 34px; height: 34px; flex: none; border-radius: 9px; }
-.r6-op span:not(.op) { min-width: 0; } .r6-op b, .r6-op small { display: block; line-height: 1.3; } .r6-op small { color: var(--discret); font-size: 11.5px; }
 .r6-camps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .r6-camp { padding: 10px 14px; border-radius: 11px; background: var(--fond); }
 .r6-camp b { display: block; font-size: 20px; line-height: 1.35; } .r6-camp small { color: var(--discret); }
-@media (max-width: 1000px) { .r6-bilan { grid-template-columns: minmax(0, 1fr); } }
 /* Accueil : bilan de la dernière session de R6 */
 .tb-r6 { margin-top: 12px; }
 .tb-r6 p { margin: 0 0 8px; color: var(--discret); } .tb-r6 p b { color: var(--texte); font-size: 16px; } .tb-r6 p b:not(:first-child) { margin-left: 12px; } .tb-r6 p b.gagnee { color: var(--vert); } .tb-r6 p b.perdue { color: var(--rouge); }
@@ -1366,3 +1351,57 @@ button.ac-anneau:hover:not(:disabled) { background: none; box-shadow: none; }
 .pa-bas small, .pa-bas .r6-ops { justify-self: end; }
 .pa-bas strong { font-size: 15px; } .pa-bas small, .pa-kda { color: var(--discret); font-size: 13px; font-variant-numeric: tabular-nums; }
 .pa-vide { text-align: center; padding: 40px 20px; }
+
+/* ---------- Tracker : onglets, progression, fiches ---------- */
+#r6-onglets { width: fit-content; margin: 0; }
+[data-tk-panneau] { display: flex; flex-direction: column; gap: 18px; } [data-tk-panneau] > * { margin: 0; }
+.tk-progres .ch-tete { padding: 0 0 14px; }
+.tk-rang { display: flex; align-items: center; gap: 9px; } .tk-rang b { font-size: 20px; }
+.tk-rang .plus { color: var(--vert); } .tk-rang .moins { color: var(--rouge); }
+.tk-progres-corps { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 26px; align-items: center; }
+.tk-courbe { position: relative; padding-left: 52px; outline-offset: 6px; border-radius: 6px; }
+.tk-trace { position: relative; height: 190px; border-bottom: 1px solid var(--bordure); cursor: crosshair; }
+.tk-trace svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tk-ligne { fill: none; stroke: var(--accent-clair); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.tk-aire { fill: var(--accent-clair); opacity: .09; }
+.tk-repere { stroke: #4a4c53; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.tk-courbe .tk-y { position: absolute; left: -52px; translate: 0 -50%; font-size: 12px; color: var(--discret); font-variant-numeric: tabular-nums; }
+.tk-x { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; color: var(--discret); }
+.tk-point { position: absolute; width: 10px; height: 10px; translate: -50% -50%; border-radius: 50%; background: var(--accent-clair); box-shadow: 0 0 0 2px var(--carte); pointer-events: none; }
+.tk-viseur { position: absolute; top: 0; bottom: 0; width: 1px; background: #5a5d66; pointer-events: none; }
+.tk-bulle { position: absolute; bottom: calc(100% - 26px); translate: -50% 0; padding: 6px 11px; border-radius: 9px; background: #101114; border: 1px solid var(--bordure); white-space: nowrap; text-align: center; pointer-events: none; z-index: 2; }
+.tk-bulle b, .tk-bulle small { display: block; line-height: 1.35; } .tk-bulle small { color: var(--discret); }
+.tk-faits { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tk-fait { display: block; padding: 11px 13px; text-align: left; border: 0; border-radius: 11px; background: var(--fond); box-shadow: none; }
+button.tk-fait:hover:not(:disabled) { background: #1b1d21; box-shadow: none; }
+.tk-fait small, .tk-fait span { display: block; font-size: 12px; color: var(--discret); font-weight: 400; } .tk-fait b { display: block; font-size: 19px; line-height: 1.4; }
+.tk-double { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+.tk-fiche { position: sticky; top: 0; margin: 0; } .tk-ops { margin: 0; }
+.tk-fiche h3, .tk-joueurs h3 { margin: 16px 0 6px; font-size: 13px; font-weight: 600; color: var(--discret); }
+.tk-fiche-tete { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; } .tk-fiche-tete h2 { margin: 0; font-size: 19px; }
+.tk-fiche-tete .op { width: 44px; height: 44px; border-radius: 10px; } .tk-fiche-tete .tk-map-image { width: 74px; height: 44px; border-radius: 8px; }
+.tk-chiffres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; } .tk-chiffres b { display: block; font-size: 20px; } .tk-chiffres small { font-size: 11.5px; color: var(--discret); }
+.tk-avec > div { display: flex; align-items: center; gap: 10px; padding: 5px 0; } .tk-avec .op { width: 26px; height: 26px; border-radius: 6px; }
+.tk-avec span:not(.op) { flex: 1; } .tk-avec small { color: var(--discret); } .tk-avec b { width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+.tk-map-image { background: #1d1f23 center / cover; }
+.tk-maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 12px; }
+.tk-map { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 10px; padding: 0 0 12px; overflow: hidden; text-align: left; border: 1px solid var(--bordure); border-radius: 12px; background: var(--carte); }
+.tk-map:hover:not(:disabled) { background: var(--carte); border-color: #4a4d55; box-shadow: none; } .tk-map.actif, .tk-map.actif:hover:not(:disabled) { border-color: var(--accent); }
+.tk-map > .tk-map-image { grid-column: 1 / -1; height: 84px; margin-bottom: 9px; }
+.tk-map-texte { padding-left: 13px; } .tk-map-texte strong, .tk-map-texte small { display: block; line-height: 1.35; } .tk-map-texte small { color: var(--discret); font-weight: 400; font-size: 12px; }
+.tk-map > b { padding-right: 13px; font-size: 18px; }
+.tk-jauge { grid-column: 1 / -1; height: 5px; margin: 9px 13px 0; border-radius: 3px; background: #303236; overflow: hidden; } .tk-jauge i { display: block; height: 100%; border-radius: 3px; background: var(--accent); } .tk-jauge i.moins { background: #6b6e77; }
+.tk-op { display: grid; grid-template-columns: 34px minmax(0, 1fr) 120px 80px 60px; align-items: center; gap: 12px; width: 100%; padding: 5px 10px; text-align: left; border: 0; border-radius: 9px; background: none; box-shadow: none; font-weight: 400; }
+button.tk-op:hover:not(:disabled) { background: var(--fond); box-shadow: none; } button.tk-op.actif, button.tk-op.actif:hover:not(:disabled) { background: var(--accent-fond); }
+.tk-op .op { width: 32px; height: 32px; border-radius: 8px; } .tk-op > span:nth-child(n+4) { text-align: right; font-variant-numeric: tabular-nums; }
+.tk-op.entete { color: var(--discret); font-size: 12px; } .tk-op.entete button { padding: 3px 0; border: 0; background: none; box-shadow: none; color: inherit; font-size: 12px; text-align: right; } .tk-op.entete button:first-of-type { text-align: left; } .tk-op.entete button.actif { color: var(--accent-clair); }
+.tk-manches { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; } .tk-manches i { height: 5px; min-width: 2px; border-radius: 3px; background: var(--accent); }
+.tk-ouvrir { padding: 0; border: 0; background: none; box-shadow: none; text-align: left; font-weight: 400; } .tk-ouvrir:hover:not(:disabled) { background: none; box-shadow: none; }
+.tk-detail { margin: 4px 0 10px; padding: 14px 16px; border-radius: 10px; background: var(--fond); }
+.tk-manches-liste { display: flex; flex-wrap: wrap; gap: 8px; }
+.tk-manche { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 84px; padding: 8px 4px; border-radius: 10px; background: var(--carte); border-top: 3px solid var(--bordure); } .tk-manche.gagnee { border-top-color: var(--vert); } .tk-manche.perdue { border-top-color: var(--rouge); }
+.tk-manche .op { width: 30px; height: 30px; border-radius: 7px; } .tk-manche small { font-size: 11.5px; color: var(--discret); } .tk-manche b { font-size: 13px; }
+.tk-joueurs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .tk-joueurs > div { display: flex; flex-wrap: wrap; gap: 6px; align-content: start; } .tk-joueurs h3 { width: 100%; margin-bottom: 2px; }
+.tk-joueurs button, .tk-joueurs span { padding: 4px 11px; border-radius: 99px; font-size: 13px; background: var(--carte); }
+.tk-plus { display: block; margin: 14px auto 0; }
+@media (max-width: 1100px) { .tk-double, .tk-progres-corps { grid-template-columns: minmax(0, 1fr); } .tk-fiche { position: static; } .tk-faits { grid-template-columns: repeat(4, 1fr); } }

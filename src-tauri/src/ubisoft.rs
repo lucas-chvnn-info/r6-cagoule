@@ -441,9 +441,74 @@ pub fn pics_generaux(dossier: &Path, stats: &mut HashMap<String, StatsUbi>) {
     }
 }
 
+/// Points classés d'un de tes comptes à un moment donné
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Points {
+    pub ms: u64,
+    pub saison: u32,
+    pub rang: u32,
+    pub points: u32,
+}
+
+const MAX_POINTS: usize = 3000;
+type HistoriquePoints = HashMap<String, Vec<Points>>;
+
+fn lire_points(dossier: &Path) -> HistoriquePoints {
+    std::fs::read_to_string(dossier.join("r6-points.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// Garde les points de tes comptes (`miens`) à chaque changement : Ubisoft n'en donne pas l'historique
+pub fn noter_points(dossier: &Path, miens: &[String], stats: &HashMap<String, StatsUbi>, ms: u64) {
+    static ECRITURE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _seul = ECRITURE.lock().unwrap();
+    let mut tous = lire_points(dossier);
+    let mut change = false;
+    for (id, s) in stats.iter().filter(|(id, s)| s.classe && s.rang > 0 && miens.contains(id)) {
+        let l = tous.entry(id.clone()).or_default();
+        if l.last().is_some_and(|d| (d.saison, d.points, d.rang) == (s.saison, s.points, s.rang)) {
+            continue;
+        }
+        l.push(Points { ms, saison: s.saison, rang: s.rang, points: s.points });
+        let trop = l.len().saturating_sub(MAX_POINTS);
+        l.drain(..trop);
+        change = true;
+    }
+    if change {
+        if let Ok(t) = serde_json::to_string(&tous) {
+            let chemin = dossier.join("r6-points.json");
+            let tmp = chemin.with_extension("tmp");
+            if std::fs::write(&tmp, t).is_ok() {
+                let _ = std::fs::rename(&tmp, &chemin);
+            }
+        }
+    }
+}
+
+/// Points gardés d'un compte, du plus ancien au plus récent
+pub fn points(dossier: &Path, profil: &str) -> Vec<Points> {
+    lire_points(dossier).remove(&profil.to_lowercase()).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn historique_des_points() {
+        let d = std::env::temp_dir().join(format!("r6-cagoule-points-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let s = |points: u32, rang: u32| StatsUbi { points, rang, saison: 43, classe: true, ..Default::default() };
+        let miens = vec!["moi".to_string()];
+        let noter = |x: StatsUbi, ms: u64| noter_points(&d, &miens, &HashMap::from([("moi".to_string(), x.clone()), ("autre".to_string(), x)]), ms);
+        noter(s(3000, 21), 1);
+        noter(s(3000, 21), 2); // pareil : pas noté
+        noter(s(3040, 21), 3);
+        noter(s(0, 0), 4); // non classé : pas une chute à zéro
+        noter(StatsUbi { classe: false, ..s(900, 5) }, 5);
+        assert_eq!(points(&d, "MOI").iter().map(|p| (p.ms, p.points)).collect::<Vec<_>>(), vec![(1, 3000), (3, 3040)]);
+        assert!(points(&d, "autre").is_empty(), "seulement tes comptes");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     #[test]
     fn lecture_des_rangs() {

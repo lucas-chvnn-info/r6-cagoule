@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { courbePoints, fiche, manchesJouees, parMoment, progression, records, series } from '../ui/tracker.js';
+
+const p = (quand, nous, eux, kills = 5, morts = 5, plus = {}) => ({ partie: quand, date_ms: new Date(quand).getTime(), map: 'Bank', resultat: { manches: nous + eux, nous, eux, kills, morts, degats: kills * 100, ...plus } });
+const jours = (n, f) => Array.from({ length: n }, (_, i) => f(`2026-12-${String(i + 1).padStart(2, '0')}T20:00`, i));
+
+test('progression : fenêtre glissante, dans l\'ordre du temps, sans les parties au score seul', () => {
+  const l = progression([...jours(12, (d, i) => p(d, 4, 1, i < 6 ? 5 : 10)), p('2026-12-20T20:00', 4, 1, 0, 0, { partiel: true })].reverse(), 5);
+  assert.equal(l.length, 8);
+  assert.equal(l[0].kd, 1);
+  assert.equal(l.at(-1).kd, 2);
+  assert.equal(l.at(-1).victoires, 1);
+});
+test('points : seulement la dernière saison', () => {
+  const x = courbePoints([{ ms: 1, saison: 42, points: 4000 }, { ms: 2, saison: 43, points: 3000 }, { ms: 3, saison: 43, points: 3120 }, { ms: 4, saison: 43, points: 3080 }]);
+  assert.deepEqual([x.saison, x.points.length, x.ecart, x.haut, x.bas], [43, 3, 80, 3120, 3000]);
+  assert.equal(courbePoints([]), null);
+});
+test('séries : en cours et records ; une égalité ne coupe rien', () => {
+  const l = [[4, 1], [4, 2], [3, 3], [4, 0], [1, 4], [2, 4]].map(([a, b], i) => p(`2026-12-0${i + 1}T20:00`, a, b));
+  assert.deepEqual(series(l), { courante: -2, victoires: 3, defaites: 2 });
+  assert.deepEqual(series([]), { courante: 0, victoires: 0, defaites: 0 });
+});
+test('records : une partie écourtée ne compte pas', () => {
+  const r = records([p('2026-12-01T20:00', 4, 1, 9, 3), p('2026-12-02T20:00', 1, 0, 3, 0), p('2026-12-03T20:00', 4, 3, 12, 8)]);
+  assert.deepEqual([r.kills.resultat.kills, r.kd.resultat.kills], [12, 9]);
+  assert.equal(records([]), null);
+});
+test('moments : 1 h du matin, c\'est la nuit', () => {
+  assert.deepEqual(parMoment([p('2026-12-01T01:00', 4, 1), p('2026-12-01T23:30', 1, 4), p('2026-12-01T19:00', 4, 1)]), [{ nom: 'Soir', jouees: 1, gagnees: 1 }, { nom: 'Nuit', jouees: 2, gagnees: 1 }]);
+});
+test('fiche : camps, opérateurs d\'une map et manches sans issue', () => {
+  const x = p('2026-12-01T20:00', 4, 1);
+  x.resultat.detail = [{ op: 'Ash', kills: 2, mort: false, gagnee: true, attaque: true }, { op: 'Ash', kills: 0, mort: true, gagnee: null, attaque: true }, { op: 'Mute', kills: 1, mort: true, gagnee: false, attaque: false }];
+  const f = fiche(manchesJouees([x]), 'map', 'Bank');
+  assert.deepEqual([f.total.manches, f.total.connues, f.total.gagnees, f.total.multi], [3, 2, 1, 1]);
+  assert.deepEqual([f.attaque.manches, f.defense.manches], [2, 1]);
+  assert.deepEqual(f.avec.map((o) => [o.nom, o.manches]), [['Ash', 2], ['Mute', 1]]);
+});

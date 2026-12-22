@@ -1,0 +1,102 @@
+// Morceaux d'interface du tracker : reçoivent des chiffres (tracker.js), rendent du HTML. icone() et logoRang() viennent d'operateurs.js et rangs.js.
+import { slug } from './vue3d.js';
+import { ratio } from './tracker.js';
+
+const { icone, logoRang, nomRang } = globalThis;
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+export const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+export const pourcent = (a, b) => (b ? `${Math.round((100 * a) / b)} %` : '–');
+const kd = (l) => (l.manches ? ratio(l.kills, l.morts).toFixed(2) : '–');
+const jour = (ms) => new Date(ms).toLocaleDateString('fr-CH', { day: 'numeric', month: 'short' });
+
+/** Courbe à une série avec repère au survol. points : [{ v, titre, sous }], format : v → texte */
+export function dessinerCourbe(zone, points, { format, repere = null, nom }) {
+  const vs = points.map((p) => p.v).concat(repere ?? []), min = Math.min(...vs), max = Math.max(...vs), marge = (max - min || Math.abs(max) || 1) * 0.12;
+  const bas = min - marge, haut = max + marge, X = (i) => (points.length > 1 ? (100 * i) / (points.length - 1) : 50), Y = (v) => 100 - (100 * (v - bas)) / (haut - bas);
+  const trace = points.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(2)} ${Y(p.v).toFixed(2)}`).join('');
+  zone.innerHTML = `<div class="tk-courbe" tabindex="0" role="img" aria-label="${esc(`${nom} : de ${format(points[0].v)} à ${format(points.at(-1).v)}`)}">
+    <div class="tk-trace"><span class="tk-y" style="top:${Y(max)}%">${format(max)}</span>${max > min ? `<span class="tk-y" style="top:${Y(min)}%">${format(min)}</span>` : ''}<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      ${repere == null ? '' : `<path class="tk-repere" d="M0 ${Y(repere)}H100"/>`}<path class="tk-aire" d="${trace}L${X(points.length - 1)} 100L${X(0)} 100Z"/><path class="tk-ligne" d="${trace}"/></svg>
+      <i class="tk-point" style="left:${X(points.length - 1)}%;top:${Y(points.at(-1).v)}%"></i><i class="tk-viseur" hidden></i><div class="tk-bulle" hidden></div></div>
+    <div class="tk-x"><span>${esc(points[0].titre)}</span><span>${esc(points.at(-1).titre)}</span></div></div>`;
+  const boite = zone.firstElementChild, cadre = zone.querySelector('.tk-trace'), viseur = zone.querySelector('.tk-viseur'), bulle = zone.querySelector('.tk-bulle'), rond = zone.querySelector('.tk-point');
+  let choisi = points.length - 1;
+  const montrer = (i) => {
+    choisi = Math.max(0, Math.min(points.length - 1, i));
+    const p = points[choisi];
+    viseur.hidden = bulle.hidden = false;
+    viseur.style.left = rond.style.left = `${X(choisi)}%`;
+    rond.style.top = `${Y(p.v)}%`;
+    bulle.style.left = `clamp(70px, ${X(choisi)}%, calc(100% - 70px))`;
+    bulle.innerHTML = `<b>${format(p.v)}</b><small>${esc(p.titre)}${p.sous ? ` · ${esc(p.sous)}` : ''}</small>`;
+  };
+  const cacher = () => { montrer(points.length - 1); viseur.hidden = bulle.hidden = true; };
+  cadre.addEventListener('pointermove', (e) => { const r = cadre.getBoundingClientRect(); montrer(Math.round(((e.clientX - r.left) / r.width) * (points.length - 1))); });
+  cadre.addEventListener('pointerleave', cacher);
+  boite.addEventListener('blur', cacher);
+  boite.addEventListener('keydown', (e) => {
+    const pas = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (pas) { e.preventDefault(); montrer(choisi + pas); }
+  });
+}
+
+/** Trois ou quatre faits marquants à côté de la courbe */
+export function faitsMarquants({ series, records, moments }) {
+  const t = (titre, valeur, sous, aide = '', partie = '') => `<${partie ? 'button' : 'div'} class="tk-fait"${partie ? ` data-aller-partie="${esc(partie)}"` : ''} title="${esc(aide)}"><small>${titre}</small><b>${valeur}</b><span>${sous}</span></${partie ? 'button' : 'div'}>`;
+  const l = [], c = series.courante;
+  if (c) l.push(t('Série en cours', pluriel(Math.abs(c), c > 0 ? 'victoire' : 'défaite'), `record : ${pluriel(series.victoires, 'victoire')}`));
+  if (records) {
+    const p = records.kills, d = records.degats;
+    l.push(t('Record de kills', p.resultat.kills, `${esc(p.map || '')} · ${jour(p.date_ms)}`, 'Voir cette partie', p.partie));
+    if (d.resultat.degats) l.push(t('Record de dégâts', d.resultat.degats, `${esc(d.map || '')} · ${jour(d.date_ms)}`, 'Voir cette partie', d.partie));
+  }
+  const m = moments.filter((x) => x.jouees >= 5).sort((a, b) => b.gagnees / b.jouees - a.gagnees / a.jouees);
+  if (m.length > 1) l.push(t('Meilleur moment', m[0].nom, `${pourcent(m[0].gagnees, m[0].jouees)} de victoires`, m.map((x) => `${x.nom} : ${pourcent(x.gagnees, x.jouees)} sur ${pluriel(x.jouees, 'partie')}`).join('\n')));
+  return l.join('');
+}
+
+export function cartesMaps(maps, choisie) {
+  return maps.map((l) => `<button class="tk-map${l.nom === choisie ? ' actif' : ''}" data-fiche-map="${esc(l.nom)}" aria-pressed="${l.nom === choisie}">
+    <span class="tk-map-image" style="background-image:url('cartes/${slug(l.nom)}-0.webp')"></span>
+    <span class="tk-map-texte"><strong>${esc(l.nom)}</strong><small>${pluriel(l.jouees, 'partie')} · KD ${kd(l)}</small></span>
+    <b>${pourcent(l.gagnees, l.connues)}</b><i class="tk-jauge"><i class="${l.connues && l.gagnees / l.connues < 0.5 ? 'moins' : ''}" style="width:${l.connues ? (100 * l.gagnees) / l.connues : 0}%"></i></i></button>`).join('');
+}
+
+const TRIS = { manches: (o) => o.jouees, kd: (o) => (o.manches >= 5 ? ratio(o.kills, o.morts) : -1), victoires: (o) => (o.connues >= 5 ? o.gagnees / o.connues : -1) };
+export function tableOperateurs(ops, tri, choisi) {
+  const l = [...ops].sort((a, b) => TRIS[tri](b) - TRIS[tri](a)), max = Math.max(1, ...ops.map((o) => o.jouees));
+  const tete = (cle, nom) => `<button data-tri="${cle}" class="${tri === cle ? 'actif' : ''}" aria-pressed="${tri === cle}">${nom}</button>`;
+  return `<div class="tk-op entete"><span></span><span>Opérateur</span>${tete('manches', 'Manches')}${tete('victoires', 'Gagnées')}${tete('kd', 'KD')}</div>
+    ${l.map((o) => `<button class="tk-op${o.nom === choisi ? ' actif' : ''}" data-fiche-op="${esc(o.nom)}" aria-pressed="${o.nom === choisi}">${icone(o.nom)}<strong>${esc(o.nom)}</strong>
+      <span class="tk-manches"><i style="width:${(60 * o.jouees) / max}%"></i>${o.jouees}</span><span>${pourcent(o.gagnees, o.connues)}</span><span>${kd(o)}</span></button>`).join('')}`;
+}
+
+/** Fiche d'une map (genre 'map') ou d'un opérateur (genre 'op') */
+export function ficheHtml(f, genre) {
+  if (!f.total.manches) return `<h2>${esc(f.nom)}</h2><p class="discret">Pas encore de détail : il se remplit à chaque partie jouée avec l'app ouverte.</p>`;
+  const t = f.total, camp = (nom, l) => (l.manches ? `<div class="r6-camp"><small>${nom}</small><b>${pourcent(l.gagnees, l.connues)}</b><small title="${pluriel(l.manches, 'manche')}">KD ${kd(l)}</small></div>` : '');
+  const image = genre === 'op' ? icone(f.nom) : `<span class="tk-map-image" style="background-image:url('cartes/${slug(f.nom)}-0.webp')"></span>`;
+  return `<div class="tk-fiche-tete">${image}<h2>${esc(f.nom)}</h2></div>
+    <div class="tk-chiffres"><div><b>${kd(t)}</b><small>KD</small></div><div title="Manches gagnées"><b>${pourcent(t.gagnees, t.connues)}</b><small>gagnées</small></div><div title="Manches avec au moins 2 kills"><b>${pourcent(t.multi, t.manches)}</b><small>multi-kills</small></div></div>
+    ${genre === 'map' ? `<div class="r6-camps">${camp('Attaque', f.attaque)}${camp('Défense', f.defense)}</div>` : ''}
+    <h3>${genre === 'map' ? 'Tes opérateurs ici' : 'Tes maps avec'}</h3>
+    <div class="tk-avec">${f.avec.slice(0, 8).map((o) => `<div>${genre === 'map' ? icone(o.nom) : ''}<span>${esc(o.nom)}</span><small>${pluriel(o.manches, 'manche')}</small><b title="KD">${kd(o)}</b></div>`).join('')}</div>`;
+}
+
+/** Détail d'une partie : manches une par une, puis joueurs des deux camps */
+export function detailPartie(p) {
+  const d = p.resultat?.detail || [];
+  const manches = d.map((m, i) => `<div class="tk-manche ${m.gagnee == null ? '' : m.gagnee ? 'gagnee' : 'perdue'}" title="Manche ${i + 1}${m.attaque == null ? '' : m.attaque ? ' · attaque' : ' · défense'}${m.op ? ` · ${esc(m.op)}` : ''}">
+    <small>${i + 1}${m.attaque == null ? '' : m.attaque ? ' · Att' : ' · Déf'}</small>${m.op ? icone(m.op) : '<span class="op"></span>'}<b>${pluriel(m.kills, 'kill')}</b><small>${m.mort ? 'mort' : 'en vie'}</small></div>`).join('');
+  const camp = (nom, avec) => {
+    const l = p.joueurs.filter((j) => j.avec === avec);
+    return l.length ? `<div><h3>${nom}</h3>${l.map((j) => (j.profil.startsWith('pseudo:') ? `<span>${esc(j.pseudo)}</span>` : `<button data-joueur="${esc(j.profil)}" data-nom="${esc(j.pseudo)}" title="Voir ses stats">${esc(j.pseudo)}</button>`)).join('')}</div>` : '';
+  };
+  const joueurs = camp('Avec toi', true) + camp('Contre toi', false);
+  return `${manches ? `<div class="tk-manches-liste">${manches}</div>` : '<p class="discret">Le détail des manches n\'a pas été suivi pour cette partie.</p>'}${joueurs ? `<div class="tk-joueurs">${joueurs}</div>` : ''}`;
+}
+
+/** Points par courbe de progression */
+export const pointsRang = (c) => c.points.map((p) => ({ v: p.points, titre: jour(p.ms), sous: nomRang(p.rang, p.saison) }));
+export const pointsProgres = (l, cle) => l.map((p) => ({ v: cle === 'kd' ? p.kd : 100 * p.victoires, titre: jour(p.date_ms), sous: p.map || '' }));
+export const rangCourbe = (c) => `${logoRang(c.points.at(-1).rang, c.saison, 26)}<b>${c.points.at(-1).points}</b><span class="${c.ecart < 0 ? 'moins' : 'plus'}">${c.ecart > 0 ? '+' : ''}${c.ecart}</span>`;

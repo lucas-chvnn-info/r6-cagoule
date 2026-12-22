@@ -66,7 +66,16 @@ pub struct Etat {
     pub ubisoft: Mutex<std::collections::HashMap<String, (Instant, Option<crate::ubisoft::StatsUbi>)>>,
 }
 
-/// Stats Ubisoft de profils, depuis le cache (20 min) ou la source : le compte Ubisoft perso s'il y en a un,
+/// Durée de vie des stats en cache : plus courte pour tes comptes, dont l'app garde la courbe des points
+fn stats_perimees(miens: &[String], profil: &str, age: Duration) -> bool {
+    age > Duration::from_secs(60 * if miens.iter().any(|m| m == profil) { 4 } else { 20 })
+}
+
+fn mes_profils(etat: &Etat) -> Vec<String> {
+    etat.rencontres.lock().unwrap().comptes().into_iter().map(|c| c.profil).collect()
+}
+
+/// Stats Ubisoft de profils, depuis le cache (20 min, 4 pour tes comptes) ou la source : le compte Ubisoft perso s'il y en a un,
 /// sinon le serveur R6 Cagoule. Chaque saison reçue est aussi gardée sur le PC. None = rien reçu (nom caché…).
 pub fn stats_ubisoft(etat: &Etat, joueurs: &[(String, String)]) -> Result<std::collections::HashMap<String, Option<crate::ubisoft::StatsUbi>>, String> {
     let (actif, perso, serveur) = {
@@ -78,9 +87,10 @@ pub fn stats_ubisoft(etat: &Etat, joueurs: &[(String, String)]) -> Result<std::c
     }
     let joueurs: Vec<(String, String)> = joueurs.iter().filter(|(p, _)| !p.is_empty() && !p.starts_with("pseudo:")).map(|(p, n)| (p.to_lowercase(), n.clone())).collect();
     let profils: Vec<String> = joueurs.iter().map(|(p, _)| p.clone()).collect();
+    let miens = mes_profils(etat);
     let manquants: Vec<(String, String)> = {
         let cache = etat.ubisoft.lock().unwrap();
-        joueurs.iter().filter(|(p, _)| cache.get(p).is_none_or(|(t, _)| t.elapsed() > Duration::from_secs(20 * 60))).cloned().collect()
+        joueurs.iter().filter(|(p, _)| cache.get(p).is_none_or(|(t, _)| stats_perimees(&miens, p, t.elapsed()))).cloned().collect()
     };
     if !manquants.is_empty() {
         // Profils répondus (avec ou sans stats) ; les autres ne sont pas mis en cache et seront redemandés
@@ -92,6 +102,8 @@ pub fn stats_ubisoft(etat: &Etat, joueurs: &[(String, String)]) -> Result<std::c
             (r.into_iter().filter_map(|(p, s)| s.map(|s| (p, s))).collect(), repondus)
         };
         crate::ubisoft::pics_generaux(etat.stock.dossier(), &mut recues);
+        let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+        crate::ubisoft::noter_points(etat.stock.dossier(), &miens, &recues, ms);
         let mut cache = etat.ubisoft.lock().unwrap();
         for p in &repondus {
             cache.insert(p.clone(), (Instant::now(), recues.remove(p)));
@@ -110,9 +122,10 @@ pub fn rafraichir_ubisoft(app: &AppHandle, joueurs: Vec<(String, String)>) {
     if !etat.stock.donnees.lock().unwrap().reglages.tracker_r6 {
         return;
     }
+    let miens = mes_profils(&etat);
     let manquants = {
         let cache = etat.ubisoft.lock().unwrap();
-        joueurs.iter().any(|(p, _)| !p.is_empty() && !p.starts_with("pseudo:") && cache.get(&p.to_lowercase()).is_none_or(|(t, _)| t.elapsed() > Duration::from_secs(20 * 60)))
+        joueurs.iter().any(|(p, _)| !p.is_empty() && !p.starts_with("pseudo:") && cache.get(&p.to_lowercase()).is_none_or(|(t, _)| stats_perimees(&miens, &p.to_lowercase(), t.elapsed())))
     };
     if !manquants || EN_COURS.swap(true, Ordering::SeqCst) {
         return;

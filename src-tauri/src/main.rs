@@ -271,6 +271,19 @@ fn r6_parties(app: AppHandle, profil: String) -> Vec<rencontres::PartieVue> {
     etat(&app).rencontres.lock().unwrap().parties_de(&profil, 30)
 }
 
+/// Tout l'historique d'un de tes comptes, la plus récente d'abord (progression, fiches, détail des parties)
+#[tauri::command(async)]
+fn r6_historique(app: AppHandle, profil: String) -> Vec<rencontres::PartieVue> {
+    let profil = profil.to_lowercase();
+    etat(&app).rencontres.lock().unwrap().parties_de(&profil, usize::MAX).into_iter().filter(|p| p.moi == profil).collect()
+}
+
+/// Points classés gardés par l'app pour un de tes comptes
+#[tauri::command(async)]
+fn r6_points(app: AppHandle, profil: String) -> Vec<ubisoft::Points> {
+    ubisoft::points(etat(&app).stock.dossier(), &profil)
+}
+
 /// Tes stats par map, opérateur et camp, pour un de tes comptes
 #[tauri::command]
 fn r6_bilan(app: AppHandle, profil: String) -> rencontres::BilanCompte {
@@ -831,6 +844,8 @@ fn main() {
             degats_manches,
             r6_comptes,
             r6_parties,
+            r6_historique,
+            r6_points,
             r6_bilan,
             r6_lieux,
             r6_lieux_relire,

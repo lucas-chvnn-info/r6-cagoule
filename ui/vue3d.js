@@ -590,7 +590,8 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       taille.disconnect();
       toile.removeEventListener('webglcontextlost', perte);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
-      boite.innerHTML = '';
+      // Une scène plus récente a pu prendre la place : on n'efface que la sienne
+      if (toile.parentElement === boite) boite.innerHTML = '';
     },
   };
 }
