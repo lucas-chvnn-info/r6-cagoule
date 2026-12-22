@@ -1,0 +1,15 @@
+{
+  "name": "r6-cagoule",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/",
+    "icone": "node scripts/icone.mjs && tauri icon build/icone.png",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@tauri-apps/cli": "^2.12.4"
+  }
+}

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="fond" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6ea8ff"/>
+      <stop offset=".5" stop-color="#2f6fed"/>
+      <stop offset="1" stop-color="#1437a0"/>
+    </linearGradient>
+    <linearGradient id="bord" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cfe1ff"/>
+      <stop offset="1" stop-color="#3f7cf5"/>
+    </linearGradient>
+    <linearGradient id="tissu" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b4152"/>
+      <stop offset="1" stop-color="#15171e"/>
+    </linearGradient>
+    <filter id="lueur" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="8" result="f"/>
+      <feMerge><feMergeNode in="f"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="hexa"><path d="M256 26 455 141v230L256 486 57 371V141z"/></clipPath>
+  </defs>
+  <!-- Badge à six côtés : c'est lui qu'on reconnaît dans la barre des tâches -->
+  <path d="M256 26 455 141v230L256 486 57 371V141z" fill="url(#fond)" stroke="url(#bord)" stroke-width="22" stroke-linejoin="round"/>
+  <!-- La même cagoule que FPS Cagoule, coupée par le bas du badge -->
+  <g clip-path="url(#hexa)">
+    <path d="M256 92c-88 0-142 64-142 158v110c0 90 60 140 142 140s142-50 142-140V250c0-94-54-158-142-158z" fill="url(#tissu)"/>
+    <path d="M192 122c19-11 40-16 64-16s45 5 64 16" stroke="#69728a" stroke-width="9" fill="none" stroke-linecap="round"/>
+  </g>
+  <!-- Fente des yeux : un œil, et une lunette de visée -->
+  <rect x="122" y="212" width="268" height="96" rx="48" fill="#06070a"/>
+  <path filter="url(#lueur)" fill="#fff" d="M156 262c12-22 36-29 62-20l14 6c-10 26-38 36-64 27z"/>
+  <g filter="url(#lueur)" stroke="#fff" fill="none" stroke-width="10" stroke-linecap="round">
+    <circle cx="326" cy="260" r="26"/>
+    <path d="M326 222v18M326 280v18M288 260h18M346 260h18"/>
+  </g>
+  <circle cx="326" cy="260" r="7" fill="#ff4d4d"/>
+  <ellipse cx="256" cy="384" rx="36" ry="17" fill="#06070a"/>
+</svg>
