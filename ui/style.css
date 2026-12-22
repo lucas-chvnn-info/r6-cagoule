@@ -1405,3 +1405,10 @@ button.tk-op:hover:not(:disabled) { background: var(--fond); box-shadow: none; }
 .tk-joueurs button, .tk-joueurs span { padding: 4px 11px; border-radius: 99px; font-size: 13px; background: var(--carte); }
 .tk-plus { display: block; margin: 14px auto 0; }
 @media (max-width: 1100px) { .tk-double, .tk-progres-corps { grid-template-columns: minmax(0, 1fr); } .tk-fiche { position: static; } .tk-faits { grid-template-columns: repeat(4, 1fr); } }
+.tk-barre { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.tk-classement > * { display: grid; grid-template-columns: 26px minmax(0, 1fr) 160px 80px 70px 90px; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; text-align: left; border: 0; border-radius: 9px; background: none; box-shadow: none; font-weight: 400; color: var(--texte); opacity: 1; }
+.tk-classement > button:hover:not(:disabled) { background: var(--fond); box-shadow: none; } .tk-classement .moi { background: var(--accent-fond); }
+.tk-classement .entete { padding-block: 0 4px; color: var(--discret); font-size: 12px; } .tk-classement .place { color: var(--discret); text-align: center; }
+.tk-classement > * > :nth-child(n+4) { text-align: right; font-variant-numeric: tabular-nums; } .tk-classement .r6-rang { font-size: 14px; }
+.tk-duel { max-width: 460px; margin: 18px auto 0; } .tk-duel > div { display: grid; grid-template-columns: 1fr 130px 1fr; align-items: center; padding: 5px 0; text-align: center; font-variant-numeric: tabular-nums; }
+.tk-duel span { color: var(--discret); font-size: 13px; } .tk-duel b { font-size: 17px; } .tk-duel .entete b { font-size: 13px; color: var(--discret); overflow: hidden; text-overflow: ellipsis; } .tk-duel .mieux { color: var(--accent-clair); }

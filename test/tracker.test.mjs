@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { courbePoints, fiche, manchesJouees, parMoment, progression, records, series } from '../ui/tracker.js';
+import { bilanDe, classement, comparer, courbePoints, dansPeriode, fiche, manchesJouees, parMoment, progression, records, series } from '../ui/tracker.js';
 
 const p = (quand, nous, eux, kills = 5, morts = 5, plus = {}) => ({ partie: quand, date_ms: new Date(quand).getTime(), map: 'Bank', resultat: { manches: nous + eux, nous, eux, kills, morts, degats: kills * 100, ...plus } });
 const jours = (n, f) => Array.from({ length: n }, (_, i) => f(`2026-12-${String(i + 1).padStart(2, '0')}T20:00`, i));
@@ -37,4 +37,27 @@ test('fiche : camps, opérateurs d\'une map et manches sans issue', () => {
   assert.deepEqual([f.total.manches, f.total.connues, f.total.gagnees, f.total.multi], [3, 2, 1, 1]);
   assert.deepEqual([f.attaque.manches, f.defense.manches], [2, 1]);
   assert.deepEqual(f.avec.map((o) => [o.nom, o.manches]), [['Ash', 2], ['Mute', 1]]);
+});
+test('période : 7 jours, 30 jours et tout', () => {
+  const l = [p('2026-12-20T20:00', 4, 1), p('2026-12-10T20:00', 4, 1), p('2026-10-01T20:00', 4, 1)], m = new Date('2026-12-22T20:00').getTime();
+  assert.deepEqual([dansPeriode(l, '7', m).length, dansPeriode(l, '30', m).length, dansPeriode(l, '', m).length], [1, 2, 3]);
+});
+test('bilan : mêmes règles que le moteur', () => {
+  const a = p('2026-12-01T20:00', 4, 1, 6, 3, { operateurs: ['Ash', 'Mute'], detail: [{ op: 'Ash', kills: 2, mort: false, gagnee: true, attaque: true }, { op: 'Mute', kills: 1, mort: true, gagnee: false, attaque: false }] });
+  const b = p('2026-12-02T20:00', 2, 4, 0, 0, { partiel: true, operateurs: [] }), c = p('2026-12-03T20:00', 3, 3, 4, 4, { operateurs: ['Ash'] });
+  const x = bilanDe([c, b, a]);
+  assert.deepEqual(x.maps, [{ nom: 'Bank', jouees: 3, connues: 2, gagnees: 1, kills: 10, morts: 7, manches: 3 }]);
+  assert.deepEqual(x.operateurs[0], { nom: 'Ash', jouees: 2, connues: 1, gagnees: 1, kills: 2, morts: 0, manches: 1 });
+  assert.deepEqual([x.forme, x.parties, x.attaque.gagnees, x.defense.connues], [[true, false], 3, 1, 1]);
+});
+const st = (points, kills, morts, plus = {}) => ({ rang: points ? 20 : 0, points, kills, morts, victoires: 6, defaites: 4, abandons: 0, classe: true, ...plus });
+test('classement : par points, non classé à la fin, sans stats absent', () => {
+  const l = classement([{ pseudo: 'a', stats: st(0, 50, 10) }, { pseudo: 'b', stats: st(3000, 10, 10) }, { pseudo: 'c', stats: st(3200, 5, 10) }, { pseudo: 'd', stats: null }]);
+  assert.deepEqual(l.map((x) => x.pseudo), ['c', 'b', 'a']);
+});
+test('comparaison : le meilleur, l\'égalité, et pas de points sans classement', () => {
+  const l = comparer(st(3000, 20, 10), st(3100, 10, 10));
+  assert.deepEqual(l.map((x) => [x.nom, x.mieux]), [['Points', 'lui'], ['KD', 'toi'], ['Victoires', ''], ['Kills par partie', 'toi']]);
+  assert.equal(comparer(st(0, 1, 1), st(3000, 1, 1))[0].nom, 'KD');
+  assert.deepEqual(comparer(null, st(1, 1, 1)), []);
 });

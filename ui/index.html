@@ -105,12 +105,15 @@
         <div id="r6-resultats" class="carte r6-resultats" hidden></div>
         <div id="r6-message" class="carte r6-message" hidden></div>
         <div id="r6-profil" class="carte r6-profil" hidden></div>
-        <div id="r6-onglets" class="onglets-r6 onglets-reglages" role="tablist" aria-label="Tracker" hidden>
+        <div id="r6-barre-onglets" class="tk-barre" hidden>
+        <div id="r6-onglets" class="onglets-r6 onglets-reglages" role="tablist" aria-label="Tracker">
           <button data-tk="resume" role="tab">Résumé</button>
           <button data-tk="maps" role="tab">Maps</button>
           <button data-tk="operateurs" role="tab">Opérateurs</button>
           <button data-tk="parties" role="tab">Historique</button>
-          <button data-tk="joueurs" role="tab">Duos</button>
+          <button data-tk="joueurs" role="tab">Potes</button>
+        </div>
+          <div class="choix-duree" id="tk-periode" aria-label="Période"><button data-jours="" class="actif">Tout</button><button data-jours="30">30 jours</button><button data-jours="7">7 jours</button></div>
         </div>
         <div data-tk-panneau="resume">
           <div id="r6-progres" class="carte tk-progres" hidden>
@@ -141,7 +144,7 @@
           <div id="r6-operateurs" class="tk-double" hidden><div id="tk-ops" class="carte tk-ops"></div><div id="tk-fiche-op" class="carte tk-fiche" aria-live="polite"></div></div>
         </div>
         <div data-tk-panneau="parties"><div id="r6-historique" class="carte r6-historique" hidden></div></div>
-        <div data-tk-panneau="joueurs"><div id="r6-duos" class="carte r6-duos" hidden></div></div>
+        <div data-tk-panneau="joueurs"><div id="r6-potes" class="carte" hidden></div><div id="r6-duos" class="carte r6-duos" hidden></div></div>
         <p id="tk-vide" class="carte discret" hidden>Rien ici pour l'instant : ça se remplit à chaque partie.</p>
       </div>
     </section>

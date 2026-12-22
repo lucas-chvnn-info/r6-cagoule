@@ -88,3 +88,63 @@ export function fiche(manches, cle, nom) {
   const l = manches.filter((m) => m[cle] === nom), camp = (a) => l.filter((m) => m.attaque === a);
   return { nom, total: total(l), attaque: total(camp(true)), defense: total(camp(false)), avec: grouper(l, (m) => m[cle === 'map' ? 'op' : 'map']) };
 }
+
+/** Parties des derniers jours : '7', '30', ou '' pour toutes */
+export const dansPeriode = (parties, jours, maintenant = Date.now()) => (jours ? parties.filter((p) => p.date_ms >= maintenant - Number(jours) * 864e5) : parties);
+
+/** Même forme que r6_bilan (moteur), mais pour n'importe quelle liste de parties */
+export function bilanDe(parties) {
+  const ligne = (nom) => ({ nom, jouees: 0, connues: 0, gagnees: 0, kills: 0, morts: 0, manches: 0 });
+  const maps = new Map(), ops = new Map(), attaque = ligne(''), defense = ligne(''), forme = [];
+  const prendre = (m, nom) => { if (!m.has(nom)) m.set(nom, ligne(nom)); return m.get(nom); };
+  const l = parties.filter((p) => p.resultat).sort((a, b) => a.date_ms - b.date_ms);
+  for (const p of l) {
+    const r = p.resultat, sue = connue(r);
+    if (sue) forme.push(gagnee(r));
+    if (p.map) {
+      const m = prendre(maps, p.map);
+      m.jouees++;
+      if (sue) { m.connues++; m.gagnees += gagnee(r) ? 1 : 0; }
+      if (!r.partiel) { m.kills += r.kills; m.morts += r.morts; m.manches += r.operateurs.length; }
+    }
+    const complet = r.detail?.length === r.operateurs.length;
+    r.operateurs.forEach((op, i) => {
+      const d = complet && r.detail[i].op === op ? r.detail[i] : null;
+      const compter = (x) => {
+        x.jouees++;
+        if (!d) return;
+        x.manches++;
+        x.kills += d.kills;
+        x.morts += d.mort ? 1 : 0;
+        if (d.gagnee != null) { x.connues++; x.gagnees += d.gagnee ? 1 : 0; }
+      };
+      if (op) compter(prendre(ops, op));
+      if (d?.attaque === true) compter(attaque);
+      else if (d?.attaque === false) compter(defense);
+    });
+  }
+  const ranger = (m) => [...m.values()].sort((a, b) => b.jouees - a.jouees || a.nom.localeCompare(b.nom));
+  return { maps: ranger(maps), operateurs: ranger(ops), attaque, defense, forme: forme.slice(-20), parties: l.length };
+}
+
+/** Classement entre toi et tes coéquipiers réguliers : par points, puis KD ; les non classés à la fin */
+export function classement(joueurs) {
+  return joueurs.filter((j) => j.stats).map((j) => {
+    const s = j.stats, n = s.victoires + s.defaites + s.abandons;
+    return { ...j, kd: ratio(s.kills, s.morts), parties: n, victoires: n ? s.victoires / n : null, points: s.classe && s.rang ? s.points : 0 };
+  }).sort((a, b) => b.points - a.points || b.stats.rang - a.stats.rang || b.kd - a.kd);
+}
+
+/** Toi face à un autre joueur : [{ nom, toi, lui, mieux }] avec mieux = 'toi' | 'lui' | '' */
+export function comparer(toi, lui) {
+  if (!toi || !lui) return [];
+  const n = (s) => s.victoires + s.defaites + s.abandons, duel = (nom, a, b, format) => ({ nom, toi: format(a), lui: format(b), mieux: format(a) === format(b) ? '' : a > b ? 'toi' : 'lui' });
+  const l = [];
+  if (toi.classe && lui.classe && toi.rang && lui.rang) l.push(duel('Points', toi.points, lui.points, String));
+  l.push(duel('KD', ratio(toi.kills, toi.morts), ratio(lui.kills, lui.morts), (x) => x.toFixed(2)));
+  if (n(toi) && n(lui)) {
+    l.push(duel('Victoires', toi.victoires / n(toi), lui.victoires / n(lui), (x) => `${Math.round(100 * x)} %`));
+    l.push(duel('Kills par partie', toi.kills / n(toi), lui.kills / n(lui), (x) => x.toFixed(1)));
+  }
+  return l;
+}

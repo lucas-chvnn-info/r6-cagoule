@@ -3,8 +3,8 @@ import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
 import { creerVue3d, chargerPlan, slug } from './vue3d.js';
 import { ouvrirRevoir } from './revoir3d.js';
-import { courbePoints, fiche, manchesJouees, parMoment, progression, records, series } from './tracker.js';
-import { cartesMaps, detailPartie, dessinerCourbe, faitsMarquants, ficheHtml, pointsProgres, pointsRang, rangCourbe, tableOperateurs } from './tracker-vues.js';
+import { bilanDe, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, fiche, manchesJouees, parMoment, progression, records, series } from './tracker.js';
+import { cartesMaps, comparaison, detailPartie, dessinerCourbe, faitsMarquants, ficheHtml, pointsProgres, pointsRang, rangCourbe, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { aRevoir, filtrer, issue as issuePartie } from './parties.js';
 import { choisirMoments } from './bestof.js';
 import { creerChaleur, pointsDe, resumer } from './chaleur3d.js';
@@ -2153,6 +2153,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.3.0': [
+    { icone: 'duo', titre: 'Toi et tes potes', texte: 'Le classement entre vous : rang, points, KD et victoires. Clique sur un joueur pour vous comparer.' },
+    { icone: 'courbe', titre: '7 jours, 30 jours ou tout', texte: 'Tout le tracker se recalcule sur la période choisie.' },
+  ],
   '1.2.0': [
     { icone: 'courbe', titre: 'Ta progression', texte: 'Tes points classés, ton KD et tes victoires en courbe, avec tes records.' },
     { icone: 'cube', titre: 'Une fiche par map et par opérateur', texte: 'Attaque, défense, avec qui tu joues le mieux et où.' },
@@ -2307,16 +2311,13 @@ async function afficherProfilR6() {
     ? await Promise.all([invoke('r6_historique', { profil: c.profil }).catch(() => []), invoke('r6_points', { profil: c.profil }).catch(() => [])])
     : [await invoke('r6_parties', { profil: c.profil }).catch(() => []), []];
   if (demande !== r6.demande) return;
-  tk.parties = parties;
+  tk.toutes = parties;
   tk.points = points;
-  tk.manches = c.moi ? manchesJouees(parties) : [];
   choisirOngletTracker(tk.onglet);
   // Le local s'affiche tout de suite ; les stats d'Ubisoft arrivent ensuite
-  afficherProgres();
-  afficherBilanR6(c, demande);
+  appliquerPeriode();
   afficherChaleurR6(c, demande);
   afficherDuosR6(c.moi, demande);
-  afficherHistorique(c, demande);
   // Stats Ubisoft
   let stats, note = '';
   if (!reglages.tracker_r6) note = 'Le tracker est désactivé (Réglages → Rainbow Six).';
@@ -2349,6 +2350,14 @@ async function afficherProfilR6() {
       ${tuile('Victoires', parts ? Math.round((100 * s.victoires) / parts) + ' %' : '–', `${parts} partie${parts > 1 ? 's' : ''} ${s.classe ? 'classées' : 'rapides'}`)}
     </div>` : ''}
     ${note ? `<p class="discret r6-note">${esc(note)}</p>` : ''}`;
+  // Un autre joueur : ses chiffres face aux tiens
+  const compte = r6.comptes[0];
+  if (!c.moi && s && compte) {
+    const mien = (await invoke('r6_stats', { joueurs: [[compte.profil, compte.pseudo]] }).catch(() => ({})))[compte.profil.toLowerCase()];
+    if (demande !== r6.demande) return;
+    const duel = comparerJoueurs(mien, s);
+    if (duel.length) profil.insertAdjacentHTML('beforeend', comparaison(duel, c.pseudo));
+  }
   // Saisons gardées par l'app (Ubisoft ne donne que la saison en cours)
   const saisons = s ? await invoke('r6_saisons', { profil: c.profil }).catch(() => []) : [];
   if (demande !== r6.demande) return;
@@ -2373,11 +2382,11 @@ async function afficherProfilR6() {
 }
 
 /* ---------- Tracker : onglets, progression, fiches, historique ---------- */
-const tk = { onglet: 'resume', mesure: '', parties: [], points: [], manches: [], map: '', op: '', tri: 'manches', vues: 20, ouverte: '' };
-const TK_SECTIONS = ['progres', 'coach', 'impact', 'saisons', 'maps', 'chaleur', 'operateurs', 'historique', 'duos'];
+const tk = { onglet: 'resume', mesure: '', jours: '', toutes: [], parties: [], points: [], manches: [], lieux: [], map: '', op: '', tri: 'manches', vues: 20, ouverte: '' };
+const TK_SECTIONS = ['progres', 'coach', 'impact', 'saisons', 'maps', 'chaleur', 'operateurs', 'historique', 'potes', 'duos'];
 function viderTracker() {
   r6.demande++;
-  for (const x of ['profil', 'onglets', ...TK_SECTIONS]) $(`#r6-${x}`).hidden = true;
+  for (const x of ['profil', 'barre-onglets', ...TK_SECTIONS]) $(`#r6-${x}`).hidden = true;
   $('#tk-vide').hidden = true;
   fermerChaleur();
 }
@@ -2385,7 +2394,8 @@ function viderTracker() {
 function choisirOngletTracker(nom) {
   const moi = !!r6.choisi?.moi;
   tk.onglet = nom;
-  $('#r6-onglets').hidden = !moi;
+  $('#r6-barre-onglets').hidden = !moi;
+  $('#tk-periode').hidden = nom === 'joueurs';
   document.querySelectorAll('#r6-onglets [data-tk]').forEach((b) => { b.classList.toggle('actif', b.dataset.tk === nom); b.setAttribute('aria-selected', b.dataset.tk === nom); });
   document.querySelectorAll('[data-tk-panneau]').forEach((p) => (p.hidden = moi ? p.dataset.tkPanneau !== nom : !['resume', 'parties'].includes(p.dataset.tkPanneau)));
   if (!moi || nom !== 'maps') fermerChaleur();
@@ -2401,14 +2411,39 @@ $('#r6-onglets').addEventListener('click', (e) => {
   if (b) choisirOngletTracker(b.dataset.tk);
 });
 
+/** Toutes les vues du tracker se recalculent sur la période choisie */
+function appliquerPeriode() {
+  const c = r6.choisi, moi = !!c?.moi;
+  tk.parties = moi ? dansPeriode(tk.toutes, tk.jours) : tk.toutes;
+  tk.manches = moi ? manchesJouees(tk.parties) : [];
+  document.querySelectorAll('#tk-periode button').forEach((b) => { b.classList.toggle('actif', b.dataset.jours === tk.jours); b.setAttribute('aria-pressed', b.dataset.jours === tk.jours); });
+  lieuxDePeriode();
+  afficherBilanR6(c);
+  afficherImpact(chaleur.manches);
+  afficherProgres();
+  afficherHistorique(c, r6.demande);
+}
+function lieuxDePeriode() {
+  const dedans = new Set(tk.parties.map((p) => p.partie));
+  chaleur.manches = tk.jours ? tk.lieux.filter((m) => dedans.has(m.partie)) : tk.lieux;
+}
+$('#tk-periode').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-jours]');
+  if (!b || b.dataset.jours === tk.jours) return;
+  tk.jours = b.dataset.jours;
+  tk.vues = 20;
+  appliquerPeriode();
+  montrerChaleur(true);
+});
+
 function afficherProgres() {
-  const zone = $('#r6-progres'), c = r6.choisi?.moi ? courbePoints(tk.points) : null, l = r6.choisi?.moi ? progression(tk.parties) : [];
-  const possibles = { points: c?.points.length > 1, kd: l.length > 1, victoires: l.length > 1 };
+  const zone = $('#r6-progres'), c = r6.choisi?.moi ? courbePoints(dansPeriode(tk.points.map((p) => ({ ...p, date_ms: p.ms })), tk.jours)) : null, l = r6.choisi?.moi ? progression(tk.parties) : [];
+  const possibles = { points: !!c && c.points.length > 1, kd: l.length > 1, victoires: l.length > 1 };
   zone.hidden = !Object.values(possibles).some(Boolean);
   verifierVide();
   if (zone.hidden) return;
   const m = possibles[tk.mesure] ? tk.mesure : Object.keys(possibles).find((x) => possibles[x]);
-  $('#tk-mesures').querySelectorAll('button').forEach((b) => { b.disabled = !possibles[b.dataset.mesure]; b.classList.toggle('actif', b.dataset.mesure === m); b.setAttribute('aria-pressed', b.dataset.mesure === m); b.title = b.disabled ? 'La courbe se remplit au fil de tes parties classées' : b.dataset.mesure === 'points' ? 'Tes points classés cette saison' : 'Moyenne de tes 10 dernières parties, à chaque partie'; });
+  $('#tk-mesures').querySelectorAll('button').forEach((b) => { b.disabled = !possibles[b.dataset.mesure]; b.classList.toggle('actif', b.dataset.mesure === m); b.setAttribute('aria-pressed', b.dataset.mesure === m); b.title = b.disabled ? 'La courbe se remplit au fil de tes parties classées' : b.dataset.mesure === 'points' ? 'Tes points classés de la saison' : 'Moyenne de tes 10 dernières parties, à chaque partie'; });
   $('#tk-rang').innerHTML = m === 'points' ? rangCourbe(c) : '';
   if (m === 'points') dessinerCourbe($('#tk-courbe'), pointsRang(c), { nom: 'Points classés', format: (v) => String(Math.round(v)) });
   else if (m === 'kd') dessinerCourbe($('#tk-courbe'), pointsProgres(l, 'kd'), { nom: 'KD', format: (v) => v.toFixed(2), repere: 1 });
@@ -2579,11 +2614,10 @@ $('#r6-coach').addEventListener('click', async (e) => {
 });
 
 // Tes maps, tes opérateurs, attaque et défense : d'après les parties suivies par l'app
-async function afficherBilanR6(c, demande) {
-  const b = c.moi ? await invoke('r6_bilan', { profil: c.profil }).catch(() => null) : null;
-  if (demande !== r6.demande) return;
+function afficherBilanR6(c) {
+  const b = c?.moi ? bilanDe(tk.parties) : null;
   r6.bilan = b;
-  afficherCoach(b, c.moi ? chaleur.manches : []);
+  afficherCoach(b, chaleur.manches);
   $('#r6-maps').hidden = !b?.maps.length;
   $('#r6-operateurs').hidden = !b?.operateurs.length;
   verifierVide();
@@ -2628,25 +2662,27 @@ function fermerChaleur() {
 async function afficherChaleurR6(c, demande) {
   const manches = c.moi ? await invoke('r6_lieux', { profil: c.profil }).catch(() => []) : [];
   if (demande !== r6.demande) return;
-  const pareil = chaleur.scene && chaleur.profil === c.profil && chaleur.manches.length === manches.length;
-  chaleur.manches = manches;
-  const places = manches.some((m) => m.lieux.length);
-  $('#r6-chaleur').hidden = !places;
-  verifierVide();
-  afficherCoach(c.moi ? r6.bilan : null, manches);
-  afficherImpact(manches);
-  if (!places) fermerChaleur();
-  else if (!pareil) {
-    if (chaleur.profil !== c.profil) chaleur.map = '';
-    chaleur.profil = c.profil;
-    dessinerChaleur();
-  }
+  const pareil = chaleur.profil === c.profil && tk.lieux.length === manches.length;
+  tk.lieux = manches;
+  if (chaleur.profil !== c.profil) chaleur.map = '';
+  chaleur.profil = c.profil;
+  lieuxDePeriode();
+  afficherCoach(r6.bilan, chaleur.manches);
+  afficherImpact(chaleur.manches);
+  montrerChaleur(!pareil);
   // Replays encore sur le PC : lus une fois par lancement, en fond, puis la carte se complète
   if (c.moi && !chaleur.relu) {
     chaleur.relu = true;
     const n = await invoke('r6_lieux_relire').catch(() => 0);
     if (n && r6.choisi?.profil === c.profil && $('#page-r6').classList.contains('actif')) afficherChaleurR6(c, r6.demande);
   }
+}
+function montrerChaleur(redessiner) {
+  const places = chaleur.manches.some((m) => m.lieux.length);
+  $('#r6-chaleur').hidden = !places;
+  verifierVide();
+  if (!places) fermerChaleur();
+  else if (redessiner || !chaleur.scene) dessinerChaleur();
 }
 async function dessinerChaleur() {
   // La 3D n'existe que dans l'onglet ouvert
@@ -2704,6 +2740,7 @@ $('#r6-chaleur').addEventListener('click', (e) => {
 // Tes coéquipiers réguliers : avec qui tu gagnes le plus (tous tes comptes)
 async function afficherDuosR6(moi, demande) {
   const zone = $('#r6-duos');
+  $('#r6-potes').hidden = true;
   if (!moi) return (zone.hidden = true);
   const d = await invoke('r6_duos').catch(() => null);
   if (demande !== r6.demande) return;
@@ -2725,9 +2762,20 @@ async function afficherDuosR6(moi, demande) {
     </button>`;
   };
   zone.innerHTML = `<h2>Tes duos<small class="discret">${Math.round(100 * moyenne)} % de victoires en moyenne</small></h2>${d.duos.slice(0, 8).map(ligne).join('')}`;
+  afficherPotes(d.duos, demande);
+}
+/** Classement avec tes coéquipiers les plus fréquents (stats de la saison) */
+async function afficherPotes(duos, demande) {
+  if (!reglages.tracker_r6) return;
+  const moi = r6.choisi, l = [...duos].sort((a, b) => b.parties - a.parties).slice(0, 7);
+  const stats = await invoke('r6_stats', { joueurs: [moi, ...l].map((j) => [j.profil, j.pseudo]) }).catch(() => ({}));
+  if (demande !== r6.demande) return;
+  const rangs = classement([{ ...moi, moi: true }, ...l].map((j) => ({ profil: j.profil, pseudo: j.pseudo, moi: !!j.moi, stats: stats[j.profil.toLowerCase()] })));
+  $('#r6-potes').hidden = rangs.length < 2;
+  if (rangs.length > 1) $('#r6-potes').innerHTML = tableauClassement(rangs);
 }
 
-$('#r6-duos').addEventListener('click', (e) => {
+for (const z of ['#r6-duos', '#r6-potes']) $(z).addEventListener('click', (e) => {
   const b = e.target.closest('[data-duo]');
   if (b) choisirJoueurR6(b.dataset.duo, b.dataset.nom);
 });
@@ -3012,7 +3060,7 @@ const indexFixe = [];
 document.querySelectorAll('.page').forEach((page) => {
   const id = page.id.replace('page-', '');
   page.querySelectorAll('h2, h3, label.bascule, label.option-partie').forEach((el) => {
-    if (el.closest('#r6-profil, #r6-progres, #r6-saisons, #r6-historique, #r6-duos, #r6-resultats')) return;
+    if (el.closest('#r6-profil, #r6-progres, #r6-saisons, #r6-historique, #r6-duos, #r6-potes, #r6-resultats')) return;
     const titre = (el.matches('label') ? el.textContent : el.childNodes[0]?.textContent || el.textContent).replace(/\s+/g, ' ').trim();
     if (titre.length < 3 || titre.length > 70) return;
     indexFixe.push({ titre, page: id, el });
