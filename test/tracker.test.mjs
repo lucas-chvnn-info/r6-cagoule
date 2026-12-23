@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { duMode, pointsDuMode, bilanDe, classement, comparer, courbePoints, dansPeriode, fiche, manchesJouees, parMoment, progression, records, series, joueEn, calendrier, rivaux, face, prochainRang } from '../ui/tracker.js';
+import { clipsDe, duMode, pointsDuMode, bilanDe, classement, comparer, courbePoints, dansPeriode, fiche, manchesJouees, parMoment, progression, records, series, joueEn, calendrier, rivaux, face, prochainRang } from '../ui/tracker.js';
 
 const p = (quand, nous, eux, kills = 5, morts = 5, plus = {}) => ({ partie: quand, date_ms: new Date(quand).getTime(), map: 'Bank', resultat: { manches: nous + eux, nous, eux, kills, morts, degats: kills * 100, ...plus } });
 const jours = (n, f) => Array.from({ length: n }, (_, i) => f(`2026-12-${String(i + 1).padStart(2, '0')}T20:00`, i));
@@ -101,4 +101,12 @@ test('classement : parties et points de la flex et du solo/duo séparés', () =>
   assert.deepEqual([duMode(l, '').length, duMode(l, 'flex').length, duMode(l, 'solo_duo').length], [4, 1, 1]);
   const pts = [{ points: 1 }, { points: 2, solo: true }];
   assert.deepEqual([pointsDuMode(pts, '')[0].points, pointsDuMode(pts, 'solo_duo')[0].points], [1, 2]);
+});
+
+test('clips d\'une partie : dans son créneau, avant la suivante, et sur la même map', () => {
+  const min = 6e4, l = [{ date_ms: 100 * min, map: 'Bank' }, { date_ms: 130 * min, map: 'Villa' }], c = (m, nom, jeu = 'Rainbow Six Siege') => ({ date: m * 60, nom, jeu });
+  const clips = [c(120, '3K · Ash · Bank'), c(98, 'Ma main'), c(110, '4K · Ash · Villa'), c(129, '2K · Ash · Bank'), c(105, 'Autre', 'Rocket League'), c(140, '3K · Doc · Villa')];
+  assert.deepEqual(clipsDe(l[0], l, clips).map((x) => x.nom), ['Ma main', '3K · Ash · Bank']);
+  assert.deepEqual(clipsDe(l[1], l, clips).map((x) => x.nom), ['3K · Doc · Villa']);
+  assert.deepEqual(clipsDe({ date_ms: 500 * min }, l, clips), []);
 });

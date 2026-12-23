@@ -215,3 +215,14 @@ export function comparer(toi, lui) {
   }
   return l;
 }
+
+/** Clips faits pendant une partie. La date d'une partie est la fin de sa première manche ; celle d'un clip, son enregistrement.
+ *  La partie suivante ferme la fenêtre, et un clip dont le nom porte une autre map est écarté. */
+export function clipsDe(p, parties, clips) {
+  const suivante = Math.min(Infinity, ...parties.filter((x) => x.date_ms > p.date_ms).map((x) => x.date_ms)), maps = new Set(parties.map((x) => x.map).filter(Boolean));
+  const debut = p.date_ms - 3 * 6e4, fin = Math.min(p.date_ms + 60 * 6e4, suivante - 3 * 6e4);
+  return clips.filter((c) => {
+    const quand = c.date * 1000, map = c.nom.split(' · ').find((x) => maps.has(x));
+    return quand >= debut && quand < fin && /rainbow six/i.test(c.jeu) && (!map || !p.map || map === p.map);
+  }).sort((a, b) => a.date - b.date);
+}

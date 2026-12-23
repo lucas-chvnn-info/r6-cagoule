@@ -3,7 +3,7 @@ import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
 import { creerVue3d, chargerPlan, slug } from './vue3d.js';
 import { ouvrirRevoir } from './revoir3d.js';
-import { duMode, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
+import { clipsDe, duMode, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
 import { MODES } from './tableau-calculs.js';
 import { calendrierHtml, cartesMaps, comparaison, detailPartie, dessinerCourbe, faceHtml, faitsMarquants, ficheHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
@@ -2155,6 +2155,7 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.14.0': [{ icone: 'courbe', titre: 'Les clips de chaque partie', texte: 'Tracker → Historique : ouvre une partie, ses clips sont dessous.' }],
   '1.13.0': [{ icone: 'courbe', titre: 'Premiers kills', texte: 'Dans le tableau Ctrl+X : qui ouvre les manches, et l\'adversaire qui tombe souvent en premier.' }],
   '1.12.0': [
     { icone: 'duo', titre: 'Flex et solo/duo séparés', texte: 'Dans le tracker, choisis un classement : points, KD, maps, opérateurs et historique suivent.' },
@@ -2555,12 +2556,18 @@ $('#r6-operateurs').addEventListener('click', (e) => {
   document.querySelector(op ? `[data-fiche-op="${CSS.escape(tk.op)}"]` : tri ? `[data-tri="${tk.tri}"]` : `[data-camp-op="${tk.camp}"]`)?.focus();
 });
 
+/** Clips de la partie ouverte dans l'historique */
+function clipsHtml(p) {
+  tk.clips = clipsDe(p, tk.toutes, clipsListe.length ? clipsListe : tk.clipsTous || []);
+  return tk.clips.length ? `<h3>Tes clips</h3><div class="tb-clips-grille">${tk.clips.map((c, i) => `<button class="tb-clip" data-clip="${i}" title="${esc(c.nom)}"${c.miniature ? ` style="background-image:url('${esc(c.miniature)}')"` : ''}>${genreClip(c) ? `<b>${genreClip(c)}</b>` : ''}<span>${esc(c.nom)}</span></button>`).join('')}</div>` : '';
+}
 async function afficherHistorique(c, demande) {
   const histo = $('#r6-historique'), parties = tk.parties.slice(0, tk.vues), message = $('#r6-message');
   histo.hidden = !parties.length || !message.hidden;
   verifierVide();
   if (histo.hidden) return;
   const replays = new Set(await invoke('r6_replays').catch(() => []));
+  if (tk.ouverte && !clipsListe.length) tk.clipsTous = await invoke('clips_liste').then(avecImages).catch(() => []);
   if (demande !== r6.demande) return;
   const bouton3d = (p) => (replays.has(p.partie) ? `<button class="petit r6-3d" data-revoir="${esc(p.partie)}" data-titre="${esc(`${p.map || 'Rainbow Six'} · ${datePartieR6(p.date_ms)}`)}" title="Revoir cette partie en 3D"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>3D</button>` : '<span></span>');
   const ligne = (p) => {
@@ -2575,7 +2582,7 @@ async function afficherHistorique(c, demande) {
       const ouverte = p.partie === tk.ouverte;
       return `<div class="r6-partie ${issue}" data-detail="${esc(p.partie)}" title="Voir le détail"><button class="tk-ouvrir" aria-expanded="${ouverte}" aria-label="Détail de la partie">${date}</button>${carte}
         <b>${r ? `${r.nous} – ${r.eux}` : ''}</b><span>${complet ? `${r.kills} / ${r.morts} / ${r.assists}` : ''}</span>
-        <span>${complet ? r.degats + ' dégâts' : ''}</span><span class="r6-ops">${ops}</span>${bouton3d(p)}</div>${ouverte ? `<div class="tk-detail">${detailPartie(p)}</div>` : ''}`;
+        <span>${complet ? r.degats + ' dégâts' : ''}</span><span class="r6-ops">${ops}</span>${bouton3d(p)}</div>${ouverte ? `<div class="tk-detail">${detailPartie(p)}${clipsHtml(p)}</div>` : ''}`;
     }
     const lui = p.joueurs.find((j) => j.profil === c.profil.toLowerCase());
     const issue = !p.resultat ? '' : p.resultat.nous > p.resultat.eux ? 'gagnee' : p.resultat.nous < p.resultat.eux ? 'perdue' : '';
@@ -2586,7 +2593,8 @@ async function afficherHistorique(c, demande) {
 }
 
 $('#r6-historique').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-revoir]'), joueur = e.target.closest('[data-joueur]'), partie = e.target.closest('[data-detail]');
+  const b = e.target.closest('[data-revoir]'), joueur = e.target.closest('[data-joueur]'), partie = e.target.closest('[data-detail]'), clip = tk.clips?.[e.target.closest('[data-clip]')?.dataset.clip];
+  if (clip) { allerA('clips'); return ouvrirEditeur(clip); }
   if (b) return revoirPartie(b.dataset.revoir, b.dataset.titre, b);
   if (joueur) { choisirJoueurR6(joueur.dataset.joueur, joueur.dataset.nom); return $('#r6-tracker').scrollIntoView(); }
   if (e.target.closest('[data-plus]')) tk.vues += 40;
