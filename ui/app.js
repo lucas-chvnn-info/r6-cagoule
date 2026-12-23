@@ -2398,9 +2398,14 @@ async function afficherProfilR6() {
       <div class="r6-saison entete"><span>Saison</span><span>Rang</span><span>Pic</span><span>KD</span><span>Victoires</span><span>Parties</span></div>
       ${saisons.map((x) => {
         const p = x.victoires + x.defaites + x.abandons;
-        return `<div class="r6-saison"><b>${code(x.saison)}</b><span class="r6-rang">${logoRang(x.rang, x.saison, 22)}${nomRang(x.rang, x.saison)}</span>
+        const d = x.solo_duo, n = d ? d.victoires + d.defaites + d.abandons : 0;
+        // Solo/duo : sa propre ligne, sous la flex
+        const duo = d ? `<div class="r6-saison"><b>${code(x.saison)} <small class="discret">Solo/duo</small></b><span class="r6-rang">${logoRang(d.rang, x.saison, 22)}${nomRang(d.rang, x.saison)}</span>
+          <span class="r6-rang">${logoRang(d.pic_saison, x.saison, 22)}${nomRang(d.pic_saison, x.saison)}</span>
+          <span>${d.morts ? (d.kills / d.morts).toFixed(2) : '–'}</span><span>${n ? Math.round((100 * d.victoires) / n) + ' %' : '–'}</span><span>${n}</span></div>` : '';
+        return `<div class="r6-saison"><b>${code(x.saison)}${d ? ' <small class="discret">Flex</small>' : ''}</b><span class="r6-rang">${logoRang(x.rang, x.saison, 22)}${nomRang(x.rang, x.saison)}</span>
           <span class="r6-rang">${logoRang(x.pic_saison, x.saison, 22)}${nomRang(x.pic_saison, x.saison)}</span>
-          <span>${x.morts ? (x.kills / x.morts).toFixed(2) : '–'}</span><span>${p ? Math.round((100 * x.victoires) / p) + ' %' : '–'}</span><span>${p}</span></div>`;
+          <span>${x.morts ? (x.kills / x.morts).toFixed(2) : '–'}</span><span>${p ? Math.round((100 * x.victoires) / p) + ' %' : '–'}</span><span>${p}</span></div>${duo}`;
       }).join('')}
       ${saisons.length < 2 ? '<p class="discret r6-note">L\'historique se remplit au fil des saisons : Ubisoft ne donne que la saison en cours, R6 Cagoule garde chaque saison vue.</p>' : ''}`;
   }

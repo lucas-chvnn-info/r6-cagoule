@@ -454,8 +454,11 @@ pub fn pics_generaux(dossier: &Path, stats: &mut HashMap<String, StatsUbi>) {
     let mut change = false;
     for (id, s) in stats.iter_mut() {
         let pic = pics.entry(id.clone()).or_default();
-        if s.pic_saison.max(s.rang) > *pic {
-            *pic = s.pic_saison.max(s.rang);
+        // Meilleur des deux classements
+        let solo = s.solo_duo.as_ref().map_or(0, |d| d.pic_saison.max(d.rang));
+        let haut = s.pic_saison.max(s.rang).max(solo);
+        if haut > *pic {
+            *pic = haut;
             change = true;
         }
         s.pic_general = *pic;
