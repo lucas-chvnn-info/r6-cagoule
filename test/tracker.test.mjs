@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bilanDe, classement, comparer, courbePoints, dansPeriode, fiche, manchesJouees, parMoment, progression, records, series, joueEn, calendrier, rivaux } from '../ui/tracker.js';
+import { bilanDe, classement, comparer, courbePoints, dansPeriode, fiche, manchesJouees, parMoment, progression, records, series, joueEn, calendrier, rivaux, face, prochainRang } from '../ui/tracker.js';
 
 const p = (quand, nous, eux, kills = 5, morts = 5, plus = {}) => ({ partie: quand, date_ms: new Date(quand).getTime(), map: 'Bank', resultat: { manches: nous + eux, nous, eux, kills, morts, degats: kills * 100, ...plus } });
 const jours = (n, f) => Array.from({ length: n }, (_, i) => f(`2026-12-${String(i + 1).padStart(2, '0')}T20:00`, i));
@@ -79,4 +79,19 @@ test('calendrier : semaines du lundi au dimanche, jours à venir marqués', () =
   assert.deepEqual([c.length, c[0][0].date.getDate(), c[1][0].date.getDate()], [2, 14, 21]);
   assert.deepEqual([c[1][0].jouees, c[1][0].gagnees, c[0][6].jouees, c[1][1].jouees], [2, 1, 1, 0]);
   assert.deepEqual([c[1][2].futur, c[1][3].futur], [false, true]);
+});
+
+test('prochain rang : points manquants, victoires estimées sur les gains habituels', () => {
+  const p = (points, saison = 43, rang = 21) => ({ points, saison, rang });
+  // Gains 20, 25, 30 ; la perte, le saut de 90 (plusieurs parties) et le changement de saison ne comptent pas
+  assert.deepEqual(prochainRang([p(2000, 42), p(3000), p(3020), p(3000), p(3025), p(3055), p(3145)]), { rang: 22, reste: 55, victoires: 3 });
+  assert.deepEqual(prochainRang([p(3100)]), { rang: 22, reste: 100, victoires: null });
+  assert.equal(prochainRang([p(4600, 43, 36)]), null);
+  assert.equal(prochainRang([p(0, 43, 0)]), null);
+  assert.equal(prochainRang([]), null);
+});
+
+test('face à un joueur : ensemble et contre, sans tenir compte de la casse du profil', () => {
+  const x = (avec, nous, eux) => ({ joueurs: [{ profil: 'abc', avec }], resultat: nous == null ? null : { nous, eux } });
+  assert.deepEqual(face([x(true, 4, 1), x(true, 1, 4), x(false, 4, 2), x(false, null), { joueurs: [] }], 'ABC'), { avec: { parties: 2, jouees: 2, gagnees: 1 }, contre: { parties: 2, jouees: 1, gagnees: 1 } });
 });

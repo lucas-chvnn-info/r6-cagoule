@@ -3,8 +3,8 @@ import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
 import { creerVue3d, chargerPlan, slug } from './vue3d.js';
 import { ouvrirRevoir } from './revoir3d.js';
-import { bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, fiche, joueEn, manchesJouees, parMoment, progression, rivaux, records, series } from './tracker.js';
-import { calendrierHtml, cartesMaps, comparaison, detailPartie, dessinerCourbe, faitsMarquants, ficheHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
+import { bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
+import { calendrierHtml, cartesMaps, comparaison, detailPartie, dessinerCourbe, faceHtml, faitsMarquants, ficheHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
 import { aRevoir, filtrer, issue as issuePartie } from './parties.js';
 import { choisirMoments } from './bestof.js';
@@ -2154,6 +2154,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.8.0': [
+    { icone: 'courbe', titre: 'Ton prochain rang', texte: "Combien de points il te manque, et environ combien de victoires d'après tes gains habituels." },
+    { icone: 'duo', titre: 'Ensemble ou face à face', texte: "Ouvre un joueur dans le tracker pour voir votre bilan ensemble et l'un contre l'autre." },
+  ],
   '1.7.0': [
     { icone: 'duo', titre: 'Tes rivaux', texte: 'Les adversaires que tu recroises, et si tu es devant ou derrière. Dans le tracker, onglet Potes.' },
     { icone: 'courbe', titre: 'Ton activité', texte: 'Un calendrier de tes 16 dernières semaines, jour par jour.' },
@@ -2361,7 +2365,8 @@ async function afficherProfilR6() {
       ${tuile('Victoires', parts ? Math.round((100 * s.victoires) / parts) + ' %' : '–', `${parts} partie${parts > 1 ? 's' : ''} ${s.classe ? 'classées' : 'rapides'}`)}
     </div>` : ''}
     ${note ? `<p class="discret r6-note">${esc(note)}</p>` : ''}`;
-  // Un autre joueur : ses chiffres face aux tiens
+  // Un autre joueur : votre bilan, puis ses chiffres face aux tiens
+  if (!c.moi) profil.insertAdjacentHTML('beforeend', faceHtml(face(parties, c.profil)));
   const compte = r6.comptes[0];
   if (!c.moi && s && compte) {
     const mien = (await invoke('r6_stats', { joueurs: [[compte.profil, compte.pseudo]] }).catch(() => ({})))[compte.profil.toLowerCase()];
@@ -2465,7 +2470,7 @@ function afficherProgres() {
   if (m === 'points') dessinerCourbe($('#tk-courbe'), pointsRang(c), { nom: 'Points classés', format: (v) => String(Math.round(v)) });
   else if (m === 'kd') dessinerCourbe($('#tk-courbe'), pointsProgres(l, 'kd'), { nom: 'KD', format: (v) => v.toFixed(2), repere: 1 });
   else dessinerCourbe($('#tk-courbe'), pointsProgres(l, 'victoires'), { nom: 'Victoires', format: (v) => `${Math.round(v)} %`, repere: 50 });
-  $('#tk-faits').innerHTML = faitsMarquants({ series: series(tk.parties), records: records(tk.parties), moments: parMoment(tk.parties) });
+  $('#tk-faits').innerHTML = faitsMarquants({ series: series(tk.parties), records: records(tk.parties), moments: parMoment(tk.parties), prochain: prochainRang(tk.points) });
 }
 $('#tk-mesures').addEventListener('click', (e) => {
   const b = e.target.closest('[data-mesure]');

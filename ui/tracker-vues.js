@@ -42,9 +42,10 @@ export function dessinerCourbe(zone, points, { format, repere = null, nom }) {
 }
 
 /** Trois ou quatre faits marquants à côté de la courbe */
-export function faitsMarquants({ series, records, moments }) {
+export function faitsMarquants({ series, records, moments, prochain }) {
   const t = (titre, valeur, sous, aide = '', partie = '') => `<${partie ? 'button' : 'div'} class="tk-fait"${partie ? ` data-aller-partie="${esc(partie)}"` : ''} title="${esc(aide)}"><small>${titre}</small><b>${valeur}</b><span>${sous}</span></${partie ? 'button' : 'div'}>`;
   const l = [], c = series.courante;
+  if (prochain) l.push(t('Prochain rang', nomRang(prochain.rang), `${pluriel(prochain.reste, 'point')}${prochain.victoires ? ` · environ ${pluriel(prochain.victoires, 'victoire')}` : ''}`, prochain.victoires ? "Estimation d'après les points que tu gagnes d'habitude" : ''));
   if (c) l.push(t('Série en cours', pluriel(Math.abs(c), c > 0 ? 'victoire' : 'défaite'), `record : ${pluriel(series.victoires, 'victoire')}`));
   if (records) {
     const p = records.kills, d = records.degats;
@@ -83,6 +84,12 @@ export function calendrierHtml(semaines) {
   };
   return `<div class="tk-cal-tete"><h2>Ton activité</h2><span class="discret">${pluriel(total, 'partie')} en ${pluriel(actifs, 'jour')}</span></div>
     <div class="tk-cal" style="--n:${semaines.length}"><div class="tk-cal-jours"><small></small><small>lun.</small><small></small><small>mer.</small><small></small><small>ven.</small><small></small><small>dim.</small></div>${semaines.map((s, i) => `<div>${mois[i]}${s.map(jourHtml).join('')}</div>`).join('')}</div>`;
+}
+
+/** Votre bilan ensemble et l'un contre l'autre */
+export function faceHtml(f) {
+  const bloc = (nom, l) => (l.parties ? `<div class="r6-camp"><small>${nom}</small><b>${l.jouees ? `${l.gagnees} – ${l.jouees - l.gagnees}` : '–'}</b><small>${pluriel(l.parties, 'partie')}${l.jouees ? ` · ${pourcent(l.gagnees, l.jouees)} de victoires pour toi` : ''}</small></div>` : '');
+  return f.avec.parties || f.contre.parties ? `<div class="r6-camps tk-face">${bloc('Ensemble', f.avec)}${bloc("L'un contre l'autre", f.contre)}</div>` : '';
 }
 
 /** Adversaires recroisés : combien de fois, et qui mène */

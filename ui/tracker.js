@@ -83,6 +83,30 @@ export function grouper(manches, cle) {
   return [...o.values()].sort((a, b) => b.manches - a.manches || a.nom.localeCompare(b.nom));
 }
 
+/** Prochaine division : { rang, reste, victoires }. `victoires` : estimées d'après tes gains habituels, null si on n'en a pas assez vu.
+ *  Un écart de plus de 60 points couvre plusieurs parties : il ne dit rien du gain d'une victoire. */
+export function prochainRang(points) {
+  const d = points.at(-1);
+  if (!d?.rang || d.rang >= 36) return null;
+  const reste = 100 - (((d.points % 100) + 100) % 100);
+  const ecarts = points.slice(1).map((p, i) => (p.saison === points[i].saison ? p.points - points[i].points : 0));
+  const gains = ecarts.filter((x) => x > 0 && x <= 60).slice(-15).sort((a, b) => a - b);
+  return { rang: d.rang + 1, reste, victoires: gains.length >= 3 ? Math.ceil(reste / gains[gains.length >> 1]) : null };
+}
+
+/** Bilan avec un autre joueur : { avec, contre } = { parties, jouees, gagnees } */
+export function face(parties, profil) {
+  const r = { avec: { parties: 0, jouees: 0, gagnees: 0 }, contre: { parties: 0, jouees: 0, gagnees: 0 } }, cle = profil.toLowerCase();
+  for (const p of parties) {
+    const j = p.joueurs?.find((x) => x.profil.toLowerCase() === cle);
+    if (!j) continue;
+    const l = r[j.avec ? 'avec' : 'contre'];
+    l.parties++;
+    if (connue(p.resultat)) { l.jouees++; l.gagnees += gagnee(p.resultat) ? 1 : 0; }
+  }
+  return r;
+}
+
 /** Adversaires recroisés au moins `min` fois : [{ profil, pseudo, parties, jouees, gagnees }], le plus croisé d'abord.
  *  Les noms cachés (« pseudo:… ») sont laissés de côté : rien ne dit que c'est la même personne. */
 export function rivaux(parties, min = 3) {
