@@ -2306,8 +2306,10 @@ const r6 = { comptes: [], choisi: null, demande: 0, liste: [], vue: {}, stats: n
 
 async function chargerR6() {
   r6.comptes = await invoke('r6_comptes');
-  if (!r6.choisi && r6.comptes.length) r6.vue = {};
-  r6.choisi = { profil: r6.comptes[0].profil, pseudo: r6.comptes[0].pseudo, moi: true };
+  if (!r6.choisi && r6.comptes.length) {
+    r6.vue = {};
+    r6.choisi = { profil: r6.comptes[0].profil, pseudo: r6.comptes[0].pseudo, moi: true };
+  }
   afficherComptesR6();
   afficherProfilR6();
 }
