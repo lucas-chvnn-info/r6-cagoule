@@ -48,7 +48,6 @@ try {
   await t.screenshot({ path: `${sortie}/00-tableau.png` });
   mesures.tableau = await t.evaluate(() => ({ taille: [innerWidth, innerHeight], mode: document.querySelector('.mode')?.textContent, soins: document.querySelectorAll('.soin').length, deborde: document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.joueur')].some((x) => x.scrollWidth > x.clientWidth + 1) }));
   if (mesures.tableau.mode !== 'Classée solo/duo') erreurs.push('tableau : mode de jeu absent');
-  await t.close();
 
   // Tauri enlève « index.html » de l'adresse
   const p = await jusqua('Fenêtre principale', async () => (await nav.pages()).find((x) => /^https?:\/\/tauri\.localhost\/(index\.html)?([?#]|$)/.test(x.url())));
@@ -70,6 +69,7 @@ try {
   mesures.messages = await p.evaluate(() => [...document.querySelectorAll('.toast, #toast')].map((t) => t.textContent.trim()).filter(Boolean));
   ecran('99-ecran');
   mesures.fenetre_ouverte = poids(10);
+  await jusqua('Fermeture du tableau', async () => !(await trouver('tableau.html')()), 40000);
   // Fenêtre fermée : l'app reste près de l'horloge et ne doit presque rien prendre
   ps(`(Get-Process -Id ${app.pid}).CloseMainWindow()`);
   await pause(15000);
