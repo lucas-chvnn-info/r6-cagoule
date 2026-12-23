@@ -2155,6 +2155,7 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.17.0': [{ icone: 'courbe', titre: 'Dégâts et soins par manche', texte: 'Tracker → Opérateurs et Maps : tes dégâts moyens, et les PV que tu rends avec Doc. Ça se remplit à partir de maintenant.' }],
   '1.16.0': [
     { icone: 'courbe', titre: 'Flex et solo/duo côte à côte', texte: 'Tracker → Résumé : tes victoires, ton KD et tes kills dans chaque classement.' },
     { icone: 'duo', titre: 'Tes potes en solo/duo', texte: 'Choisis Solo/duo en haut du tracker : le classement entre potes suit.' },

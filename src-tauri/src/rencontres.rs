@@ -65,6 +65,12 @@ pub struct MancheJouee {
     pub mort: bool,
     pub gagnee: Option<bool>,
     pub attaque: Option<bool>,
+    /// Dégâts infligés (absent des manches notées avant la 1.17)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub degats: Option<u32>,
+    /// PV rendus à ton équipe, quand tu joues Doc
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub soins: Option<u32>,
 }
 
 #[derive(Serialize, Clone, Default, Debug, PartialEq)]
@@ -170,7 +176,8 @@ impl Rencontres {
             }
         }
         r.operateurs.push(moi.operateur.clone().unwrap_or_default());
-        r.detail.push(MancheJouee { op: moi.operateur.clone().unwrap_or_default(), kills: moi.kills, mort: moi.mort, gagnee: b.gagnee, attaque: b.attaque });
+        r.detail.push(MancheJouee { op: moi.operateur.clone().unwrap_or_default(), kills: moi.kills, mort: moi.mort, gagnee: b.gagnee, attaque: b.attaque,
+            degats: Some(moi.inflige), soins: (moi.soins > 0).then_some(moi.soins) });
     }
 
     /// Score final d'une partie relue après coup, d'après l'en-tête de son dernier replay
@@ -537,7 +544,7 @@ mod tests {
 
     #[test]
     fn bilan_par_map_et_operateur() {
-        let manche = |op: &str, kills, mort, gagnee, attaque| MancheJouee { op: op.into(), kills, mort, gagnee: Some(gagnee), attaque: Some(attaque) };
+        let manche = |op: &str, kills, mort, gagnee, attaque| MancheJouee { op: op.into(), kills, mort, gagnee: Some(gagnee), attaque: Some(attaque), ..Default::default() };
         let mut parties = vec![partie("m1", "moi", &[]), partie("m2", "moi", &[]), partie("m3", "autre", &[]), partie("m4", "moi", &[])];
         for (i, p) in parties.iter_mut().enumerate() {
             p.date_ms = i as u64;

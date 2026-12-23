@@ -124,3 +124,9 @@ test('classement des potes en solo/duo : non classé sans ce rang, jamais celui 
   const l = classement([{ pseudo: 'a', stats: st(4000, null) }, { pseudo: 'b', stats: st(1000, { rang: 22, points: 3100, kills: 6, morts: 3, victoires: 2, defaites: 0, abandons: 0 }) }], 'solo_duo');
   assert.deepEqual(l.map((j) => [j.pseudo, j.points, j.kd]), [['b', 3100, 2], ['a', 0, 0]]);
 });
+
+test('dégâts et soins : seulement les manches où ils sont notés', async () => {
+  const { total } = await import('../ui/tracker.js');
+  const t = total([{ kills: 1, mort: true, degats: 120, soins: 60 }, { kills: 0, mort: true, degats: 0 }, { kills: 2, mort: false }]);
+  assert.deepEqual([t.manches, t.suivies, t.degats, t.soins], [3, 2, 120, 60]);
+});

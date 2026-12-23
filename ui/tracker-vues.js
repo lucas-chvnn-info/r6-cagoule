@@ -115,7 +115,7 @@ export function ficheHtml(f, genre) {
   const t = f.total, camp = (nom, l) => (l.manches ? `<div class="r6-camp"><small>${nom}</small><b>${pourcent(l.gagnees, l.connues)}</b><small title="${pluriel(l.manches, 'manche')}">KD ${kd(l)}</small></div>` : '');
   const image = genre === 'op' ? icone(f.nom) : `<span class="tk-map-image" style="background-image:url('cartes/${slug(f.nom)}-0.webp')"></span>`;
   return `<div class="tk-fiche-tete">${image}<h2>${esc(f.nom)}</h2></div>
-    <div class="tk-chiffres"><div><b>${kd(t)}</b><small>KD</small></div><div title="Manches gagnées"><b>${pourcent(t.gagnees, t.connues)}</b><small>gagnées</small></div><div title="Manches avec au moins 2 kills"><b>${pourcent(t.multi, t.manches)}</b><small>multi-kills</small></div></div>
+    <div class="tk-chiffres"><div><b>${kd(t)}</b><small>KD</small></div><div title="Manches gagnées"><b>${pourcent(t.gagnees, t.connues)}</b><small>gagnées</small></div><div title="Manches avec au moins 2 kills"><b>${pourcent(t.multi, t.manches)}</b><small>multi-kills</small></div>${t.suivies ? `<div title="Par manche, sur ${pluriel(t.suivies, 'manche')}"><b>${Math.round(t.degats / t.suivies)}</b><small>dégâts</small></div>` : ''}${t.soins && f.nom === 'Doc' ? `<div title="PV rendus à ton équipe, par manche"><b>${Math.round(t.soins / t.suivies)}</b><small>PV rendus</small></div>` : ''}</div>
     ${genre === 'map' ? `<div class="r6-camps">${camp('Attaque', f.attaque)}${camp('Défense', f.defense)}</div>` : ''}
     <h3>${genre === 'map' ? 'Tes opérateurs ici' : 'Tes maps avec'}</h3>
     <div class="tk-avec">${f.avec.slice(0, 8).map((o) => `<div>${genre === 'map' ? icone(o.nom) : ''}<span>${esc(o.nom)}</span><small>${pluriel(o.manches, 'manche')}</small><b title="KD">${kd(o)}</b></div>`).join('')}</div>`;
@@ -124,7 +124,7 @@ export function ficheHtml(f, genre) {
 /** Détail d'une partie : manches une par une, puis joueurs des deux camps */
 export function detailPartie(p) {
   const d = p.resultat?.detail || [];
-  const manches = d.map((m, i) => `<div class="tk-manche ${m.gagnee == null ? '' : m.gagnee ? 'gagnee' : 'perdue'}" title="Manche ${i + 1}${m.attaque == null ? '' : m.attaque ? ' · attaque' : ' · défense'}${m.op ? ` · ${esc(m.op)}` : ''}">
+  const manches = d.map((m, i) => `<div class="tk-manche ${m.gagnee == null ? '' : m.gagnee ? 'gagnee' : 'perdue'}" title="Manche ${i + 1}${m.attaque == null ? '' : m.attaque ? ' · attaque' : ' · défense'}${m.op ? ` · ${esc(m.op)}` : ''}${m.degats == null ? '' : ` · ${m.degats} dégâts`}${m.soins ? ` · ${m.soins} PV rendus` : ''}">
     <small>${i + 1}${m.attaque == null ? '' : m.attaque ? ' · Att' : ' · Déf'}</small>${m.op ? icone(m.op) : '<span class="op"></span>'}<b>${pluriel(m.kills, 'kill')}</b><small>${m.mort ? 'mort' : 'en vie'}</small></div>`).join('');
   const camp = (nom, avec) => {
     const l = p.joueurs.filter((j) => j.avec === avec);

@@ -58,12 +58,14 @@ export function manchesJouees(parties) {
   return parties.flatMap((p) => (p.resultat?.detail || []).map((d) => ({ ...d, partie: p.partie, date_ms: p.date_ms, map: p.map })));
 }
 
-const vide = () => ({ manches: 0, connues: 0, gagnees: 0, kills: 0, morts: 0, multi: 0 });
+const vide = () => ({ manches: 0, connues: 0, gagnees: 0, kills: 0, morts: 0, multi: 0, suivies: 0, degats: 0, soins: 0 });
 function ajouter(l, m) {
   l.manches++;
   l.kills += m.kills;
   l.morts += m.mort ? 1 : 0;
   l.multi += m.kills >= 2 ? 1 : 0;
+  // Dégâts et soins : seulement les manches où ils ont été notés (depuis la 1.17)
+  if (m.degats != null) { l.suivies++; l.degats += m.degats; l.soins += m.soins || 0; }
   if (m.gagnee != null) { l.connues++; l.gagnees += m.gagnee ? 1 : 0; }
 }
 export function total(manches) {
