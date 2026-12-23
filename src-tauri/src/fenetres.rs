@@ -9,6 +9,45 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 const ICONE: &str = "principale";
 
+/// Base commune des fenêtres. Dans l'essai de la CI (jamais dans une version publiée), elles se laissent piloter à distance.
+fn fenetre<'a>(app: &'a AppHandle, nom: &str, page: WebviewUrl) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    let f = WebviewWindowBuilder::new(app, nom, page);
+    #[cfg(debug_assertions)]
+    if let Ok(port) = std::env::var("R6_CAGOULE_ESSAI_PORT") {
+        return f.additional_browser_args(&format!("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port={port}"));
+    }
+    f
+}
+
+/// Essai de la CI : deux manches inventées, puis le tableau s'ouvre comme avec Ctrl+X
+#[cfg(debug_assertions)]
+pub fn essai_tableau(app: &AppHandle) {
+    use crate::degats_r6::{Bilan, JoueurDegats};
+    let manche = |n: u32| Bilan {
+        partie: "Match-2026-12-23_00-00-00-1".into(),
+        mode: Some("solo_duo"),
+        map: Some("Chalet".into()),
+        manche: n,
+        nous: 1,
+        eux: n - 1,
+        attaque: Some(true),
+        moi: Some("Essai_0".into()),
+        joueurs: (0..10u32)
+            .map(|i| JoueurDegats {
+                pseudo: format!("Essai_{i}"),
+                equipe: if i < 5 { 0 } else { 1 },
+                operateur: Some(if i < 5 { "Ash" } else { "Doc" }.into()),
+                inflige: 40 + i * 10,
+                soins: if i == 5 { 60 } else { 0 },
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    *app.state::<std::sync::Arc<crate::jeux::Etat>>().degats.lock().unwrap() = vec![manche(1), manche(2)];
+    basculer_tableau(app);
+}
+
 pub fn ouvrir_principale(app: &AppHandle) {
     if let Some(f) = app.get_webview_window("main") {
         let _ = f.unminimize();
@@ -19,8 +58,10 @@ pub fn ouvrir_principale(app: &AppHandle) {
     let app2 = app.clone();
     let _ = app.run_on_main_thread(move || {
         // Cachée et sur fond sombre jusqu'au chargement de la page : pas d'éclair blanc avant l'écran de démarrage
-        let _ = WebviewWindowBuilder::new(&app2, "main", WebviewUrl::App("index.html".into()))
+        let _ = fenetre(&app2, "main", WebviewUrl::App("index.html".into()))
             .title("R6 Cagoule")
+            // Barre de titre sombre, même si Windows est en thème clair
+            .theme(Some(tauri::Theme::Dark))
             .inner_size(1120.0, 740.0)
             .min_inner_size(920.0, 620.0)
             .center()
@@ -64,7 +105,7 @@ pub fn ouvrir_degats(app: &AppHandle) {
                 x = p.x + 24.0;
                 y = p.y + ((t.height - DEGATS_TAILLE.1) / 2.0).max(0.0);
             }
-            let f = WebviewWindowBuilder::new(&app2, "degats", WebviewUrl::App("degats.html".into()))
+            let f = fenetre(&app2, "degats", WebviewUrl::App("degats.html".into()))
                 .title("R6 Cagoule – dégâts")
                 .inner_size(DEGATS_TAILLE.0, DEGATS_TAILLE.1)
                 .position(x, y)
@@ -136,7 +177,7 @@ pub fn basculer_tableau(app: &AppHandle) {
             x = p.x + ((t.width - l) / 2.0).max(0.0);
             y = p.y + ((t.height - h) / 2.0).max(0.0);
         }
-        let f = WebviewWindowBuilder::new(&app2, "tableau", WebviewUrl::App("tableau.html".into()))
+        let f = fenetre(&app2, "tableau", WebviewUrl::App("tableau.html".into()))
             .title("R6 Cagoule – tableau")
             .inner_size(l, h)
             .position(x, y)

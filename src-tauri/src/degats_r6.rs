@@ -182,6 +182,7 @@ pub struct Bilan {
     pub gadgets: Vec<GadgetVu>,
     /// PV regagnés par chaque équipe, quel que soit le soigneur (contrôle de `soins`)
     #[serde(skip)]
+    #[allow(dead_code)]
     pub rendus: [u32; 2],
 }
 

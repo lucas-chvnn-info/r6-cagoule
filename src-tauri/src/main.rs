@@ -826,6 +826,10 @@ fn main() {
             }
             appliquer_touche(&e);
             autoriser_dossiers_clips(app.handle());
+            #[cfg(debug_assertions)]
+            if std::env::var("R6_CAGOULE_ESSAI_PORT").is_ok() {
+                fenetres::essai_tableau(app.handle());
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
