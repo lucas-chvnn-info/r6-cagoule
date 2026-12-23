@@ -426,22 +426,17 @@ pub fn lire_rangs(v: &Value, out: &mut HashMap<String, StatsUbi>) {
 /// saison de chaque joueur vu (ubisoft-saisons.json : profil → saison → stats)
 fn noter_saisons(dossier: &Path, stats: &HashMap<String, StatsUbi>) {
     let chemin = dossier.join("ubisoft-saisons.json");
-    let mut toutes: HashMap<String, std::collections::BTreeMap<u32, StatsUbi>> = std::fs::read_to_string(&chemin).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let mut toutes: HashMap<String, std::collections::BTreeMap<u32, StatsUbi>> = crate::secours::lire_json(&chemin);
     for (id, s) in stats.iter().filter(|(_, s)| s.saison > 0) {
         toutes.entry(id.clone()).or_default().insert(s.saison, s.clone());
     }
-    if let Ok(t) = serde_json::to_string(&toutes) {
-        let tmp = chemin.with_extension("tmp");
-        if std::fs::write(&tmp, t).is_ok() {
-            let _ = std::fs::rename(&tmp, &chemin);
-        }
-    }
+    crate::secours::ecrire_serre(&chemin, &toutes);
 }
 
 /// Saisons connues d'un profil, la plus récente d'abord
 pub fn saisons(dossier: &Path, profil: &str) -> Vec<StatsUbi> {
     let toutes: HashMap<String, std::collections::BTreeMap<u32, StatsUbi>> =
-        std::fs::read_to_string(dossier.join("ubisoft-saisons.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        crate::secours::lire_json(&dossier.join("ubisoft-saisons.json"));
     toutes.get(&profil.to_lowercase()).map(|m| m.values().rev().cloned().collect()).unwrap_or_default()
 }
 
@@ -450,7 +445,7 @@ pub fn saisons(dossier: &Path, profil: &str) -> Vec<StatsUbi> {
 pub fn pics_generaux(dossier: &Path, stats: &mut HashMap<String, StatsUbi>) {
     noter_saisons(dossier, stats);
     let chemin = dossier.join("ubisoft-pics.json");
-    let mut pics: HashMap<String, u32> = std::fs::read_to_string(&chemin).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let mut pics: HashMap<String, u32> = crate::secours::lire_json(&chemin);
     let mut change = false;
     for (id, s) in stats.iter_mut() {
         let pic = pics.entry(id.clone()).or_default();
@@ -464,9 +459,7 @@ pub fn pics_generaux(dossier: &Path, stats: &mut HashMap<String, StatsUbi>) {
         s.pic_general = *pic;
     }
     if change {
-        if let Ok(t) = serde_json::to_string(&pics) {
-            let _ = std::fs::write(&chemin, t);
-        }
+        crate::secours::ecrire_serre(&chemin, &pics);
     }
 }
 
@@ -486,7 +479,7 @@ const MAX_POINTS: usize = 3000;
 type HistoriquePoints = HashMap<String, Vec<Points>>;
 
 fn lire_points(dossier: &Path) -> HistoriquePoints {
-    std::fs::read_to_string(dossier.join("r6-points.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    crate::secours::lire_json(&dossier.join("r6-points.json"))
 }
 
 /// Garde les points de tes comptes (`miens`) à chaque changement : Ubisoft n'en donne pas l'historique
@@ -511,13 +504,7 @@ pub fn noter_points(dossier: &Path, miens: &[String], stats: &HashMap<String, St
         }
     }
     if change {
-        if let Ok(t) = serde_json::to_string(&tous) {
-            let chemin = dossier.join("r6-points.json");
-            let tmp = chemin.with_extension("tmp");
-            if std::fs::write(&tmp, t).is_ok() {
-                let _ = std::fs::rename(&tmp, &chemin);
-            }
-        }
+        crate::secours::ecrire_serre(&dossier.join("r6-points.json"), &tous);
     }
 }
 

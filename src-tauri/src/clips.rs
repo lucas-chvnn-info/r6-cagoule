@@ -1419,7 +1419,7 @@ fn fichier_favoris(stock: &Stockage) -> PathBuf {
 }
 
 fn favoris(stock: &Stockage) -> std::collections::BTreeSet<String> {
-    fs::read_to_string(fichier_favoris(stock)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    crate::secours::lire_json(&fichier_favoris(stock))
 }
 
 fn cle_favori(clip: &Path) -> String {
@@ -1434,9 +1434,7 @@ pub fn marquer_favori(stock: &Stockage, clip: &Path, favori: bool) {
     } else {
         f.remove(&cle);
     }
-    if let Ok(t) = serde_json::to_string(&f) {
-        let _ = fs::write(fichier_favoris(stock), t);
-    }
+    crate::secours::ecrire_serre(&fichier_favoris(stock), &f);
 }
 
 /// Le clip a changé de chemin (envoyé sur le serveur…) : son cœur le suit

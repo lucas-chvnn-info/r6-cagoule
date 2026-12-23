@@ -122,7 +122,7 @@ pub struct Lieux {
 impl Lieux {
     pub fn ouvrir(dossier: &Path) -> Self {
         let chemin = dossier.join("lieux-r6.json");
-        let manches = std::fs::read_to_string(&chemin).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let manches = crate::secours::lire_json(&chemin);
         Lieux { chemin, manches }
     }
 
@@ -145,12 +145,7 @@ impl Lieux {
     }
 
     pub fn sauver(&self) {
-        if let Ok(texte) = serde_json::to_string(&self.manches) {
-            let tmp = self.chemin.with_extension("tmp");
-            if std::fs::write(&tmp, texte).is_ok() {
-                let _ = std::fs::rename(&tmp, &self.chemin);
-            }
-        }
+        crate::secours::ecrire_serre(&self.chemin, &self.manches);
     }
 }
 

@@ -25,6 +25,7 @@ mod ps;
 mod raccourci;
 mod rencontres;
 mod replays_r6;
+mod secours;
 mod steam_comptes;
 mod systeme;
 mod ubisoft;

@@ -108,7 +108,7 @@ pub fn cle(profil: &str, pseudo: &str) -> String {
 impl Rencontres {
     pub fn ouvrir(dossier: &Path) -> Self {
         let chemin = dossier.join("rencontres.json");
-        let parties = std::fs::read_to_string(&chemin).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let parties = crate::secours::lire_json(&chemin);
         Rencontres { chemin, parties }
     }
 
@@ -195,12 +195,7 @@ impl Rencontres {
     }
 
     pub fn sauver(&self) {
-        if let Ok(texte) = serde_json::to_string(&self.parties) {
-            let tmp = self.chemin.with_extension("tmp");
-            if std::fs::write(&tmp, texte).is_ok() {
-                let _ = std::fs::rename(&tmp, &self.chemin);
-            }
-        }
+        crate::secours::ecrire_serre(&self.chemin, &self.parties);
     }
 
     /// Ce qu'on sait de chaque joueur du lobby (`profils`), hors partie en cours, vu du compte `mien`
@@ -562,5 +557,27 @@ mod tests {
         assert_eq!(b.operateurs[0], Ligne { nom: "Ash".into(), jouees: 2, connues: 1, gagnees: 1, kills: 2, morts: 0, manches: 1 });
         assert_eq!((b.attaque.jouees, b.defense.jouees, b.defense.morts), (1, 1, 1));
         assert_eq!(r.parties_depuis(2).len(), 2);
+    }
+
+    #[test]
+    fn historique_abime_garde_les_autres_parties() {
+        let d = std::env::temp_dir().join(format!("r6-cagoule-historique-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let mut r = Rencontres::ouvrir(&d);
+        r.parties = vec![partie("m1", "moi", &[]), partie("m2", "moi", &[]), partie("m3", "moi", &[])];
+        r.sauver();
+        // Une partie illisible au milieu : les deux autres restent
+        let f = d.join("rencontres.json");
+        let t = std::fs::read_to_string(&f).unwrap().replace("\"partie\":\"m2\"", "\"partie\":12");
+        std::fs::write(&f, t).unwrap();
+        let lu = Rencontres::ouvrir(&d);
+        assert_eq!(lu.parties.iter().map(|p| p.partie.as_str()).collect::<Vec<_>>(), ["m1", "m3"]);
+        // Fichier plein de zéros après une coupure : la copie de secours
+        lu.sauver();
+        lu.sauver();
+        std::fs::write(&f, [0u8; 300]).unwrap();
+        assert_eq!(Rencontres::ouvrir(&d).parties.len(), 2);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

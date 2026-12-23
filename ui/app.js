@@ -2166,6 +2166,7 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.24.0': [{ icone: 'sauvegarde', titre: 'Ton historique mieux protégé', texte: 'Parties, points, saisons et favoris ont une copie de secours, en cas de coupure de courant ou de fichier abîmé.' }],
   '1.23.0': [{ icone: 'courbe', titre: 'Les points de ta session', texte: 'Accueil → Dernière session : ce que tu as gagné ou perdu en flex et en solo/duo.' }],
   '1.22.0': [{ icone: 'courbe', titre: 'Fin de manche plus juste', texte: '« TUÉ » ne s\'affiche plus quand un pote a achevé l\'adversaire, et la fenêtre reste sur la page que tu regardes.' }],
   '1.21.0': [{ icone: 'duo', titre: 'Tes duels', texte: 'Tableau Ctrl+X : ouvre ta propre ligne pour voir ton bilan contre chaque adversaire.' }],
