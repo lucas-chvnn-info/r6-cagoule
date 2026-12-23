@@ -5,6 +5,11 @@ import { MODES, leursOperateurs, menace, prochaine, rangPour, tesMeilleurs, toiS
 const { invoke } = window.__TAURI__.core;
 const esc = escOp;
 
+// Petit écran : tout le tableau rétrécit d'un bloc, rien n'est coupé (il lui faut 1240 × 780)
+const ajuster = () => (document.body.style.zoom = Math.min(1, window.innerWidth / 1240, window.innerHeight / 780));
+ajuster();
+addEventListener('resize', ajuster);
+
 // Groupes : ton squad (écrit dans le replay) et les joueurs déjà vus au moins 2 fois dans la même équipe.
 // force = nombre de parties ensemble (plus c'est grand, plus la barre est rose)
 function groupesDe(b, rencontres) {
