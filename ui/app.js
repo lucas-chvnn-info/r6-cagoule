@@ -1,3 +1,4 @@
+import { lignesSuivi, rediger, suivi } from './diagnostic.js';
 import { resumerSemaine, dessinerSemaineCarte } from './carte-semaine.js';
 import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
@@ -2156,6 +2157,7 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.20.0': [{ icone: 'recherche', titre: 'Un truc ne marche pas ?', texte: 'Réglages, Copier le diagnostic : l\'app note ses erreurs, tu n\'as plus qu\'à coller.' }],
   '1.19.0': [{ icone: 'recherche', titre: 'Les adversaires repérés dès le début', texte: 'Tableau Ctrl+X : « À surveiller » avant la première manche, et « Smurf ? » pour un petit niveau avec un gros KD. Il faut le suivi activé.' }],
   '1.18.0': [
     { icone: 'courbe', titre: 'Les points de chaque partie', texte: 'Tracker → Historique : +23 ou −18 à côté du score, quand l\'app peut le savoir avec certitude.' },
@@ -2886,6 +2888,37 @@ window.__TAURI__.event.listen('degats', () => {
   if ($('#page-r6').classList.contains('actif')) chargerR6();
 });
 
+
+/* ---------- Copier le diagnostic ---------- */
+
+function carteDeLInterface() {
+  const gl = document.createElement('canvas').getContext('webgl2'), x = gl?.getExtension('WEBGL_debug_renderer_info');
+  const nom = !gl ? 'WebGL 2 indisponible' : gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return nom;
+}
+async function redigerDiagnostic() {
+  const [moteur, clips] = await Promise.all([invoke('diagnostic_moteur').catch(() => null), invoke('clips_etat').catch(() => null)]);
+  const page = document.querySelector('.page.actif')?.id.replace('page-', ''), oui = Object.entries(reglages || {}).filter(([, v]) => v === true).map(([k]) => k);
+  return `R6 Cagoule ${moteur?.version ?? '?'} · ${new Date().toLocaleString('fr-CH')}\n\n${rediger([
+    ['PC', [moteur?.windows && `Windows ${moteur.windows}`, moteur?.pilote && `Pilote graphique : ${moteur.pilote}`, `Page ${page}, ${innerWidth} × ${innerHeight} à ${Math.round(devicePixelRatio * 100)} %`, `Dessinée par ${carteDeLInterface()}`].filter(Boolean)],
+    ['Clips', [clips?.enregistrement ? 'Enregistrement en cours' : 'Pas d\'enregistrement en cours', clips?.probleme].filter(Boolean)],
+    ['Plantages de l\'app', (moteur?.plantages || []).map((x) => x.replace(/^\d+/, (t) => new Date(t * 1000).toLocaleString('fr-CH')))],
+    ...(suivi ? lignesSuivi(suivi) : []),
+    ['Journal des clips', moteur?.journal || []],
+    ['Réglages activés', oui.length ? [oui.join(', ')] : []],
+  ])}`;
+}
+$('#btn-diagnostic').addEventListener('click', async (e) => {
+  const b = e.currentTarget;
+  b.classList.add('chargement');
+  try {
+    await navigator.clipboard.writeText(await redigerDiagnostic());
+    toast('Diagnostic copié. Colle-le à Claude ou à un pote.');
+  } catch (err) {
+    toast(`Copie impossible : ${err}`, 6000);
+  } finally { b.classList.remove('chargement'); }
+});
 
 /* ---------- Sauvegarde des réglages sur le serveur R6 Cagoule ----------
    Réglages et jeux, chiffrés ici (AES-GCM, clé tirée du code) : le serveur ne garde que

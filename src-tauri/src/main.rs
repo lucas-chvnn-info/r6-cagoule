@@ -8,6 +8,7 @@ mod clips;
 mod config;
 mod degats_r6;
 mod demarrage;
+mod diagnostic;
 mod dossiers;
 mod fenetres;
 mod gadgets_r6;
@@ -518,6 +519,27 @@ fn clips_poster_discord(app: AppHandle, chemin: String, titre: String) -> Res<()
     liens::reposter(&etat(&app).stock, &chemin, &titre)
 }
 
+#[derive(serde::Serialize)]
+struct Diagnostic {
+    version: &'static str,
+    windows: Option<String>,
+    pilote: Option<String>,
+    plantages: Vec<String>,
+    /// Fin du journal des clips
+    journal: Vec<String>,
+}
+
+/// Ce que le moteur sait pour « Copier le diagnostic »
+#[tauri::command(async)]
+fn diagnostic_moteur(app: AppHandle) -> Diagnostic {
+    let e = etat(&app);
+    let journal = std::fs::read(e.stock.dossier().join("journal-clips.txt")).map(|o| String::from_utf8_lossy(&o).lines().rev().take(20).map(str::to_string).collect::<Vec<_>>()).unwrap_or_default();
+    Diagnostic {
+        version: env!("CARGO_PKG_VERSION"), windows: systeme::version_windows(), pilote: systeme::pilote_graphique(),
+        plantages: diagnostic::plantages(e.stock.dossier()), journal: journal.into_iter().rev().collect(),
+    }
+}
+
 /// Ouvre le journal des clips (Bloc-notes)
 #[tauri::command(async)]
 fn clips_journal(app: AppHandle) -> Res<()> {
@@ -757,12 +779,24 @@ async fn maj_installer(app: AppHandle) -> Res<bool> {
     maj::installer(&app).await
 }
 
+/// Les commandes lentes (disque, réseau) occupent chacune un fil jusqu'au bout. Par défaut il n'y en a qu'un par cœur :
+/// les commandes rapides attendaient derrière. Un fil qui dort ne coûte presque rien.
+fn preparer_commandes() {
+    static FILS: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    let n = std::thread::available_parallelism().map_or(1, |n| n.get()).max(16);
+    if let Ok(r) = tokio::runtime::Builder::new_multi_thread().worker_threads(n).thread_name("commandes").enable_all().build() {
+        tauri::async_runtime::set(FILS.get_or_init(|| r).handle().clone());
+    }
+}
+
 fn main() {
+    preparer_commandes();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _dossier| fenetres::ouvrir_principale(app)))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let dossier = app.path().app_data_dir()?;
+            diagnostic::installer(dossier.clone());
             // Premier lancement : clips, tracker et réglages repris de FPS Cagoule (copie)
             let repris = voisin::reprendre(&dossier);
             if repris {
@@ -872,6 +906,7 @@ fn main() {
             clips_partager,
             clips_poster_discord,
             clips_journal,
+            diagnostic_moteur,
             clips_ne_plus_partager,
             clips_exporter,
             clips_bestof,

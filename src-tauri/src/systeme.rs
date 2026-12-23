@@ -217,3 +217,32 @@ pub fn executer(programme: &str, args: &[&str]) -> std::io::Result<Output> {
     Command::new(programme).args(args).creation_flags(CREATE_NO_WINDOW).output()
 }
 
+
+/// Version du pilote de la carte graphique dédiée (« 591.44 » chez NVIDIA), lue dans le registre
+pub fn pilote_graphique() -> Option<String> {
+    use winreg::{enums::HKEY_LOCAL_MACHINE, RegKey};
+    let classe = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}").ok()?;
+    let lire = |k: String| {
+        let c = classe.open_subkey(k).ok()?;
+        let (f, v): (String, String) = (c.get_value("ProviderName").ok()?, c.get_value("DriverVersion").ok()?);
+        let rang = if f.contains("NVIDIA") { 3 } else if f.contains("Advanced Micro") || f.contains("AMD") { 2 } else if f.contains("Intel") { 1 } else { return None };
+        let nombres: Vec<u32> = v.split('.').filter_map(|n| n.parse().ok()).collect();
+        Some((rang, nombres, v))
+    };
+    let (rang, _, v) = classe.enum_keys().flatten().filter(|k| k.starts_with('0')).filter_map(lire).max()?;
+    Some(if rang == 3 { version_nvidia(&v) } else { v })
+}
+
+/// Version complète de Windows, mises à jour comprises : « 26200.7462 »
+pub fn version_windows() -> Option<String> {
+    use winreg::{enums::HKEY_LOCAL_MACHINE, RegKey};
+    let c = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion").ok()?;
+    let (v, r): (String, u32) = (c.get_value("CurrentBuildNumber").ok()?, c.get_value("UBR").ok()?);
+    Some(format!("{v}.{r}"))
+}
+
+/// 32.0.15.9144 → 591.44
+fn version_nvidia(v: &str) -> String {
+    let c: String = v.chars().filter(char::is_ascii_digit).collect();
+    if c.len() < 5 { v.into() } else { format!("{}.{}", &c[c.len() - 5..c.len() - 2], &c[c.len() - 2..]) }
+}

@@ -72,6 +72,12 @@ try {
     mesures.pages[nom] = await p.evaluate((n) => { const z = document.querySelector(`#page-${n}`); return { visible: !!z && z.offsetHeight > 0, deborde: document.documentElement.scrollWidth > innerWidth + 1 }; }, nom);
     if (!mesures.pages[nom].visible) erreurs.push(`page ${nom} invisible`);
   }
+  // Ce que l'app a noté elle-même : commandes en échec, lentes ou sans réponse, et le diagnostic à copier
+  mesures.commandes = await p.evaluate(async () => { const { suivi } = await import('./diagnostic.js'); return { erreurs: suivi.erreurs.map((e) => e.texte), lentes: suivi.lentes(), perdues: suivi.perdues() }; });
+  mesures.moteur = await p.evaluate(() => window.__TAURI__.core.invoke('diagnostic_moteur'));
+  if (!mesures.moteur?.version || mesures.moteur.plantages.length) erreurs.push('diagnostic : moteur muet ou plantage noté');
+  await p.evaluate(() => document.querySelector('#btn-diagnostic').click());
+  await pause(1500);
   mesures.messages = await p.evaluate(() => [...document.querySelectorAll('.toast, #toast')].map((t) => t.textContent.trim()).filter(Boolean));
   ecran('99-ecran');
   mesures.fenetre_ouverte = poids(10);
