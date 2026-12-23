@@ -1,4 +1,5 @@
 // Calculs du tableau en jeu (Ctrl+X). Rien d'affiché ici.
+import { grouper, manchesJouees, ratio } from './tracker.js';
 
 export const MODES = { flex: 'Classée flex', solo_duo: 'Classée solo/duo', classee: 'Classée', rapide: 'Partie rapide', normale: 'Non classée', perso: 'Partie perso' };
 
@@ -32,4 +33,17 @@ export function leursOperateurs(manches, attaque) {
 export function menace(ennemis, cumul) {
   const l = ennemis.map((j) => ({ pseudo: j.pseudo, kills: cumul[j.pseudo]?.k || 0 })).sort((a, b) => b.kills - a.kills);
   return l[0]?.kills >= 3 && l[0].kills >= (l[1]?.kills || 0) + 2 ? l[0] : null;
+}
+
+/** Toi sur cette map, d'après ton historique (sans la partie en cours) : { gagnees, perdues }, null si jamais jouée */
+export function toiSur(parties, map, enCours) {
+  const l = parties.filter((p) => p.map === map && p.partie !== enCours && p.resultat && p.resultat.nous !== p.resultat.eux), gagnees = l.filter((p) => p.resultat.nous > p.resultat.eux).length;
+  return l.length ? { gagnees, perdues: l.length - gagnees } : null;
+}
+
+/** Tes 3 meilleurs opérateurs dans un camp sur cette map : [{ nom, kd, manches }]. 3 manches au moins ; peu de manches pèsent moins. */
+export function tesMeilleurs(parties, map, attaque) {
+  const camp = manchesJouees(parties).filter((m) => m.attaque === attaque), t = camp.reduce((a, m) => ({ k: a.k + m.kills, d: a.d + (m.mort ? 1 : 0) }), { k: 0, d: 0 }), base = ratio(t.k, t.d);
+  const note = (o) => (o.kills + 4 * base) / (o.morts + 4);
+  return grouper(camp.filter((m) => m.map === map), (m) => m.op).filter((o) => o.manches >= 3).sort((a, b) => note(b) - note(a)).slice(0, 3).map((o) => ({ nom: o.nom, kd: ratio(o.kills, o.morts), manches: o.manches }));
 }

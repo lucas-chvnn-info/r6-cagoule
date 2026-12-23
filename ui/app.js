@@ -2154,6 +2154,7 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.10.0': [{ icone: 'courbe', titre: 'Tes meilleurs opérateurs, en pleine partie', texte: 'Dans le tableau Ctrl+X : ton bilan sur la map et tes 3 meilleurs opérateurs pour le camp qui arrive.' }],
   '1.9.0': [
     { icone: 'courbe', titre: 'Le tableau Ctrl+X te prépare', texte: 'Ton prochain camp, les opérateurs que les adversaires jouent de ce côté, et le joueur à surveiller.' },
     { icone: 'duo', titre: 'Flex ou solo/duo', texte: 'Le tableau reconnaît les deux classements.' },

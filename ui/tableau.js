@@ -1,6 +1,6 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
 // opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (barre rose).
-import { MODES, leursOperateurs, menace, prochaine, rangPour } from './tableau-calculs.js';
+import { MODES, leursOperateurs, menace, prochaine, rangPour, tesMeilleurs, toiSur } from './tableau-calculs.js';
 
 const { invoke } = window.__TAURI__.core;
 const esc = escOp;
@@ -46,6 +46,14 @@ function niveauEquipe(joueurs, ubisoft) {
 // Rang : son logo seul (rangs.js), le nom au survol
 function badge(id, saison) {
   return `<span class="rang">${logoRang(id, saison, 18)}</span>`;
+}
+
+// Ton historique, relu une fois par partie (il ne change qu'à la fin)
+let histo = { cle: '', parties: [] };
+async function chargerHistorique(b) {
+  const profil = b?.joueurs.find((j) => j.pseudo === b.moi)?.profil, cle = `${b?.partie}|${profil}`;
+  if (!profil || histo.cle === cle) return;
+  histo = { cle, parties: await invoke('r6_historique', { profil }).catch(() => []) };
 }
 
 function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = false, lobby = null }) {
@@ -152,6 +160,13 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   const prises = suite && suite.attaque != null ? leursOperateurs(manches, suite.attaque).slice(0, 6) : [];
   if (prises.length) infos.push(`<div><small>${suite.attaque ? 'Leurs défenseurs' : 'Leurs attaquants'}</small>${prises.map((o) => `${icone(o.nom)}<small>×${o.fois}</small>`).join('')}</div>`);
   if (danger) infos.push(`<div><small>À surveiller</small><b class="menace">${esc(danger.pseudo)}</b><small>${danger.kills} kills</small></div>`);
+  // Toi sur cette map ; en début de partie, tes meilleurs opérateurs des deux camps, puis ceux du camp qui arrive
+  const bilanMap = toiSur(histo.parties, b.map, b.partie), camps = b.debut ? [true, false] : suite && suite.attaque != null ? [suite.attaque] : [];
+  if (bilanMap && b.debut) infos.push(`<div><small>Toi ici</small><b>${bilanMap.gagnees} – ${bilanMap.perdues}</b></div>`);
+  for (const a of camps) {
+    const l = tesMeilleurs(histo.parties, b.map, a);
+    if (l.length) infos.push(`<div><small>${b.debut ? (a ? 'Ton attaque' : 'Ta défense') : 'Tes meilleurs ici'}</small>${l.map((o) => `<span class="mieux" title="KD ${o.kd.toFixed(2)} sur ${o.manches} manches">${icone(o.nom)}<small>${o.kd.toFixed(1)}</small></span>`).join('')}</div>`);
+  }
   const mode = MODES[b.mode] ? `<span class="mode">${MODES[b.mode]}</span>` : '';
 
   cadre.innerHTML = `${haut(`${mode}${esc(b.map || '')} · ${b.debut ? 'Début de partie' : `Manche ${b.manche}`}`)}
@@ -254,6 +269,7 @@ document.addEventListener('click', (e) => {
 
 async function afficher() {
   const r = await invoke('degats_manches');
+  await chargerHistorique(r.manches?.at(-1) || r.lobby);
   rendre({ manches: r.manches || [], rencontres: r.rencontres || {}, ubisoft: r.ubisoft || {}, ubisoft_connecte: !!r.ubisoft_connecte, lobby: r.lobby || null });
   requestAnimationFrame(() => document.getElementById('cadre').classList.add('visible'));
 }
