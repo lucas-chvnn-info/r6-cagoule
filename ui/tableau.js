@@ -1,6 +1,7 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
 // opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (barre rose).
-import { MODES, duel, empreinte, favori, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
+import { contreOperateurs } from './tracker.js';
+import { MODES, beteNoire, duel, empreinte, favori, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
 
 const { invoke } = window.__TAURI__.core;
 const esc = escOp;
@@ -54,11 +55,12 @@ function badge(id, saison) {
 }
 
 // Ton historique, relu une fois par partie (il ne change qu'à la fin)
-let histo = { cle: '', parties: [] };
+let histo = { cle: '', parties: [], duels: [] };
 async function chargerHistorique(b) {
   const profil = b?.joueurs.find((j) => j.pseudo === b.moi)?.profil, cle = `${b?.partie}|${profil}`;
   if (!profil || histo.cle === cle) return;
-  histo = { cle, parties: await invoke('r6_historique', { profil }).catch(() => []) };
+  const [parties, lieux] = await Promise.all([invoke('r6_historique', { profil }).catch(() => []), invoke('r6_lieux', { profil }).catch(() => [])]);
+  histo = { cle, parties, duels: contreOperateurs(lieux || []) };
 }
 
 function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = false, lobby = null }) {
@@ -171,7 +173,9 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   if (fin != null) infos.push(`<div><small>Partie finie</small><b class="${fin ? 'gagne' : 'perdu'}">${fin ? 'Victoire' : 'Défaite'} ${b.nous} – ${b.eux}</b></div>`);
   if (suite) infos.push(`<div><small>Manche ${suite.manche}</small><b>${suite.attaque == null ? 'prolongation' : suite.attaque ? 'tu attaques' : 'tu défends'}</b></div>`);
   const prises = suite && suite.attaque != null ? leursOperateurs(manches, suite.attaque).slice(0, 6) : [];
+  const noire = beteNoire(prises, histo.duels);
   if (prises.length) infos.push(`<div><small>${suite.attaque ? 'Leurs défenseurs' : 'Leurs attaquants'}</small>${prises.map((o) => `${icone(o.nom)}<small>×${o.fois}</small>`).join('')}</div>`);
+  if (noire) infos.push(`<div title="Tes kills – tes morts contre cet opérateur, toutes parties confondues"><small>Méfie-toi</small>${icone(noire.nom)}<b class="perdu">${noire.kills} – ${noire.morts}</b></div>`);
   if (ouverture && ouverture.nous + ouverture.eux >= 2) infos.push(`<div title="Qui prend le premier kill des manches : vous – eux"><small>Premiers kills</small><b>${ouverture.nous} – ${ouverture.eux}</b></div>`);
   // Toi sur cette map ; en début de partie, tes meilleurs opérateurs des deux camps, puis ceux du camp qui arrive
   const bilanMap = toiSur(histo.parties, b.map, b.partie), camps = b.debut ? [true, false] : suite && suite.attaque != null ? [suite.attaque] : [];
@@ -191,6 +195,8 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
       ? ' Rang, KD et victoires : saison en cours (Ubisoft). Pic : meilleur rang vu par R6 Cagoule.'
       : ' Tracker désactivé : rangs masqués (à activer dans les réglages).'}</div>`;
   cadre.classList.toggle('sans-ubi', !ubiOk);
+  // Infos sur deux lignes (petit écran) : la note du bas laisse sa place, rien n'est coupé
+  cadre.querySelector('.pied').hidden = cadre.scrollHeight > cadre.clientHeight + 1 || cadre.getBoundingClientRect().bottom > innerHeight;
   cadre.insertAdjacentHTML('beforeend', '<aside id="fiche" class="fiche" hidden></aside>');
   etat = { b, manches, rencontres, ubisoft, ubiOk, cumul };
   marquer();

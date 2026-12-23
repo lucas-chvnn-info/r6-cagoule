@@ -40,6 +40,12 @@ export function leursOperateurs(manches, attaque) {
   return [...o].map(([nom, fois]) => ({ nom, fois })).sort((a, b) => b.fois - a.fois || a.nom.localeCompare(b.nom));
 }
 
+/** Parmi leurs opérateurs, celui contre qui tu perds le plus de duels d'habitude (4 duels, 2 morts de plus que de kills au moins), sinon null */
+export function beteNoire(prises, duels) {
+  const l = duels.filter((d) => d.n >= 4 && d.morts - d.kills >= 2 && prises.some((o) => o.nom === d.nom));
+  return l.sort((a, b) => a.taux - b.taux || b.n - a.n)[0] || null;
+}
+
 /** L'adversaire qui vous fait le plus mal : nettement devant (2 kills de plus que le suivant), sinon personne */
 export function menace(ennemis, cumul) {
   const l = ennemis.map((j) => ({ pseudo: j.pseudo, kills: cumul[j.pseudo]?.k || 0 })).sort((a, b) => b.kills - a.kills);

@@ -102,3 +102,12 @@ test('coup fatal : le dernier si le fil des kills ne dit rien, aucun si personne
   assert.equal(coupFatal({ coups: [a, b, { victime: 'x', degats: 3 }] }, 'x'), b);
   assert.equal(coupFatal({ coups: [{ victime: 'x', degats: 3 }] }, 'x'), undefined);
 });
+
+test('bête noire : seulement parmi leurs opérateurs, avec assez de duels perdus', async () => {
+  const { beteNoire } = await import('../ui/tableau-calculs.js');
+  const d = (nom, kills, morts) => ({ nom, kills, morts, n: kills + morts, taux: kills / (kills + morts) });
+  const duels = [d('Mute', 0, 5), d('Ace', 1, 4), d('Doc', 2, 3), d('Ela', 0, 3)];
+  assert.equal(beteNoire([{ nom: 'Ace' }, { nom: 'Doc' }, { nom: 'Ela' }], duels).nom, 'Ace');
+  assert.equal(beteNoire([{ nom: 'Doc' }, { nom: 'Ela' }], duels), null);
+  assert.equal(beteNoire([], duels), null);
+});
