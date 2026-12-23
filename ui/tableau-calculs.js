@@ -102,3 +102,6 @@ export function sesManches(manches, pseudo) {
     return [{ manche: m.manche, operateur: j.operateur, kills: j.kills, mort: j.mort, degats: j.inflige, gagnee: m.gagnee == null || !moi ? null : j.equipe === moi.equipe ? m.gagnee : !m.gagnee }];
   });
 }
+
+/** Empreinte d'une réponse du moteur : la même si seul l'ordre des clés change (il varie d'un appel à l'autre) */
+export const empreinte = (x) => JSON.stringify(x, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));

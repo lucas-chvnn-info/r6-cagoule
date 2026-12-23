@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { duel, leursOperateurs, menace, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
+import { duel, empreinte, leursOperateurs, menace, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
 
 const m = (manche, attaque, nous, eux, ops = []) => ({ mode: 'flex', manche, attaque, nous, eux, moi: 'moi', joueurs: [{ pseudo: 'moi', equipe: 1, operateur: 'Ash' }, ...ops.map((operateur, i) => ({ pseudo: 'e' + i, equipe: 0, operateur }))] });
 
@@ -75,4 +75,9 @@ test('ses manches : gagnées de son côté, absent ignoré', () => {
 test('duel : mis à terre puis achevé, un seul kill, à celui du fil des kills', () => {
   const coups = [{ tireur: 'moi', victime: 'e0', degats: 90, final: true, certitude: 'feed' }, { tireur: 'ami', victime: 'e0', degats: 20, final: true, certitude: 'visée' }, { tireur: 'e0', victime: 'moi', degats: 80, final: true, certitude: 'visée' }, { tireur: 'e1', victime: 'moi', degats: 20, final: true, certitude: 'feed' }];
   assert.deepEqual(duel([{ ...m(1, true, 1, 0), coups }], 'e0'), { kills: 1, morts: 0, donnes: 90, recus: 80 });
+});
+test("empreinte : l'ordre des clés ne compte pas, celui des listes oui", () => {
+  assert.equal(empreinte({ a: 1, b: { c: 2, d: null } }), empreinte({ b: { d: null, c: 2 }, a: 1 }));
+  assert.notEqual(empreinte([1, 2]), empreinte([2, 1]));
+  assert.notEqual(empreinte({ a: null }), empreinte({}));
 });

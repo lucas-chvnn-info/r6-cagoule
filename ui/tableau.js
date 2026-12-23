@@ -1,6 +1,6 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
 // opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (barre rose).
-import { MODES, duel, leursOperateurs, menace, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
+import { MODES, duel, empreinte, leursOperateurs, menace, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
 
 const { invoke } = window.__TAURI__.core;
 const esc = escOp;
@@ -288,9 +288,15 @@ document.addEventListener('click', (e) => {
   } else if (!e.target.closest('#fiche')) fermerFiche();
 });
 
+let dernier = '';
 async function afficher() {
-  const r = await invoke('degats_manches');
+  const r = await invoke('degats_manches').catch(() => null);
+  if (!r) return;
   await chargerHistorique(r.manches?.at(-1) || r.lobby);
+  // Rien de neuf : on ne redessine pas (la fiche ouverte clignoterait)
+  const cle = empreinte([r, histo.cle]);
+  if (cle === dernier) return;
+  dernier = cle;
   rendre({ manches: r.manches || [], rencontres: r.rencontres || {}, ubisoft: r.ubisoft || {}, ubisoft_connecte: !!r.ubisoft_connecte, lobby: r.lobby || null });
   requestAnimationFrame(() => document.getElementById('cadre').classList.add('visible'));
 }
