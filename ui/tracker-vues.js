@@ -8,7 +8,9 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 export const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 export const pourcent = (a, b) => (b ? `${Math.round((100 * a) / b)} %` : '–');
 const kd = (l) => (l.manches ? ratio(l.kills, l.morts).toFixed(2) : '–');
-const jour = (ms) => new Date(ms).toLocaleDateString('fr-CH', { day: 'numeric', month: 'short' });
+// Préparés une fois : toLocaleDateString les recrée à chaque date, soit près d'une seconde sur 3000 points
+const dates = (o) => { const f = new Intl.DateTimeFormat('fr-CH', o); return (d) => f.format(d); };
+const jour = dates({ day: 'numeric', month: 'short' }), jourEntier = dates({ weekday: 'long', day: 'numeric', month: 'long' }), moisCourt = dates({ month: 'short' });
 
 /** Courbe à une série avec repère au survol. points : [{ v, titre, sous }], format : v → texte */
 export function dessinerCourbe(zone, points, { format, repere = null, nom }) {
@@ -77,9 +79,9 @@ export function tableOperateurs(ops, tri, choisi, camp, camps) {
 /** Une colonne par semaine, une case par jour : plus c'est bleu, plus tu as joué */
 export function calendrierHtml(semaines) {
   const total = semaines.flat().reduce((t, j) => t + j.jouees, 0), actifs = semaines.flat().filter((j) => j.jouees).length;
-  const mois = semaines.map((s, i) => { const m = s[0].date.getMonth(); return `<small>${!i || semaines[i - 1][0].date.getMonth() !== m ? s[0].date.toLocaleDateString('fr-CH', { month: 'short' }) : ''}</small>`; });
+  const mois = semaines.map((s, i) => { const m = s[0].date.getMonth(); return `<small>${!i || semaines[i - 1][0].date.getMonth() !== m ? moisCourt(s[0].date) : ''}</small>`; });
   const jourHtml = (j) => {
-    const dit = `${j.date.toLocaleDateString('fr-CH', { weekday: 'long', day: 'numeric', month: 'long' })} : ${j.jouees ? pluriel(j.jouees, 'partie') + (j.connues ? `, ${pluriel(j.gagnees, 'gagnée')}` : '') : 'pas joué'}`;
+    const dit = `${jourEntier(j.date)} : ${j.jouees ? pluriel(j.jouees, 'partie') + (j.connues ? `, ${pluriel(j.gagnees, 'gagnée')}` : '') : 'pas joué'}`;
     return j.futur ? '<i class="futur"></i>' : `<i class="n${j.jouees ? Math.min(4, Math.ceil(j.jouees / 2)) : 0}" title="${dit}"></i>`;
   };
   return `<div class="tk-cal-tete"><h2>Ton activité</h2><span class="discret">${pluriel(total, 'partie')} en ${pluriel(actifs, 'jour')}</span></div>
