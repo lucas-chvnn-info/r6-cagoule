@@ -389,7 +389,20 @@ fn r6_saisons(app: AppHandle, profil: String) -> Vec<ubisoft::StatsUbi> {
     let mut toutes: std::collections::BTreeMap<u32, ubisoft::StatsUbi> = ubisoft::saisons(e.stock.dossier(), &profil).into_iter().map(|s| (s.saison, s)).collect();
     if let Some(base) = serveur {
         for s in ubisoft::saisons_serveur(&base, &profil) {
-            toutes.entry(s.saison).or_insert(s);
+            // Même saison des deux côtés : la photo la plus avancée, sans perdre le solo/duo
+            match toutes.entry(s.saison) {
+                std::collections::btree_map::Entry::Vacant(e) => {
+                    e.insert(s);
+                }
+                std::collections::btree_map::Entry::Occupied(mut e) => {
+                    let a = e.get_mut();
+                    if s.victoires + s.defaites >= a.victoires + a.defaites {
+                        let duo = a.solo_duo.take();
+                        *a = s;
+                        a.solo_duo = a.solo_duo.take().or(duo);
+                    }
+                }
+            }
         }
     }
     toutes.into_values().rev().collect()

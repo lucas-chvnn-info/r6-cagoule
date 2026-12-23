@@ -90,14 +90,21 @@ pub fn stats_ubisoft(etat: &Etat, joueurs: &[(String, String)]) -> Result<std::c
     let miens = mes_profils(etat);
     let manquants: Vec<(String, String)> = {
         let cache = etat.ubisoft.lock().unwrap();
-        joueurs.iter().filter(|(p, _)| cache.get(p).is_none_or(|(t, _)| stats_perimees(&miens, p, t.elapsed()))).cloned().collect()
+        // Saison dépassée : la source se met à jour juste après la première demande, on repasse au bout d'une minute
+        let vieille = |s: &Option<crate::ubisoft::StatsUbi>| {
+            s.as_ref().is_some_and(|s| crate::ubisoft::vieille_saison(s, cache.values().filter_map(|(_, s)| s.as_ref().map(|s| s.saison))))
+        };
+        let perime = |p: &str, t: &Instant, s: &Option<crate::ubisoft::StatsUbi>| stats_perimees(&miens, p, t.elapsed()) || (t.elapsed() > Duration::from_secs(50) && vieille(s));
+        joueurs.iter().filter(|(p, _)| cache.get(p).is_none_or(|(t, s)| perime(p, t, s))).cloned().collect()
     };
     if !manquants.is_empty() {
         // Profils répondus (avec ou sans stats) ; les autres ne sont pas mis en cache et seront redemandés
         let (mut recues, repondus): (std::collections::HashMap<String, crate::ubisoft::StatsUbi>, Vec<String>) = if perso {
             (crate::ubisoft::stats(&manquants.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>())?, manquants.iter().map(|(p, _)| p.clone()).collect())
         } else {
-            let r = crate::ubisoft::stats_serveur(&serveur, &manquants)?;
+            // Tes comptes : des points à jour après chaque partie
+            let frais = manquants.iter().all(|(p, _)| miens.contains(p));
+            let r = crate::ubisoft::stats_serveur(&serveur, &manquants, frais)?;
             let repondus = r.keys().cloned().collect();
             (r.into_iter().filter_map(|(p, s)| s.map(|s| (p, s))).collect(), repondus)
         };

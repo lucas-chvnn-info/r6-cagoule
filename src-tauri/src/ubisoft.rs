@@ -46,6 +46,33 @@ pub struct StatsUbi {
     /// Classement solo/duo (depuis Y11S4, en plus de la flex) ; absent tant que la source ne le donne pas
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub solo_duo: Option<RangFile>,
+    /// Nom de la saison donné par la source, pour les saisons plus récentes que cette version
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nom: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<Details>,
+}
+
+impl StatsUbi {
+    fn parties(&self) -> u32 {
+        self.victoires + self.defaites + self.abandons
+    }
+}
+
+/// Le reste d'un classement : headshots, clutchs, premiers duels, manches
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Details {
+    pub pic_points: u32,
+    pub assists: u32,
+    pub headshots: u32,
+    pub clutchs: u32,
+    pub clutchs_perdus: u32,
+    pub premiers_sangs: u32,
+    pub premieres_morts: u32,
+    pub manches_gagnees: u32,
+    pub manches_perdues: u32,
+    pub aces: u32,
 }
 
 /// Rang et chiffres d'un des deux classements
@@ -59,6 +86,8 @@ pub struct RangFile {
     pub victoires: u32,
     pub defaites: u32,
     pub abandons: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<Details>,
 }
 
 struct Session {
@@ -312,12 +341,12 @@ fn encoder(t: &str) -> String {
 }
 
 /// Stats de joueurs (profil, pseudo) via le serveur, qui interroge Arenyze par pseudo (20 par requête)
-pub fn stats_serveur(base: &str, joueurs: &[(String, String)]) -> Result<HashMap<String, Option<StatsUbi>>, String> {
+pub fn stats_serveur(base: &str, joueurs: &[(String, String)], frais: bool) -> Result<HashMap<String, Option<StatsUbi>>, String> {
     let mut out = HashMap::new();
     let valides: Vec<(String, String)> = joueurs.iter().filter(|(p, n)| !p.is_empty() && !p.starts_with("pseudo:") && !n.is_empty()).map(|(p, n)| (p.to_lowercase(), n.clone())).collect();
     for paquet in valides.chunks(20) {
         let liste: Vec<String> = paquet.iter().map(|(p, n)| format!("{p}:{}", encoder(n))).collect();
-        let v = serveur(base, &format!("/v1/stats?joueurs={}", liste.join(",")))?;
+        let v = serveur(base, &format!("/v1/stats?joueurs={}{}", liste.join(","), if frais { "&frais=1" } else { "" }))?;
         // Absent de la réponse : pas encore chargé (Arenyze occupé), redemandé la prochaine fois
         for (p, _) in paquet {
             if let Some(s) = v.get(p) {
@@ -337,6 +366,11 @@ pub fn chercher_serveur(base: &str, pseudo: &str) -> Result<Vec<(String, String)
         _ => vec![],
     };
     Ok(liste.into_iter().filter_map(|x| Some((x.get(0)?.as_str()?.to_string(), x.get(1)?.as_str()?.to_string()))).collect())
+}
+
+/// Dernière saison connue de cette version (Vital Signal), puis la plus récente vue
+pub fn vieille_saison(s: &StatsUbi, cache: impl Iterator<Item = u32>) -> bool {
+    s.saison > 0 && s.saison < cache.max().unwrap_or(0).max(44)
 }
 
 pub fn saisons_serveur(base: &str, profil: &str) -> Vec<StatsUbi> {
@@ -398,11 +432,13 @@ pub fn lire_rangs(v: &Value, out: &mut HashMap<String, StatsUbi>) {
                 classe: tableau == "ranked",
                 saison: n("/profile/season_id"),
                 solo_duo: None,
+                nom: None,
+                details: None,
             };
             if tableau == "ranked" {
                 out.insert(id, s);
             } else if tableau == "ranked_solo" {
-                duos.insert(id, RangFile { rang: s.rang, points: s.points, pic_saison: s.pic_saison, kills: s.kills, morts: s.morts, victoires: s.victoires, defaites: s.defaites, abandons: s.abandons });
+                duos.insert(id, RangFile { rang: s.rang, points: s.points, pic_saison: s.pic_saison, kills: s.kills, morts: s.morts, victoires: s.victoires, defaites: s.defaites, abandons: s.abandons, details: None });
             } else {
                 rapide.insert(id, s);
             }
@@ -428,7 +464,11 @@ fn noter_saisons(dossier: &Path, stats: &HashMap<String, StatsUbi>) {
     let chemin = dossier.join("ubisoft-saisons.json");
     let mut toutes: HashMap<String, std::collections::BTreeMap<u32, StatsUbi>> = crate::secours::lire_json(&chemin);
     for (id, s) in stats.iter().filter(|(_, s)| s.saison > 0) {
-        toutes.entry(id.clone()).or_default().insert(s.saison, s.clone());
+        let l = toutes.entry(id.clone()).or_default();
+        // Une réponse en retard n'écrase pas la fin de saison déjà vue
+        if l.get(&s.saison).is_none_or(|a| s.parties() >= a.parties()) {
+            l.insert(s.saison, s.clone());
+        }
     }
     crate::secours::ecrire_serre(&chemin, &toutes);
 }
@@ -516,6 +556,27 @@ pub fn points(dossier: &Path, profil: &str) -> Vec<Points> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn une_reponse_en_retard_ne_remplace_pas_la_fin_de_saison() {
+        let d = std::env::temp_dir().join(format!("r6-saisons-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let s = |saison: u32, points: u32, victoires: u32| HashMap::from([("p".to_string(), StatsUbi { saison, points, victoires, ..Default::default() })]);
+        for x in [s(43, 4200, 204), s(43, 4173, 185), s(44, 3436, 40)] {
+            noter_saisons(&d, &x);
+        }
+        assert_eq!(saisons(&d, "P").iter().map(|x| (x.saison, x.points)).collect::<Vec<_>>(), [(44, 3436), (43, 4200)]);
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(vieille_saison(&s(43, 1, 1)["p"], std::iter::empty()) && !vieille_saison(&s(44, 1, 1)["p"], std::iter::empty()));
+        assert!(vieille_saison(&s(44, 1, 1)["p"], [45].into_iter()));
+    }
+
+    #[test]
+    fn stats_du_serveur_avec_solo_duo_et_details() {
+        let s: StatsUbi = serde_json::from_str(r#"{"rang":25,"points":3436,"pic_saison":28,"pic_general":34,"niveau":249,"kills":441,"morts":465,"victoires":40,"defaites":54,"abandons":1,"classe":true,"saison":44,"nom":"Vital Signal","details":{"headshots":270,"clutchs":5,"nouveau":1},"solo_duo":{"rang":29,"points":3841,"pic_saison":30,"kills":294,"morts":338,"victoires":31,"defaites":38,"abandons":0,"details":{"headshots":177}}}"#).unwrap();
+        assert_eq!((s.nom.as_deref(), s.details.unwrap().headshots), (Some("Vital Signal"), 270));
+        assert_eq!(s.solo_duo.map(|d| (d.points, d.details.unwrap().headshots)), Some((3841, 177)));
+    }
 
     #[test]
     fn historique_des_points() {

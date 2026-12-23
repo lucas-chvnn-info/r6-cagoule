@@ -1,5 +1,5 @@
 // Décor des maps dans la vue 3D : vrais sols vus du dessus, murs en relief, terrain extérieur avec ses hauteurs.
-// Données : cartes/<map>.json (v3) et cartes/<map>-<n>.webp (0 = extérieur, 1… = étages du bas vers le haut).
+// Données : cartes/<map>.json (v3) et cartes/<map>-<n>.avif (0 = extérieur, 1… = étages du bas vers le haut), -mini.webp pour les vignettes.
 
 export const HAUTEUR_MUR = 1.5;
 
@@ -109,15 +109,15 @@ export function relief({ l, h, pas, z }, [x0, y0, L, H]) {
 const VS_TEXTURE = `#version 300 es
 in vec3 p; uniform mat4 vp; uniform vec4 zone; uniform float dz; out vec2 uv; out vec3 m;
 void main(){ m = p; uv = vec2((p.x - zone.x) / zone.z, 1. - (p.y - zone.y) / zone.w); gl_Position = vp * vec4(p.xy, p.z + dz, 1.); }`;
-// Sol : image un peu accentuée, ombre au pied des murs. Dehors : plus sombre et moins coloré, pour que le bâtiment ressorte
+// Sol : ombre au pied des murs. Dehors : un peu plus sombre et moins coloré, pour que le bâtiment ressorte
 const FS_TEXTURE = `#version 300 es
 precision highp float; in vec2 uv; in vec3 m; uniform sampler2D t; uniform sampler2D plan; uniform float a; uniform float dehors; uniform float pret; out vec4 o;
 void main(){ vec4 c = texture(t, uv); float k = c.a * a; if (k < .02) discard;
- vec3 x = clamp(c.rgb + (c.rgb - texture(t, uv, 2.).rgb) * .55, 0., 1.);
+ vec3 x = clamp(c.rgb + (c.rgb - texture(t, uv, 1.5).rgb) * .3, 0., 1.);
  vec2 g = textureLod(plan, uv, 3.).rg, g2 = textureLod(plan, uv, 5.).rg; float pied = clamp((g.r + g.g) * .55 + (g2.r + g2.g) * .5, 0., .62);
  float gris = dot(x, vec3(.3, .59, .11));
  vec3 n = normalize(cross(dFdx(m), dFdy(m))); float l = .7 + .3 * abs(dot(n, normalize(vec3(.35, -.45, .82))));
- vec3 ext = mix(vec3(gris) * vec3(.9, .97, 1.1), x, .42) * .5 * l + .018, sol = pow(x, vec3(.85)) * 1.08;
+ vec3 ext = mix(vec3(gris) * vec3(.92, .98, 1.08), x, .72) * .62 * l + .012, sol = pow(x, vec3(.8)) * 1.1;
  float dedans = (1. - dehors) * smoothstep(.15, .85, textureLod(plan, uv, 3.).b);
  vec2 b = min(uv, 1. - uv); k *= mix(1., smoothstep(0., .12, min(b.x, b.y)), dehors);
  o = vec4(mix(vec3(.13, .14, .17), mix(ext, sol, dedans) * (1. - pied), pret), k); }`;
@@ -146,8 +146,7 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
     const t = { t: gl.createTexture(), pret: 0 };
     gl.bindTexture(gl.TEXTURE_2D, t.t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([34, 36, 44, 0]));
-    const im = new Image();
-    im.onload = () => {
+    const poser = (im) => {
       if (!vivant || gl.isContextLost()) return;
       gl.bindTexture(gl.TEXTURE_2D, t.t);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
@@ -157,7 +156,15 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
       t.pret = 1;
       redessiner();
     };
-    im.src = dossier + fichier;
+    // Chargée au premier affichage de l'étage et décodée hors du fil de l'interface : grande image, sans à-coup
+    t.charger = () => {
+      t.charger = null;
+      fetch(dossier + fichier).then((r) => r.blob()).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none' })).then((im) => { poser(im); im.close(); }).catch(() => {
+        const im = new Image();
+        im.onload = () => poser(im);
+        im.src = dossier + fichier;
+      });
+    };
     return t;
   };
   const [x0, y0, L, H] = zone;
@@ -203,6 +210,7 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
       gl.drawArrays(gl.TRIANGLES, 0, g.n);
     };
     // Le terrain d'abord, puis sa profondeur est oubliée : il ne cache jamais un joueur ni le sous-sol
+    dehors.t.charger?.();
     if (dehors.t.pret) {
       const n = niveaux[rdc];
       gl.depthMask(true);
@@ -212,6 +220,7 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
     niveaux.forEach((n, i) => {
       const a = visibles[i], z = leve(n.z);
       if (a < 0.02) return;
+      n.t.charger?.();
       gl.depthMask(a > 0.6);
       image(n.t, n.plan, plat, z, a, 0);
       gl.useProgram(pBloc.p);

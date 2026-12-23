@@ -6,9 +6,10 @@ import { AVEC_DECOR, creerVue3d, chargerPlan, slug } from './vue3d.js';
 import { ouvrirRevoir } from './revoir3d.js';
 import { clipsDe, contreOperateurs, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
 import { MODES } from './tableau-calculs.js';
+import { choisir, nomSaison, profilHtml, saisonEnCours, saisonsDe, saisonsHtml } from './profil.js';
 import { calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
-import { aRevoir, completer, filtrer, issue as issuePartie } from './parties.js';
+import { aRevoir, completer, fusionner, filtrer, issue as issuePartie } from './parties.js';
 import { choisirMoments } from './bestof.js';
 import { creerChaleur, pointsDe, resumer } from './chaleur3d.js';
 import { NIVEAUX, calculer, comparer, resumerR6 } from './trophees.js';
@@ -279,7 +280,7 @@ async function chargerTableau() {
     invoke('r6_replays').catch(() => []), invoke('clips_etat').catch(() => null),
   ]);
   if (perime()) return;
-  accueil.parties = parties || [];
+  accueil.parties = fusionner(replays || [], parties || []).map((p) => completer(p, parties3d.lues.get(p.partie)));
   // Points de chaque partie de la dernière session, compte par compte
   accueil.ecarts = new Map();
   for (const moi of new Set(derniereSession(accueil.parties).map((p) => p.moi))) {
@@ -306,7 +307,19 @@ async function chargerTableau() {
   afficherCoachAccueil(bilanCompte, manches || []);
   ouvrirScene(manches || [], demande);
   chargerRang(demande);
+  lireSansSuivi(manches || [], demande, perime);
   annoncerTrophees();
+}
+
+/** Parties jouées sans le suivi : map et score lus dans leurs replays, la plus récente d'abord */
+async function lireSansSuivi(manches, demande, perime) {
+  const l = accueil.parties.filter((p) => (!p.map || !p.resultat) && accueil.replays.has(p.partie) && !parties3d.lues.has(p.partie));
+  for (const [n, { partie }] of l.entries()) {
+    parties3d.lues.set(partie, await invoke('r6_partie_lue', { partie }).catch(() => null));
+    if (perime()) return;
+    accueil.parties = accueil.parties.map((p) => (p.partie === partie ? completer(p, parties3d.lues.get(partie)) : p));
+    if (n % 3 === 2 || n === l.length - 1) { afficherSession(); dessinerSemaine(); ouvrirScene(manches, demande); }
+  }
 }
 
 /** Ce que fait l'enregistreur, en deux mots */
@@ -324,29 +337,29 @@ function afficherEnregistreur() {
 $('#ac-enregistreur').addEventListener('click', () => ouvrirReglages('clips'));
 
 function afficherRang() {
-  const c = accueil.compte, s = accueil.stats, zone = $('#ac-rang');
-  if (!reglages.tracker_r6) {
-    zone.innerHTML = `<div class="ac-anneau vide">${logoRang(0, 0, 74)}</div><p class="discret">Rangs et stats coupés</p><button class="petit principal" id="ac-suivi">Activer le suivi</button>`;
+  const c = accueil.compte, zone = $('#ac-rang'), liste = saisonsDe(accueil.stats), coupe = !reglages.tracker_r6;
+  // Rien à montrer : la map et ta session prennent la place
+  $('.ac-hero').classList.toggle('sans-rang', coupe || !c);
+  if (coupe || !c) return void (zone.innerHTML = '');
+  const { x, file, chiffres: r } = choisir(liste, accueil.vue);
+  if (!x) {
+    zone.innerHTML = `<div class="ac-anneau vide">${logoRang(0, 0, 74)}</div><strong class="ac-rang-nom">${esc(c.pseudo)}</strong><span class="discret">${accueil.statsLe ? "Stats indisponibles pour l'instant" : 'Chargement des stats…'}</span>`;
     return;
   }
-  if (!c) {
-    zone.innerHTML = `<div class="ac-anneau vide">${logoRang(0, 0, 74)}</div><p class="discret" title="Le Match Replay doit être activé dans les options du jeu">Joue une partie : ton rang s'affichera ici.</p>`;
-    return;
-  }
-  const { part, reste } = progresRang(s?.rang, s?.points), parts = s ? s.victoires + s.defaites + s.abandons : 0;
-  zone.innerHTML = `<button class="ac-anneau" id="ac-profil" title="${reste ? `Encore ${reste} points pour la division suivante` : 'Voir mon profil'}">
+  const { part, reste } = progresRang(r.rang, r.points), parts = r.victoires + r.defaites + r.abandons;
+  zone.innerHTML = `<span class="ac-saison">${esc(nomSaison(x.saison, x.nom))}</span>
+    <button class="ac-anneau" id="ac-profil" title="${reste ? `Encore ${reste} points pour la division suivante` : 'Voir mon profil'}">
       <svg viewBox="-14 -14 148 148" aria-hidden="true"><circle cx="60" cy="60" r="70" class="hud-graduations"/><path d="M60 -4 A64 64 0 0 1 124 60 M60 124 A64 64 0 0 1 -4 60" class="hud-arcs"/><circle cx="60" cy="60" r="52" class="ac-fond"/><circle cx="60" cy="60" r="52" class="ac-valeur" pathLength="100" stroke-dasharray="${Math.round(part * 100)} 100"/></svg>
-      ${logoRang(s?.rang || 0, s?.saison || 0, 78)}</button>
-    <strong class="ac-rang-nom">${s ? nomRang(s.rang, s.saison) : esc(c.pseudo)}</strong>
-    <span class="discret">${s ? `${s.rang ? `${s.points} points${s.solo_duo?.rang ? ' en flex' : ''} · ` : ''}${esc(c.pseudo)}` : accueil.statsLe ? 'Stats indisponibles pour l\'instant' : 'Chargement des stats…'}</span>
-    ${s?.solo_duo?.rang ? `<span class="ac-duo" title="Rang solo/duo · ${s.solo_duo.points} points">${logoRang(s.solo_duo.rang, s.saison, 22)}${nomRang(s.solo_duo.rang, s.saison)} en solo/duo</span>` : ''}
-    ${s ? `<div class="ac-trio"><div><b>${s.morts ? (s.kills / s.morts).toFixed(2) : '–'}</b><small>KD</small></div><div><b>${parts ? Math.round((100 * s.victoires) / parts) : '–'}<i>%</i></b><small>victoires</small></div><div><b>${parts}</b><small>parties</small></div></div>` : ''}`;
+      ${logoRang(r.rang, x.saison, 78)}</button>
+    <strong class="ac-rang-nom">${nomRang(r.rang, x.saison)}</strong>
+    <span class="discret">${r.rang ? `${r.points} points · ` : ''}${esc(c.pseudo)}</span>
+    ${x.solo_duo ? `<div class="choix-duree ac-files">${[['flex', 'Flex', x], ['solo_duo', 'Solo/duo', x.solo_duo]].map(([f, nom, y]) => `<button data-file="${f}"${f === file ? ' class="actif"' : ''} aria-pressed="${f === file}" title="${nomRang(y.rang, x.saison)} · ${y.points} points">${logoRang(y.rang, x.saison, 15)}${nom}</button>`).join('')}</div>` : ''}
+    <div class="ac-trio"><div><b>${r.morts ? (r.kills / r.morts).toFixed(2) : '–'}</b><small>KD</small></div><div><b>${parts ? Math.round((100 * r.victoires) / parts) : '–'}<i>%</i></b><small>victoires</small></div><div><b>${parts}</b><small>parties</small></div></div>`;
 }
 $('#ac-rang').addEventListener('click', (e) => {
   if (e.target.closest('#ac-profil')) return allerA('r6');
-  if (!e.target.closest('#ac-suivi')) return;
-  activerSuivi();
-  chargerTableau();
+  const f = e.target.closest('[data-file]');
+  if (f) { accueil.vue = { file: f.dataset.file }; afficherRang(); }
 });
 function activerSuivi() {
   Object.assign(reglages, { tracker_r6: true, tableau_r6: true, degats_fin_manche: true });
@@ -383,18 +396,21 @@ function afficherSession(replays = accueil.replays || new Set()) {
   const b = bilan(l);
   zone.innerHTML = `<h2>Dernière session</h2><span class="tb-etiquette">${quand(l.at(-1).date_ms)}</span>
     <div class="ac-score"><b class="gagnee">${b.gagnees}</b><i>–</i><b class="perdue">${b.perdues}</b>${b.kd != null ? `<span><b>${b.kd.toFixed(2)}</b><small>KD</small></span><span><b>${b.kills}</b><small>kills</small></span>` : ''}${pointsSession(l, accueil.ecarts || new Map()).map((x) => `<span><b class="${x.points < 0 ? 'perdue' : 'gagnee'}">${signe(x.points)}</b><small>${x.mode === 'flex' ? 'flex' : 'solo/duo'}</small></span>`).join('')}</div>
-    ${l.slice(0, 5).map((p) => lignePartie(p, replays)).join('')}`;
+    ${l.slice(0, 5).map((p) => lignePartie(p, replays)).join('')}${reglages.tracker_r6 ? '' : '<button class="petit ac-suivi" id="ac-suivi" title="Rangs, KD et points de tes parties">Afficher mon rang</button>'}`;
 }
+const heure = (ms) => new Date(ms).toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' });
 const signe = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}`;
 function lignePartie(p, replays) {
   const r = p.resultat, issue = r.nous > r.eux ? 'gagnee' : r.nous < r.eux ? 'perdue' : '';
   const e = accueil.ecarts?.get(p.partie);
-  const contenu = `<b>${r.nous} – ${r.eux}</b><span>${esc(p.map || 'Map inconnue')}</span>${e ? `<small class="tk-gain ${e > 0 ? 'plus' : 'moins'}" title="Points classés">${signe(e)}</small>` : ''}<small>${r.partiel ? '' : `${r.kills} / ${r.morts} / ${r.assists}`}</small>`;
+  const op = (r.operateurs || []).find(Boolean), quoi = [r.partiel ? '' : `${r.kills} / ${r.morts} / ${r.assists}`, MODES[p.mode] || ''].filter(Boolean).join(' · ') || heure(p.date_ms);
+  const contenu = `<span class="ac-vignette"${AVEC_DECOR.has(slug(p.map)) ? ` style="background-image:url('cartes/${slug(p.map)}-mini.webp')"` : ''}>${op ? icone(op) : ''}</span><span class="ac-partie"><strong>${esc(p.map || 'Rainbow Six')}</strong><small>${quoi}</small></span>${e ? `<small class="tk-gain ${e > 0 ? 'plus' : 'moins'}" title="Points classés">${signe(e)}</small>` : ''}<b>${r.nous} – ${r.eux}</b>`;
   return replays.has(p.partie)
-    ? `<button class="tb-r6-partie ${issue}" data-revoir="${esc(p.partie)}" data-titre="${esc(`${p.map || 'Rainbow Six'} · ${datePartieR6(p.date_ms)}`)}" title="Revoir en 3D">${contenu}<em>3D</em></button>`
+    ? `<button class="tb-r6-partie ${issue}" data-revoir="${esc(p.partie)}" data-titre="${esc(`${p.map || 'Rainbow Six'} · ${datePartieR6(p.date_ms)}`)}" title="Revoir en 3D">${contenu}</button>`
     : `<div class="tb-r6-partie ${issue}">${contenu}</div>`;
 }
 $('#ac-session').addEventListener('click', (e) => {
+  if (e.target.closest('#ac-suivi')) { activerSuivi(); return chargerTableau(); }
   const b = e.target.closest('[data-revoir]');
   if (b) revoirPartie(b.dataset.revoir, b.dataset.titre, b);
 });
@@ -2166,6 +2182,11 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.29.0': [
+    { icone: 'cube', titre: 'Des maps bien plus belles', texte: 'Les sols des 14 maps en haute définition : carrelages, meubles et tapis nets, même de près.' },
+    { icone: 'courbe', titre: 'Flex, solo/duo et saisons', texte: 'Tracker : choisis la saison par son nom et ton classement. Headshots, clutchs et premiers sangs en plus.' },
+    { icone: 'recherche', titre: 'Un accueil refait', texte: 'La map entière, ton rang de la saison et tes vraies dernières parties, même jouées sans le suivi.' },
+  ],
   '1.28.0': [
     { icone: 'cube', titre: 'La 3D refaite', texte: 'Le bâtiment entier dans l\'écran, des murs nets, les joueurs toujours visibles et un chrono juste.' },
     { icone: 'recherche', titre: 'Tes parties ont un nom', texte: 'Parties : la map, le score et le mode s\'affichent même pour les parties que le tracker n\'a pas suivies.' },
@@ -2281,11 +2302,12 @@ init();
 
 
 // --- Page Rainbow Six : tracker (tes comptes, recherche d'un joueur) et réglages propres à R6 ---
-const r6 = { comptes: [], choisi: null, demande: 0 };
+const r6 = { comptes: [], choisi: null, demande: 0, liste: [], vue: {}, stats: null, note: '', sousTitre: '', dessous: '', relance: '' };
 
 async function chargerR6() {
   r6.comptes = await invoke('r6_comptes');
-  if (!r6.choisi && r6.comptes.length) r6.choisi = { profil: r6.comptes[0].profil, pseudo: r6.comptes[0].pseudo, moi: true };
+  if (!r6.choisi && r6.comptes.length) r6.vue = {};
+  r6.choisi = { profil: r6.comptes[0].profil, pseudo: r6.comptes[0].pseudo, moi: true };
   afficherComptesR6();
   afficherProfilR6();
 }
@@ -2300,6 +2322,7 @@ $('#r6-comptes').addEventListener('click', (e) => {
   const b = e.target.closest('[data-profil]');
   if (!b) return;
   const c = r6.comptes.find((x) => x.profil === b.dataset.profil);
+  r6.vue = {};
   r6.choisi = { profil: c.profil, pseudo: c.pseudo, moi: true };
   $('#r6-resultats').hidden = true;
   afficherComptesR6();
@@ -2339,6 +2362,7 @@ $('#r6-resultats').addEventListener('click', (e) => {
 
 function choisirJoueurR6(profil, pseudo) {
   const mien = r6.comptes.find((c) => c.profil === profil);
+  r6.vue = {};
   r6.choisi = { profil, pseudo, moi: !!mien };
   tk.vues = 20;
   tk.ouverte = '';
@@ -2399,59 +2423,61 @@ async function afficherProfilR6() {
   }
   if (demande !== r6.demande) return;
   const s = stats || null;
-  const tuile = (titre, contenu, detail = '') => `<div class="r6-tuile"><small>${titre}</small><div>${contenu}</div>${detail ? `<small class="discret">${detail}</small>` : ''}</div>`;
-  const rang = (id) => `<span class="r6-rang">${logoRang(id, s?.saison ?? 0, 26)}<b>${id ? nomRang(id) : 'Non classé'}</b></span>`;
-  const parts = s ? s.victoires + s.defaites + s.abandons : 0;
-  const sousTitre = c.moi ? 'Ton compte' : `${parties.length ? `Croisé ${parties.length} fois` : 'Jamais croisé'}`;
-  profil.hidden = false;
-  profil.innerHTML = `
-    <div class="r6-tete">${s ? logoRang(s.rang, s.saison, 52) : logoRang(0, 0, 52)}
-      <div><h2>${esc(c.pseudo)}</h2><small class="discret">${sousTitre}${s?.niveau ? ` · Niveau ${s.niveau}` : ''}</small></div></div>
-    ${s ? `<div class="r6-tuiles">
-      ${tuile(s.solo_duo ? 'Rang flex' : 'Rang', rang(s.rang), s.rang ? `${s.points} points` : '')}
-      ${s.solo_duo ? tuile('Rang solo/duo', rang(s.solo_duo.rang), s.solo_duo.rang ? `${s.solo_duo.points} points` : '') : ''}
-      ${tuile('Pic de la saison', rang(s.pic_saison))}
-      ${tuile('Pic', rang(Math.max(s.pic_general, s.pic_saison)), 'Meilleur rang vu par R6 Cagoule')}
-      ${tuile('KD', s.morts ? (s.kills / s.morts).toFixed(2) : '–', `${s.kills} kills · ${s.morts} morts`)}
-      ${tuile('Victoires', parts ? Math.round((100 * s.victoires) / parts) + ' %' : '–', `${parts} partie${parts > 1 ? 's' : ''} ${s.classe && s.solo_duo ? 'en flex' : (s.classe ? 'classée' : 'rapide') + (parts > 1 ? 's' : '')}`)}
-    </div>` : ''}
-    ${note ? `<p class="discret r6-note">${esc(note)}</p>` : ''}`;
+  const gardees = reglages.tracker_r6 ? await invoke('r6_saisons', { profil: c.profil }).catch(() => []) : [];
+  if (demande !== r6.demande) return;
+  Object.assign(r6, { stats: s, note, sousTitre: c.moi ? 'Ton compte' : parties.length ? `Croisé ${parties.length} fois` : 'Jamais croisé', liste: saisonsDe(s, gardees), dessous: '' });
   // Un autre joueur : votre bilan, puis ses chiffres face aux tiens
-  if (!c.moi) profil.insertAdjacentHTML('beforeend', faceHtml(face(parties, c.profil)));
+  if (!c.moi) r6.dessous = faceHtml(face(parties, c.profil));
+  dessinerProfil();
   const compte = r6.comptes[0];
   if (!c.moi && s && compte) {
     const mien = (await invoke('r6_stats', { joueurs: [[compte.profil, compte.pseudo]] }).catch(() => ({})))[compte.profil.toLowerCase()];
     if (demande !== r6.demande) return;
     const duel = comparerJoueurs(mien, s);
-    if (duel.length) profil.insertAdjacentHTML('beforeend', comparaison(duel, c.pseudo));
+    if (duel.length) r6.dessous += comparaison(duel, c.pseudo);
+    dessinerProfil();
   }
-  // Saisons gardées par l'app (Ubisoft ne donne que la saison en cours)
-  const saisons = s ? await invoke('r6_saisons', { profil: c.profil }).catch(() => []) : [];
-  if (demande !== r6.demande) return;
-  const zoneSaisons = $('#r6-saisons');
-  zoneSaisons.hidden = !saisons.length;
-  if (saisons.length) {
-    const code = (id) => `Y${Math.floor((id - 1) / 4) + 1}S${((id - 1) % 4) + 1}`;
-    zoneSaisons.innerHTML = `<h2>Saisons</h2>
-      <div class="r6-saison entete"><span>Saison</span><span>Rang</span><span>Pic</span><span>KD</span><span>Victoires</span><span>Parties</span></div>
-      ${saisons.map((x) => {
-        const p = x.victoires + x.defaites + x.abandons;
-        const d = x.solo_duo, n = d ? d.victoires + d.defaites + d.abandons : 0;
-        // Solo/duo : sa propre ligne, sous la flex
-        const duo = d ? `<div class="r6-saison"><b>${code(x.saison)} <small class="discret">Solo/duo</small></b><span class="r6-rang">${logoRang(d.rang, x.saison, 22)}${nomRang(d.rang, x.saison)}</span>
-          <span class="r6-rang">${logoRang(d.pic_saison, x.saison, 22)}${nomRang(d.pic_saison, x.saison)}</span>
-          <span>${d.morts ? (d.kills / d.morts).toFixed(2) : '–'}</span><span>${n ? Math.round((100 * d.victoires) / n) + ' %' : '–'}</span><span>${n}</span></div>` : '';
-        return `<div class="r6-saison"><b>${code(x.saison)}${d ? ' <small class="discret">Flex</small>' : ''}</b><span class="r6-rang">${logoRang(x.rang, x.saison, 22)}${nomRang(x.rang, x.saison)}</span>
-          <span class="r6-rang">${logoRang(x.pic_saison, x.saison, 22)}${nomRang(x.pic_saison, x.saison)}</span>
-          <span>${x.morts ? (x.kills / x.morts).toFixed(2) : '–'}</span><span>${p ? Math.round((100 * x.victoires) / p) + ' %' : '–'}</span><span>${p}</span></div>${duo}`;
-      }).join('')}
-      ${saisons.length < 2 ? '<p class="discret r6-note">L\'historique se remplit au fil des saisons : Ubisoft ne donne que la saison en cours, R6 Cagoule garde chaque saison vue.</p>' : ''}`;
+  // Saison dépassée : la source se met à jour juste après la première demande, on redemande une fois
+  const enCours = saisonEnCours(r6.liste);
+  if (s && s.saison < enCours && r6.relance !== c.profil) {
+    r6.relance = c.profil;
+    setTimeout(() => demande === r6.demande && $('#page-r6').classList.contains('actif') && afficherProfilR6(), 60000);
   }
   if (c.moi && s) {
     tk.points = await invoke('r6_points', { profil: c.profil }).catch(() => tk.points);
     if (demande === r6.demande) appliquerPeriode();
   }
 }
+
+/** Haut du profil et tableau des saisons, pour la saison et le classement choisis */
+function dessinerProfil() {
+  const c = r6.choisi, enCours = saisonEnCours(r6.liste);
+  $('#r6-profil').hidden = false;
+  $('#r6-profil').innerHTML = profilHtml({ pseudo: c.pseudo, sousTitre: r6.sousTitre, niveau: r6.stats?.niveau, liste: r6.liste, choix: r6.vue, enCours, echapper: esc })
+    + (r6.note ? `<p class="discret r6-note">${esc(r6.note)}</p>` : '') + (r6.dessous || '');
+  $('#r6-saisons').hidden = !r6.liste.length;
+  $('#r6-saisons').innerHTML = saisonsHtml(r6.liste, enCours, esc);
+}
+$('#r6-profil').addEventListener('change', (e) => {
+  if (e.target.id !== 'pr-saison') return;
+  r6.vue = { ...r6.vue, saison: Number(e.target.value) };
+  dessinerProfil();
+  $('#pr-saison').focus();
+});
+$('#r6-profil').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-file]');
+  if (!b) return;
+  r6.vue = { ...r6.vue, file: b.dataset.file };
+  dessinerProfil();
+  $(`#r6-profil [data-file="${b.dataset.file}"]`)?.focus();
+});
+$('#r6-saisons').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-saison]');
+  if (!b) return;
+  r6.vue = { saison: Number(b.dataset.saison), file: b.dataset.file };
+  dessinerProfil();
+  $('#r6-profil').scrollIntoView({ block: 'center' });
+});
 
 /* ---------- Tracker : onglets, progression, fiches, historique ---------- */
 const tk = { onglet: 'resume', mesure: '', camp: '', jours: '', mode: '', toutes: [], parties: [], points: [], manches: [], lieux: [], map: '', op: '', tri: 'manches', vues: 20, ouverte: '' };
@@ -2693,7 +2719,7 @@ function cartePartie(p) {
   const r = p.resultat, ops = r ? [...new Set(r.operateurs.filter(Boolean))].slice(0, 4).map((o) => icone(o)).join('') : '';
   const date = p.date_ms ? datePartieR6(p.date_ms) : '';
   const nom = p.map || (p.resultat || parties3d.lues.has(p.partie) ? 'Map inconnue' : 'Lecture…'), decor = AVEC_DECOR.has(slug(p.map));
-  const fond = decor ? ` style="background-image:url('cartes/${slug(p.map)}-0.webp')"` : '';
+  const fond = decor ? ` style="background-image:url('cartes/${slug(p.map)}-mini.webp')"` : '';
   return `<button class="pa-carte ${issuePartie(r)}" data-revoir="${esc(p.partie)}" data-titre="${esc(`${p.map || 'Rainbow Six'} · ${datePartieR6(p.date_ms)}`)}" title="Revoir en 3D">
     <span class="pa-image"${fond}>${decor || !p.map ? '' : `<i>${esc(p.map)}</i>`}</span>${r ? `<b class="pa-score">${r.nous} – ${r.eux}</b>` : ''}
     <span class="pa-bas"><strong>${esc(nom)}</strong><small>${date}</small>

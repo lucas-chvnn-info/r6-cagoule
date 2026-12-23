@@ -13,6 +13,7 @@ test('maps 3D : images présentes, étages du bas vers le haut, un seul rez-de-c
     const m = JSON.parse(readFileSync(new URL(f, dossier)));
     assert.equal(m.v, 3, f);
     for (const img of [m.exterieur, ...m.niveaux.map((n) => n.img)]) assert.ok(existsSync(new URL(img, dossier)), `${f} : ${img}`);
+    assert.ok(existsSync(new URL(f.replace('.json', '-mini.webp'), dossier)), `${f} : vignette`);
     assert.equal(m.niveaux.filter((n) => n.rdc).length, 1, f);
     m.niveaux.forEach((n, i) => i && assert.ok(n.z > m.niveaux[i - 1].z, f));
     assert.equal(m.terrain.z.length, m.terrain.l * m.terrain.h, f);

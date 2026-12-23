@@ -16,6 +16,12 @@ export function aRevoir(dossiers, parties) {
     .sort((a, b) => b.date_ms - a.date_ms);
 }
 
+/** Historique de l'app et replays encore sur le PC : les parties jouées sans le suivi en font partie */
+export function fusionner(dossiers, parties) {
+  const connues = new Set(parties.map((p) => p.partie));
+  return [...parties, ...aRevoir(dossiers.filter((d) => !connues.has(d) && dateDossier(d)), [])].sort((a, b) => b.date_ms - a.date_ms);
+}
+
 /** Partie inconnue du tracker, complétée par ce que dit son replay (r6_partie_lue) */
 export function completer(p, lu) {
   if (!lu) return p;

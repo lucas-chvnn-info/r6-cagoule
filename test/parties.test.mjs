@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { completer, aRevoir, dateDossier, filtrer, issue } from '../ui/parties.js';
+import { completer, aRevoir, dateDossier, filtrer, issue, fusionner } from '../ui/parties.js';
 
 const p = (partie, quand, map, nous, eux) => ({ partie, date_ms: new Date(quand).getTime(), map, resultat: nous == null ? null : { nous, eux } });
 
@@ -27,4 +27,10 @@ test('partie inconnue du tracker : complétée par son replay, sans toucher au r
   assert.equal(completer(p, null), p);
   assert.equal(completer(p, { ...lu, nous: 0, eux: 0 }).resultat, null);
   assert.equal(completer({ ...p, map: 'Bank', resultat: { nous: 4 } }, lu).resultat.nous, 4);
+});
+
+test('accueil : les parties jouées sans le suivi viennent des replays', () => {
+  const connue = { partie: 'Match-2026-12-20_20-00-00-1', date_ms: new Date(2026, 11, 20, 20).getTime(), map: 'Bank' };
+  const l = fusionner(['Match-2026-12-21_16-59-20-2', connue.partie, 'autre dossier'], [connue]);
+  assert.deepEqual(l.map((p) => [p.partie, p.map]), [['Match-2026-12-21_16-59-20-2', null], [connue.partie, 'Bank']]);
 });

@@ -265,7 +265,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
   };
   // Cadre de départ : l'endroit où se passe l'action (positions des 10 joueurs pendant la phase d'action)
   function recentrer(doux = true) {
-    if (vraie && !cadre && joueurs.length && toile.clientWidth) return cadrerBatiment(doux);
+    if (vraie && !cadre && (joueurs.length || tourner) && toile.clientWidth) return cadrerBatiment(doux);
     const xs = [], ys = [], zs = [], depuis = debutAction(vue.chrono) * 10;
     for (const j of vue.joueurs) for (let i = 0; i < j.p.length; i += 5) if (j.p[i] >= depuis && (j.p[i + 1] || j.p[i + 2])) { xs.push(j.p[i + 1]); ys.push(j.p[i + 2]); zs.push(j.p[i + 3]); }
     for (const c of cadre || []) { xs.push(c[0]); ys.push(c[1]); zs.push(c[2]); }
@@ -282,9 +282,9 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
   function cadrerBatiment(doux) {
     const L = toile.clientWidth, H = toile.clientHeight, grand = L > 900;
     // L'étage où ça se passe, ou tout le bâtiment quand les étages sont écartés
-    const moi = joueurs.find((j) => j.camp === 'moi'), ici = moi && etatJoueur(moi.p, Math.min(e.t, moi.mort) * 10), n0 = e.etage >= 0 ? e.etage : e.auto ?? (ici ? etageDe(ici.z / 10) : vraie.rdc);
+    const moi = joueurs.find((j) => j.camp === 'moi'), ici = moi && etatJoueur(moi.p, Math.min(e.t, moi.mort) * 10), n0 = e.etage >= 0 ? e.etage : e.auto ?? (ici ? etageDe(ici.z / 10) : tourner && principal != null ? etageDe(principal) : vraie.rdc);
     const [xa, ya, xb, yb] = e.ecartVoulu ? vraie.emprises.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]) : vraie.emprises[n0];
-    const [g, d, h, b] = grand ? [215, 215, 90, 140] : [16, 16, 34, 16];
+    const [g, d, h, b] = tourner ? [18, 18, 14, 48] : grand ? [215, 215, 90, 140] : [16, 16, 34, 16];
     const haut = (i) => vraie.niveaux[i] + (e.ecartVoulu ? i * 9 : 0), pts = [];
     for (const z of e.ecartVoulu ? [haut(0), haut(vraie.niveaux.length - 1) + 1.5] : [haut(n0), haut(n0) + 1.5]) for (const x of [xa, xb]) for (const y of [ya, yb]) pts.push([x, y, z]);
     for (const j of joueurs) { const s = e.t < j.mort && etatJoueur(j.p, e.t * 10); if (s && (s.x || s.y) && s.x / 10 > xa - 14 && s.x / 10 < xb + 14 && s.y / 10 > ya - 14 && s.y / 10 < yb + 14) pts.push([s.x / 10, s.y / 10, s.z / 10 + 2]); }
@@ -386,7 +386,8 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       surTemps?.(e.t);
       encore = e.joue;
     }
-    if (tourne() && !doigts.size) e.tour += dt * 0.07;
+    // Décor de l'accueil : la caméra va et vient doucement autour de la meilleure vue
+    if (tourne() && !doigts.size) { e.balance = (e.balance || 0) + dt * 0.22; e.tour += Math.cos(e.balance) * 0.22 * 0.32 * dt; }
     // Mouvements doux de la caméra et des étages
     const doux = 1 - Math.exp(-dt * 7);
     if (Math.abs(e.ecartVoulu - e.ecart) > 0.002) { e.ecart += (e.ecartVoulu - e.ecart) * doux; encore = true; } else e.ecart = e.ecartVoulu;

@@ -844,7 +844,7 @@ kbd { font: 600 12px/1 inherit; padding: 3px 7px; border-radius: 6px; background
 .r6-ops .op.lettres { display: grid; place-items: center; background: var(--bordure); font-size: 9px; }
 .r6-clips-carte .clips-bloc { background: none; border: 0; padding: 0; }
 .r6-saisons h2 { margin-top: 0; }
-.r6-saison { display: grid; grid-template-columns: 80px 1fr 1fr 70px 90px 70px; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 6px; }
+.r6-saison { display: grid; grid-template-columns: minmax(150px, 1.1fr) 1fr 1fr 60px 80px 60px; width: 100%; border: 0; background: none; box-shadow: none; font-weight: inherit; text-align: left; color: inherit; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 6px; }
 .r6-saison + .r6-saison:not(.entete) { border-top: 1px solid var(--bordure); }
 .r6-saison.entete { color: var(--discret); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
 .r6-saison .r6-rang { font-size: 14px; }
@@ -1441,3 +1441,30 @@ button.tk-op:hover:not(:disabled) { background: var(--fond); box-shadow: none; }
 .tk-contre { display: grid; grid-template-columns: 28px 1fr 90px 58px; align-items: center; gap: 10px; padding: 5px 0; }
 .tk-contre .op { width: 26px; height: 26px; } .tk-contre strong { font-size: 14px; } .tk-contre b { text-align: right; font-variant-numeric: tabular-nums; }
 .tk-contre .tk-jauge { grid-column: auto; margin: 0; }
+
+/* Profil du tracker : saison et classement choisis */
+.pr-saison { margin-left: auto; display: flex; flex-direction: column; gap: 4px; } .pr-saison small { color: var(--discret); font-size: 12px; }
+.pr-saison select { min-width: 230px; }
+.pr-vieille { margin: 14px 0 0; color: var(--orange); font-size: 13.5px; }
+.pr-rangs { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 16px; }
+.pr-rang { display: flex; align-items: center; gap: 18px; padding: 16px 20px; border-radius: 14px; background: var(--fond); border: 1px solid var(--bordure); text-align: left; color: inherit; font-weight: inherit; }
+.pr-rang.actif:not(.seul) { border-color: var(--accent); background: linear-gradient(110deg, rgba(74, 124, 255, .16), var(--fond) 70%); }
+.pr-logo { width: 84px; display: grid; place-items: center; flex: none; } .pr-rang:not(.actif) .pr-logo { opacity: .75; }
+.pr-texte { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; } .pr-texte > small { color: var(--discret); font-size: 13px; } .pr-texte > strong { font-size: 23px; line-height: 1.15; }
+.pr-points { color: var(--discret); font-size: 14px; } .pr-points b { color: var(--texte); font-variant-numeric: tabular-nums; }
+.pr-jauge { display: block; height: 5px; margin: 4px 0; border-radius: 3px; background: #303338; overflow: hidden; } .pr-jauge i { display: block; height: 100%; border-radius: 3px; background: var(--accent-clair); }
+.pr-pic { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--discret); }
+.pr-nom { display: flex; flex-direction: column; gap: 1px; } .pr-nom small { color: var(--discret); font-size: 12px; }
+button.r6-saison { cursor: pointer; } button.r6-saison:hover:not(:disabled) { background: rgba(255, 255, 255, .04); box-shadow: none; }
+
+/* Accueil : rang par classement, session avec les images des maps */
+.ac-hero.sans-rang { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); } .sans-rang > .ac-rang { display: none; }
+.ac-saison { color: var(--accent-clair); font-size: 13px; font-weight: 600; }
+.ac-files { margin-top: 10px; } .ac-files button { display: inline-flex; align-items: center; gap: 6px; }
+.ac-session .tb-r6-partie { display: flex; align-items: center; gap: 12px; padding: 6px 14px 6px 6px; text-align: left; }
+.ac-session .ac-vignette { flex: none; width: 74px; height: 42px; border-radius: 7px; background: #1d1f23 center / cover; display: flex; align-items: flex-end; justify-content: flex-end; padding: 3px; }
+.ac-vignette img { width: 22px; height: 22px; }
+.ac-session .ac-partie { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; } .ac-partie strong, .ac-partie small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ac-partie small { color: var(--discret); font-size: 12.5px; }
+.ac-session .tb-r6-partie > b { font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; } .ac-session .gagnee > b { color: var(--accent-clair); } .ac-session .perdue > b { color: var(--rouge); }
+.ac-suivi { margin-top: 10px; }
+@media (max-width: 1180px) { .ac-hero.sans-rang { grid-template-columns: minmax(0, 1fr); } }
