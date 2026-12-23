@@ -450,6 +450,25 @@ pub fn dossiers_replays_r6(etat: &Etat) -> Vec<PathBuf> {
 }
 
 /// Une manche en 3D, relue dans son replay (environ une seconde)
+/// Ce que le dernier replay d'une partie dit d'elle
+#[derive(serde::Serialize)]
+pub struct PartieLue {
+    pub map: Option<String>,
+    pub mode: Option<&'static str>,
+    pub manches: u32,
+    pub nous: Option<u32>,
+    pub eux: Option<u32>,
+    pub operateur: Option<String>,
+}
+
+pub fn partie_lue(etat: &Etat, partie: &str) -> Option<PartieLue> {
+    let l = crate::replays_r6::manches_de(&dossiers_replays_r6(etat), partie);
+    let m = crate::replays_r6::lire_debut(&std::fs::read(&l.last()?.1).ok()?).ok()?;
+    let cote = m.mon_equipe_entete.map(|e| e as usize & 1);
+    let operateur = m.moi.as_ref().and_then(|p| m.joueurs.iter().find(|j| j.pseudo == *p)).and_then(|j| j.operateur.clone());
+    Some(PartieLue { mode: m.mode(), manches: m.manche, nous: cote.map(|i| m.scores[i]), eux: cote.map(|i| m.scores[1 - i]), operateur, map: m.map })
+}
+
 pub fn vue_manche(etat: &Etat, partie: &str, manche: u32) -> Result<crate::degats_r6::Vue, String> {
     let l = crate::replays_r6::manches_de(&dossiers_replays_r6(etat), partie);
     let (_, fichier) = l.into_iter().find(|x| x.0 == manche).ok_or("Ce replay n'est plus sur ton PC : R6 ne garde que tes dernières parties.")?;

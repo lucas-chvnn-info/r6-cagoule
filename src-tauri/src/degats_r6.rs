@@ -331,8 +331,8 @@ fn horloge(f: &Flux) -> Vec<(u32, u32)> {
         p = trouver(b, CHRONO, i + CHRONO.len(), b.len());
         let Some(t) = u32_a(b, i + CHRONO.len() + 1) else { continue };
         if let Some(prec) = precedent {
-            if t < prec && prec - t <= 2 {
-                ecoule += prec - t;
+            if let Some(n) = crate::replays_r6::secondes_passees(prec, t) {
+                ecoule += n;
                 if let Some(tick) = f.tick(i) {
                     out.push((tick, ecoule));
                 }
@@ -963,7 +963,7 @@ fn sauts_chrono(b: &[u8]) -> Vec<(u32, u32)> {
         p = trouver(b, CHRONO, i + CHRONO.len(), b.len());
         let Some(t) = u32_a(b, i + CHRONO.len() + 1).filter(|t| *t < 1000) else { continue };
         match precedent {
-            Some(prec) if t < prec && prec - t <= 2 => ecoule += prec - t,
+            Some(prec) if crate::replays_r6::secondes_passees(prec, t).is_some() => ecoule += crate::replays_r6::secondes_passees(prec, t).unwrap_or(0),
             Some(prec) if t == prec => {}
             // La remise à 0 de fin de manche n'est pas un saut utile
             _ if t > 0 => out.push((ecoule, t)),

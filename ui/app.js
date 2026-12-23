@@ -2,13 +2,13 @@ import { lignesSuivi, rediger, suivi } from './diagnostic.js';
 import { resumerSemaine, dessinerSemaineCarte } from './carte-semaine.js';
 import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
-import { creerVue3d, chargerPlan, slug } from './vue3d.js';
+import { AVEC_DECOR, creerVue3d, chargerPlan, slug } from './vue3d.js';
 import { ouvrirRevoir } from './revoir3d.js';
 import { clipsDe, contreOperateurs, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
 import { MODES } from './tableau-calculs.js';
 import { calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
-import { aRevoir, filtrer, issue as issuePartie } from './parties.js';
+import { aRevoir, completer, filtrer, issue as issuePartie } from './parties.js';
 import { choisirMoments } from './bestof.js';
 import { creerChaleur, pointsDe, resumer } from './chaleur3d.js';
 import { NIVEAUX, calculer, comparer, resumerR6 } from './trophees.js';
@@ -2166,6 +2166,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.28.0': [
+    { icone: 'cube', titre: 'La 3D refaite', texte: 'Le bâtiment entier dans l\'écran, des murs nets, les joueurs toujours visibles et un chrono juste.' },
+    { icone: 'recherche', titre: 'Tes parties ont un nom', texte: 'Parties : la map, le score et le mode s\'affichent même pour les parties que le tracker n\'a pas suivies.' },
+  ],
   '1.27.0': [{ icone: 'courbe', titre: 'Ctrl+X immédiat', texte: 'Le tableau s\'ouvre tout de suite, même avec un énorme historique. Et le coach te dit de quel opérateur te méfier.' }],
   '1.26.0': [{ icone: 'recherche', titre: 'Méfie-toi (Ctrl+X)', texte: 'Le tableau te signale, parmi les opérateurs qu\'ils jouent, celui contre qui tu perds le plus de duels.' }],
   '1.25.0': [{ icone: 'recherche', titre: 'Contre leurs opérateurs', texte: 'Tracker → Opérateurs, tout en bas : tes kills et tes morts contre chaque opérateur adverse, les plus difficiles en premier.' }],
@@ -2649,17 +2653,32 @@ async function revoirPartie(partie, titre, bouton) {
 }
 
 /* ---------- Parties 3D : les replays encore sur le PC ---------- */
-const parties3d = { liste: [], map: '', issue: '', demande: 0 };
+const parties3d = { liste: [], map: '', issue: '', demande: 0, lues: new Map() };
 async function chargerParties() {
   const demande = ++parties3d.demande;
   const [dossiers, parties] = await Promise.all([invoke('r6_replays').catch(() => []), invoke('r6_session', { depuisMs: 0 }).catch(() => [])]);
   if (demande !== parties3d.demande) return;
-  parties3d.liste = aRevoir(dossiers, parties);
+  parties3d.liste = aRevoir(dossiers, parties).map((p) => completer(p, parties3d.lues.get(p.partie)));
+  majMapsParties();
+  afficherParties();
+  // Parties que le tracker n'a pas suivies : leurs replays disent la map et le score, un par un
+  for (const { partie } of parties3d.liste.filter((p) => (!p.map || !p.resultat) && !parties3d.lues.has(p.partie))) {
+    const lu = await invoke('r6_partie_lue', { partie }).catch(() => null);
+    parties3d.lues.set(partie, lu);
+    if (demande !== parties3d.demande) return;
+    const i = parties3d.liste.findIndex((p) => p.partie === partie), p = (parties3d.liste[i] = completer(parties3d.liste[i], lu));
+    majMapsParties();
+    const carte = document.querySelector(`#pa-liste [data-revoir="${CSS.escape(partie)}"]`);
+    if (!carte) continue;
+    if (filtrer([p], parties3d).length) carte.outerHTML = cartePartie(p);
+    else afficherParties();
+  }
+}
+function majMapsParties() {
   const maps = [...new Set(parties3d.liste.map((p) => p.map).filter(Boolean))].sort();
   if (!maps.includes(parties3d.map)) parties3d.map = '';
   $('#pa-map').innerHTML = `<option value="">Toutes les maps</option>${maps.map((m) => `<option${m === parties3d.map ? ' selected' : ''}>${esc(m)}</option>`).join('')}`;
   $('#pa-filtres').hidden = parties3d.liste.length < 2;
-  afficherParties();
 }
 function afficherParties() {
   const { liste } = parties3d, vues = filtrer(liste, parties3d);
@@ -2672,12 +2691,13 @@ function afficherParties() {
 }
 function cartePartie(p) {
   const r = p.resultat, ops = r ? [...new Set(r.operateurs.filter(Boolean))].slice(0, 4).map((o) => icone(o)).join('') : '';
-  const date = p.date_ms ? quand(p.date_ms) : '';
-  const fond = p.map ? ` style="background-image:url('cartes/${slug(p.map)}-0.webp')"` : '';
+  const date = p.date_ms ? datePartieR6(p.date_ms) : '';
+  const nom = p.map || (p.resultat || parties3d.lues.has(p.partie) ? 'Map inconnue' : 'Lecture…'), decor = AVEC_DECOR.has(slug(p.map));
+  const fond = decor ? ` style="background-image:url('cartes/${slug(p.map)}-0.webp')"` : '';
   return `<button class="pa-carte ${issuePartie(r)}" data-revoir="${esc(p.partie)}" data-titre="${esc(`${p.map || 'Rainbow Six'} · ${datePartieR6(p.date_ms)}`)}" title="Revoir en 3D">
-    <span class="pa-image"${fond}></span>${r ? `<b class="pa-score">${r.nous} – ${r.eux}</b>` : ''}
-    <span class="pa-bas"><strong>${esc(p.map || 'Partie')}</strong><small>${date}</small>
-      <span class="pa-kda">${r && !r.partiel ? `${r.kills} / ${r.morts} / ${r.assists}` : ''}</span><span class="r6-ops">${ops}</span></span></button>`;
+    <span class="pa-image"${fond}>${decor || !p.map ? '' : `<i>${esc(p.map)}</i>`}</span>${r ? `<b class="pa-score">${r.nous} – ${r.eux}</b>` : ''}
+    <span class="pa-bas"><strong>${esc(nom)}</strong><small>${date}</small>
+      <span class="pa-kda">${r && !r.partiel ? `<b>${r.kills} / ${r.morts} / ${r.assists}</b> ` : ''}${MODES[p.mode] || ''}</span><span class="r6-ops">${ops}</span></span></button>`;
 }
 $('#pa-issues').addEventListener('click', (e) => {
   const b = e.target.closest('button');

@@ -2,11 +2,15 @@
 // Ne dessine que quand quelque chose bouge ; tout est libéré à la fermeture.
 
 import { programmeGl } from './gl.js';
-import { creerCarte } from './carte3d.js';
+import { creerCarte, adoucir, contour } from './carte3d.js';
+import { decorColle } from './calage.js';
 
 const escV = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 /** Nom de fichier d'une map dans cartes/ */
 export const slug = (m) => (m || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/** Maps qui ont leur décor dans cartes/ */
+export const AVEC_DECOR = new Set(['bank', 'border', 'chalet', 'clubhouse', 'coastline', 'consulate', 'fortress', 'kafe', 'kanal', 'lair', 'nighthaven-labs', 'oregon', 'outback', 'villa']);
 
 /* ---------- Matrices (colonnes d'abord, comme WebGL) ---------- */
 export const mul = (a, b) => {
@@ -40,30 +44,6 @@ export function decoder(texte, taille) {
     plein ^= 1;
   }
   return m;
-}
-
-/** Flou léger : donne des bords nets et lisses une fois seuillé à 0,5 (sol et murs suivent le même contour) */
-function adoucir(m, l, h) {
-  const a = new Float32Array(l * h), b = new Float32Array(l * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) { const i = y * l + x; a[i] = (2 * m[i] + (x ? m[i - 1] : 0) + (x < l - 1 ? m[i + 1] : 0)) / 4; }
-  for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) { const i = y * l + x; b[i] = (2 * a[i] + (y ? a[i - l] : 0) + (y < h - 1 ? a[i + l] : 0)) / 4; }
-  return b;
-}
-
-/** Contour à 0,5 (marching squares) : segments [x1, y1, x2, y2] en cases */
-function contour(f, l, h) {
-  const s = [];
-  const e = (a, b) => (0.5 - a) / (b - a);
-  for (let y = 0; y < h - 1; y++)
-    for (let x = 0; x < l - 1; x++) {
-      const a = f[y * l + x], b = f[y * l + x + 1], c = f[(y + 1) * l + x + 1], d = f[(y + 1) * l + x];
-      const k = (a > 0.5) | ((b > 0.5) << 1) | ((c > 0.5) << 2) | ((d > 0.5) << 3);
-      if (!k || k === 15) continue;
-      const B = () => [x + e(a, b), y], D = () => [x + 1, y + e(b, c)], H = () => [x + e(d, c), y + 1], G = () => [x, y + e(a, d)];
-      const t = { 1: [G, B], 2: [B, D], 3: [G, D], 4: [D, H], 5: [G, B, D, H], 6: [B, H], 7: [G, H], 8: [H, G], 9: [H, B], 10: [B, D, H, G], 11: [H, D], 12: [D, G], 13: [D, B], 14: [B, G] }[k];
-      for (let i = 0; i < t.length; i += 2) s.push(...t[i](), ...t[i + 1]());
-    }
-  return s;
 }
 
 /** Map sans maquette : une ébauche tirée des trajets de la manche */
@@ -100,7 +80,10 @@ export async function chargerPlan(map, vue) {
     if (r?.couches) r.couches.forEach((c) => (c.m = decoder(c.d, r.l * r.h)));
     plans.set(nom, r);
   }
-  return plans.get(nom) || (vue ? planDepuis(vue) : null);
+  const plan = plans.get(nom);
+  if (!plan || !vue?.joueurs) return plan || (vue ? planDepuis(vue) : null);
+  // Décor qui ne colle pas aux joueurs (autre version de la map) : l'ébauche de la manche plutôt qu'un décor faux
+  return decorColle(plan, vue, decoder) ? plan : planDepuis(vue);
 }
 
 /* ---------- Trajets ---------- */
@@ -119,13 +102,24 @@ export function etatJoueur(p, t) {
   return { x: mix(1), y: mix(2), z: mix(3), r: r0 < 0 ? r1 : r1 < 0 ? r0 : r0 + (((r1 - r0 + 540) % 360) - 180) * k, age: 0 };
 }
 
+/**
+ * Phase de chaque saut du chrono, d'après sa valeur et non son rang : un trou dans le replay fait aussi un saut.
+ * L'action commence au premier chrono de plus d'une minute ; ensuite, 45 s ou moins = désamorceur posé.
+ */
+export function phases(sauts) {
+  const debut = sauts.findIndex(([, v]) => v > 60);
+  return sauts.map(([t, v], i) => ({ t, v, phase: debut < 0 || i < debut ? 'Préparation' : i > debut && v >= 43 && v <= 45 ? 'Désamorceur posé' : 'Action' }));
+}
+export const debutAction = (sauts) => phases(sauts).find((p) => p.phase === 'Action')?.t ?? 0;
+export const poses = (sauts) => phases(sauts).filter((p) => p.phase === 'Désamorceur posé').map((p) => p.t);
+
 /** Chrono affiché en jeu à `t` secondes : préparation, action, désamorceur */
 export function chronoA(sauts, t) {
   let i = 0;
   while (i + 1 < sauts.length && sauts[i + 1][0] <= t) i++;
   if (!sauts.length) return { texte: '', phase: '' };
   const s = Math.max(0, Math.ceil(sauts[i][1] - (t - sauts[i][0])));
-  return { texte: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, phase: i === 0 ? 'Préparation' : i === 1 ? 'Action' : 'Désamorceur posé' };
+  return { texte: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, phase: phases(sauts)[i].phase };
 }
 
 /* ---------- Formes ---------- */
@@ -178,6 +172,9 @@ const VS_LIBRE = `#version 300 es
 in vec3 p; in vec4 c; uniform mat4 vp; out vec4 k; void main(){ k = c; gl_Position = vp * vec4(p, 1.); }`;
 const FS_LIBRE = `#version 300 es
 precision mediump float; in vec4 k; out vec4 o; void main(){ o = k; }`;
+
+// Plus près, les images du sol deviennent floues
+const DIST_MIN = 14, DIST_MAX = 190;
 
 const COULEURS = { moi: [1, 1, 1], allie: [0.36, 0.6, 1], ennemi: [1, 0.36, 0.42] };
 
@@ -268,7 +265,8 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
   };
   // Cadre de départ : l'endroit où se passe l'action (positions des 10 joueurs pendant la phase d'action)
   function recentrer(doux = true) {
-    const xs = [], ys = [], zs = [], depuis = (vue.chrono[1]?.[0] ?? 0) * 10;
+    if (vraie && !cadre && joueurs.length && toile.clientWidth) return cadrerBatiment(doux);
+    const xs = [], ys = [], zs = [], depuis = debutAction(vue.chrono) * 10;
     for (const j of vue.joueurs) for (let i = 0; i < j.p.length; i += 5) if (j.p[i] >= depuis && (j.p[i + 1] || j.p[i + 2])) { xs.push(j.p[i + 1]); ys.push(j.p[i + 2]); zs.push(j.p[i + 3]); }
     for (const c of cadre || []) { xs.push(c[0]); ys.push(c[1]); zs.push(c[2]); }
     if (!xs.length) return;
@@ -280,9 +278,42 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     e.suivi = null;
     dessiner();
   }
+  /** Tout le bâtiment, plus les joueurs proches, entre les panneaux de l'écran */
+  function cadrerBatiment(doux) {
+    const L = toile.clientWidth, H = toile.clientHeight, grand = L > 900;
+    // L'étage où ça se passe, ou tout le bâtiment quand les étages sont écartés
+    const moi = joueurs.find((j) => j.camp === 'moi'), ici = moi && etatJoueur(moi.p, Math.min(e.t, moi.mort) * 10), n0 = e.etage >= 0 ? e.etage : e.auto ?? (ici ? etageDe(ici.z / 10) : vraie.rdc);
+    const [xa, ya, xb, yb] = e.ecartVoulu ? vraie.emprises.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]) : vraie.emprises[n0];
+    const [g, d, h, b] = grand ? [215, 215, 90, 140] : [16, 16, 34, 16];
+    const haut = (i) => vraie.niveaux[i] + (e.ecartVoulu ? i * 9 : 0), pts = [];
+    for (const z of e.ecartVoulu ? [haut(0), haut(vraie.niveaux.length - 1) + 1.5] : [haut(n0), haut(n0) + 1.5]) for (const x of [xa, xb]) for (const y of [ya, yb]) pts.push([x, y, z]);
+    for (const j of joueurs) { const s = e.t < j.mort && etatJoueur(j.p, e.t * 10); if (s && (s.x || s.y) && s.x / 10 > xa - 14 && s.x / 10 < xb + 14 && s.y / 10 > ya - 14 && s.y / 10 < yb + 14) pts.push([s.x / 10, s.y / 10, s.z / 10 + 2]); }
+    // Au départ, le plus long côté du bâtiment dans la largeur de l'écran, un peu de biais
+    if (!doux) { e.tour = (xb - xa >= (yb - ya) * 0.9 ? -Math.PI / 2 : 0) + 0.3; e.pente = 1.02; }
+    const c = [(xa + xb) / 2, (ya + yb) / 2, vraie.niveaux[n0]], ct = Math.cos(e.tour), st = Math.sin(e.tour), sp = Math.sin(e.pente), cp = Math.cos(e.pente);
+    let dist = 90;
+    for (let n = 0; n < 14; n++) {
+      const vp = mul(perspective(0.75, L / H, 0.5, 600), regarder([c[0] + ct * cp * dist, c[1] + st * cp * dist, c[2] + sp * dist], c));
+      let [x0, x1, y0, y1] = [1e9, -1e9, 1e9, -1e9];
+      for (const [x, y, z] of pts) {
+        const w = Math.max(0.1, vp[3] * x + vp[7] * y + vp[11] * z + vp[15]), u = ((vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w + 1) * 0.5 * L, q = (1 - (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w) * 0.5 * H;
+        x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, q); y1 = Math.max(y1, q);
+      }
+      const k = (2 * Math.tan(0.375) * dist) / H, dx = ((x0 + x1) / 2 - (g + L - d) / 2) * k, dy = (((y0 + y1) / 2 - (h + H - b) / 2) * k) / Math.max(0.3, sp);
+      c[0] += -st * dx + ct * dy;
+      c[1] += ct * dx + st * dy;
+      dist = Math.min(DIST_MAX, Math.max(DIST_MIN, dist * Math.max((x1 - x0) / (L - g - d), (y1 - y0) / (H - h - b))));
+    }
+    e.vCible = c;
+    e.vDist = dist;
+    if (!doux) { e.cible = [...c]; e.dist = dist; e.vCible = e.vDist = null; }
+    if (e.suivi) boite.dispatchEvent(new CustomEvent('suivi', { detail: null }));
+    e.suivi = null;
+    dessiner();
+  }
   function suivre(pseudo) {
     e.suivi = e.suivi === pseudo ? null : pseudo;
-    if (e.suivi) e.vDist = Math.min(e.dist, 24);
+    if (e.suivi) e.vDist = Math.min(e.dist, 38);
     boite.dispatchEvent(new CustomEvent('suivi', { detail: e.suivi }));
     dessiner();
   }
@@ -306,12 +337,14 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     doigts.set(x.pointerId, [x.clientX, x.clientY]);
     if (doigts.size === 2) {
       const [a, b] = [...doigts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (ecartDoigts) e.dist = Math.min(160, Math.max(6, (e.dist * ecartDoigts) / d));
+      if (ecartDoigts) e.dist = Math.min(DIST_MAX, Math.max(DIST_MIN, (e.dist * ecartDoigts) / d));
       ecartDoigts = d;
     } else if (x.buttons & 2 || x.shiftKey) {
       const k = e.dist / toile.clientHeight, c = Math.cos(e.tour), s = Math.sin(e.tour);
       e.cible[0] += (-dx * -s - dy * -c * -1) * k;
       e.cible[1] += (-dx * c - dy * -s * -1) * k;
+      // On ne se perd pas hors de la map
+      if (vraie) { const [a, b, l, h] = plan.zone; e.cible[0] = Math.min(a + l, Math.max(a, e.cible[0])); e.cible[1] = Math.min(b + h, Math.max(b, e.cible[1])); }
       e.vCible = null;
       if (e.suivi) suivre(e.suivi);
     } else {
@@ -325,7 +358,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     toile.addEventListener('pointerdown', () => (molettePrise = true));
     boite.addEventListener('pointerleave', () => (molettePrise = false));
   }
-  toile.addEventListener('wheel', (x) => { if (!molettePrise) return; x.preventDefault(); e.vDist = Math.min(160, Math.max(6, (e.vDist ?? e.dist) * Math.exp(x.deltaY * 0.0011))); dessiner(); }, { passive: false });
+  toile.addEventListener('wheel', (x) => { if (!molettePrise) return; x.preventDefault(); e.vDist = Math.min(DIST_MAX, Math.max(DIST_MIN, (e.vDist ?? e.dist) * Math.exp(x.deltaY * 0.0011))); dessiner(); }, { passive: false });
   function survoler(x) {
     const r = toile.getBoundingClientRect(), mx = x.clientX - r.left, my = x.clientY - r.top;
     let m = null, d = 18;
@@ -433,6 +466,13 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       if (!s || s.x == null) return;
       const v = voir(s.z / 10);
       if (!s.mort) {
+        // Socle lumineux : le joueur se repère d'un coup d'œil
+        const X = s.x / 10, Y = s.y / 10, Z = leve(s.z / 10) + 0.05, R = 0.75 * Math.max(1, e.dist / 58), f = s.age > 20 ? 0.4 : 1;
+        for (let k = 0; k < 24; k++) {
+          const a = (k / 24) * 6.2832, b = ((k + 1) / 24) * 6.2832, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+          tri.push(X, Y, Z, ...c, 0.1 * v * f, X + ca * R, Y + sa * R, Z, ...c, 0.35 * v * f, X + cb * R, Y + sb * R, Z, ...c, 0.35 * v * f);
+          quad([X + ca * R, Y + sa * R, Z], [X + cb * R, Y + sb * R, Z], [X + cb * R * 1.16, Y + sb * R * 1.16, Z], [X + ca * R * 1.16, Y + sa * R * 1.16, Z], [...c, 0.9 * v * f]);
+        }
         // Traînée des 6 dernières secondes
         let avant = null;
         for (let k = 0; k <= 24; k++) {
@@ -521,7 +561,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       if (!s.mort) {
         gl.uniform4f(pObj.u.pos, s.x / 10, s.y / 10, z, ((s.r < 0 ? 0 : s.r) * Math.PI) / 180);
         // De loin, les pions grossissent pour rester lisibles
-        gl.uniform1f(pObj.u.t, (suivi ? 1.15 : 1) * Math.max(1, e.dist / 42));
+        gl.uniform1f(pObj.u.t, (suivi ? 1.15 : 1) * Math.max(1, e.dist / 58));
         // Derrière un étage ou un mur : visible en transparence
         gl.depthFunc(gl.GREATER);
         gl.depthMask(false);
@@ -529,13 +569,13 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
         gl.drawArrays(gl.TRIANGLES, 0, gPion.n);
         gl.depthFunc(gl.LEQUAL);
         gl.depthMask(true);
-        gl.uniform4f(pObj.u.c, ...COULEURS[j.camp], v < 0.5 ? 0.14 : perdu ? 0.35 : 1);
+        gl.uniform4f(pObj.u.c, ...COULEURS[j.camp], v < 0.5 ? 0.14 : perdu ? 0.5 : 1);
         gl.drawArrays(gl.TRIANGLES, 0, gPion.n);
       }
-      const p = e.noms || suivi ? ecran(s.x / 10, s.y / 10, z + (s.mort ? 0.3 : 2.05 * Math.max(1, e.dist / 42))) : null;
+      const p = e.noms || suivi ? ecran(s.x / 10, s.y / 10, z + (s.mort ? 0.3 : 2.05 * Math.max(1, e.dist / 58))) : null;
       if (!p || p[0] < -40 || p[0] > L + 40 || p[1] < -20 || p[1] > H + 40) return;
       j.e.hidden = false;
-      j.e.className = `v3-joueur ${j.camp}${s.mort ? ' mort' : ''}${perdu ? ' perdu' : ''}${suivi ? ' suivi' : ''}${p[2] > 55 ? ' loin' : ''}`;
+      j.e.className = `v3-joueur ${j.camp}${s.mort ? ' mort' : ''}${perdu ? ' perdu' : ''}${suivi ? ' suivi' : ''}${p[2] > 125 ? ' loin' : ''}`;
       j.e.style.opacity = v < 0.5 ? 0.25 : '';
       j.e.style.zIndex = s.mort ? 0 : Math.round(1000 - p[2]);
       j.e.style.transform = `translate(${p[0]}px, ${p[1]}px) translate(-50%, -100%)`;
@@ -546,7 +586,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
   }
 
   function lire(oui) {
-    if (oui && e.t >= vue.duree - 0.1) e.t = vue.chrono[1]?.[0] ?? 0;
+    if (oui && e.t >= vue.duree - 0.1) e.t = debutAction(vue.chrono);
     e.joue = oui;
     e.dernier = 0;
     surLecture?.(oui);
@@ -573,7 +613,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     lire,
     suivre,
     etage(i) { e.etage = i; dessiner(); },
-    ecarter(oui) { e.ecartVoulu = oui ? 1 : 0; dessiner(); },
+    ecarter(oui) { e.ecartVoulu = oui ? 1 : 0; if (vraie && !cadre && joueurs.length) recentrer(); dessiner(); },
     camera(tour, pente, dist) { if (tour != null) e.tour = tour; if (pente != null) e.pente = pente; if (dist != null) e.dist = dist; dessiner(); },
     vitesse(v) { e.vitesse = v; },
     noms(oui) { e.noms = oui; dessiner(); },

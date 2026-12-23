@@ -518,6 +518,13 @@ fn corriger_attaquants(joueurs: &mut [Joueur], ordre: &[&'static str]) {
     }
 }
 
+/// Secondes de jeu passées entre deux valeurs du chrono. Il descend d'une seconde à la fois ; une chute plus grande est
+/// un trou du replay, sauf la pose du désamorceur (il repart de 45 s) et la remise à 0 de fin de manche
+pub fn secondes_passees(avant: u32, maintenant: u32) -> Option<u32> {
+    let chute = avant.checked_sub(maintenant).filter(|c| *c > 0)?;
+    (chute <= 2 || (maintenant > 0 && !(43..=45).contains(&maintenant))).then_some(chute)
+}
+
 /// Parcourt les paquets dans l'ordre : joueurs (opérateur), changements d'opérateur, chrono, killfeed
 fn lire_paquets(b: &[u8], m: &mut Manche, profils: bool) {
     let motifs: [&[u8]; 4] = [JOUEUR, CHANGEMENT_OPERATEUR, CHRONO, KILLFEED];
@@ -545,11 +552,7 @@ fn lire_paquets(b: &[u8], m: &mut Manche, profils: bool) {
                 if let Some(t) = c.u32() {
                     // Seulement les vraies secondes du chrono : ni sa remise à 0 en fin de manche,
                     // ni ses sauts (début de l'action, désamorceur posé)
-                    if let Some(p) = precedent {
-                        if t < p && p - t <= 2 {
-                            ecoule += p - t;
-                        }
-                    }
+                    ecoule += precedent.and_then(|p| secondes_passees(p, t)).unwrap_or(0);
                     precedent = Some(t);
                     chrono = t;
                     m.chrono_fin = t;
@@ -860,6 +863,15 @@ mod tests {
             type_partie: 2,
             liste: 245225348570,
         }
+    }
+
+    #[test]
+    fn chrono_avec_un_trou() {
+        assert_eq!(secondes_passees(180, 179), Some(1));
+        assert_eq!(secondes_passees(179, 127), Some(52));
+        // Pose du désamorceur, fin de manche, passage à l'action
+        assert_eq!((secondes_passees(90, 44), secondes_passees(30, 0), secondes_passees(1, 179)), (None, None, None));
+        assert_eq!((secondes_passees(46, 45), secondes_passees(1, 0), secondes_passees(50, 50)), (Some(1), Some(1), None));
     }
 
     #[test]

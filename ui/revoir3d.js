@@ -1,5 +1,5 @@
 // Revoir une manche en 3D : plein écran façon spectateur (joueurs des deux camps, chrono, barre de temps, étages)
-import { creerVue3d, chargerPlan, chronoA } from './vue3d.js';
+import { creerVue3d, chargerPlan, chronoA, debutAction, poses } from './vue3d.js';
 import { momentsCles } from './moments.js';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -25,7 +25,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
   boite.innerHTML = `
     <div class="v3-scene rv-scene"></div>
     <div class="rv-haut">
-      <div class="rv-titre"><strong></strong><div class="rv-manches" role="tablist"></div></div>
+      <div class="rv-titre"><strong></strong><div class="rv-manches" role="tablist"></div><small class="rv-note" title="Plan dessiné d'après les déplacements des joueurs : l'app n'a pas de décor pour cette version de la map" hidden>Plan simplifié</small></div>
       <div class="rv-chrono"><b></b><small></small></div>
       <button class="rv-bouton rv-fermer" title="Fermer (Échap)" aria-label="Fermer">${S.fermer}</button>
     </div>
@@ -88,14 +88,16 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
       etat.vue3d?.detruire();
       etat.vue = vue;
       curseur.max = vue.duree;
-      const action = vue.chrono[1]?.[0] ?? 0;
+      const action = debutAction(vue.chrono);
+      // Partie jamais suivie par le tracker : le replay, lui, connaît la map
+      if (vue.map) $('.rv-titre strong').textContent = titre.replace(/^Rainbow Six(?= ·|$)/, vue.map);
       $('.rv-prepa').style.width = `${(action / vue.duree) * 100}%`;
       const moi = vue.joueurs.find((j) => j.pseudo === vue.moi), nous = vue.joueurs.filter((j) => j.equipe === (moi?.equipe ?? 0)), eux = vue.joueurs.filter((j) => !nous.includes(j));
       const carte = (j) => `<button class="rv-joueur ${campDe(j.pseudo)}" data-joueur="${esc(j.pseudo)}" title="Suivre ${esc(j.pseudo)}${j.operateur ? ` (${esc(j.operateur)})` : ''}">${icone(j.operateur || '')}<span><b>${esc(j.pseudo === vue.moi ? 'Toi' : j.pseudo)}</b><small>${esc(j.operateur || '')}</small></span><em class="rv-kills"></em></button>`;
       $('.rv-nous').innerHTML = nous.map(carte).join('');
       $('.rv-eux').innerHTML = eux.map(carte).join('');
       $('.rv-reperes').innerHTML = vue.morts.map((m) => `<button class="${campDe(m.tueur)}" style="left:${(m.t / vue.duree) * 100}%" data-t="${m.t}" title="${esc(m.tueur)} tue ${esc(m.victime)}${m.headshot ? ' (tête)' : ''}" aria-label="${esc(m.tueur)} tue ${esc(m.victime)}"></button>`).join('')
-        + vue.chrono.slice(2).map(([t]) => `<i class="pose" style="left:${(t / vue.duree) * 100}%" title="Désamorceur posé"></i>`).join('');
+        + poses(vue.chrono).map((t) => `<i class="pose" style="left:${(t / vue.duree) * 100}%" title="Désamorceur posé"></i>`).join('');
       $('.rv-moments').innerHTML = momentsCles(vue).map((m) => `<button class="${m.genre}" data-moment="${m.t}" data-qui="${esc(m.joueur || '')}" title="Voir ce moment"><i></i>${esc(m.titre)}</button>`).join('');
       const scene = $('.rv-scene');
       const v3 = creerVue3d(scene, { vue, plan, icone, surTemps: temps, surLecture: (oui) => { const b = $('.rv-lire'); b.innerHTML = oui ? S.pause : S.lire; b.title = oui ? 'Pause (Espace)' : 'Lecture (Espace)'; }, debutA: n === premiere && debut != null ? debut : action });
@@ -106,7 +108,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
       $('.rv-etages').innerHTML = (v3.etages.length > 1 ? v3.etages.map((z, i) => `<button data-etage="${i}" title="Étage ${i + 1} seul">${i + 1}</button>`).reverse().join('') + `<button data-ecart class="rv-ecart" title="Écarter les étages" aria-pressed="false">${S.etages}</button>` : '') + `<button data-centrer title="Recentrer">${S.centrer}</button>`;
       temps(v3.t);
       attente.hidden = true;
-      if (!plan) attente.hidden = true;
+      $('.rv-note').hidden = !!plan && !plan.ebauche;
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches && debut == null) setTimeout(() => etat.vue3d === v3 && v3.lire(true), 500);
     } catch (e) {
       if (demande !== etat.demande) return;

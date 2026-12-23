@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aRevoir, dateDossier, filtrer, issue } from '../ui/parties.js';
+import { completer, aRevoir, dateDossier, filtrer, issue } from '../ui/parties.js';
 
 const p = (partie, quand, map, nous, eux) => ({ partie, date_ms: new Date(quand).getTime(), map, resultat: nous == null ? null : { nous, eux } });
 
@@ -18,4 +18,13 @@ test('filtres par map et par résultat ; une partie sans résultat n\'est ni gag
   assert.deepEqual(filtrer(l, { issue: 'perdue' }).map((x) => x.partie), ['b']);
   assert.equal(filtrer(l).length, 4);
   assert.equal(issue(null), '');
+});
+
+test('partie inconnue du tracker : complétée par son replay, sans toucher au reste', () => {
+  const p = { partie: 'x', map: null, resultat: null }, lu = { map: 'Nighthaven Labs', mode: 'rapide', manches: 7, nous: 3, eux: 4, operateur: 'Bandit' };
+  const c = completer(p, lu);
+  assert.deepEqual([c.map, c.mode, c.resultat.nous, c.resultat.eux, c.resultat.partiel], ['Nighthaven Labs', 'rapide', 3, 4, true]);
+  assert.equal(completer(p, null), p);
+  assert.equal(completer(p, { ...lu, nous: 0, eux: 0 }).resultat, null);
+  assert.equal(completer({ ...p, map: 'Bank', resultat: { nous: 4 } }, lu).resultat.nous, 4);
 });

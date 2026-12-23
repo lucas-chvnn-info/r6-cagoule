@@ -16,4 +16,11 @@ export function aRevoir(dossiers, parties) {
     .sort((a, b) => b.date_ms - a.date_ms);
 }
 
+/** Partie inconnue du tracker, complétée par ce que dit son replay (r6_partie_lue) */
+export function completer(p, lu) {
+  if (!lu) return p;
+  const score = lu.nous != null && lu.eux != null && lu.nous + lu.eux > 0;
+  return { ...p, map: p.map || lu.map, mode: p.mode || lu.mode, resultat: p.resultat || (score ? { nous: lu.nous, eux: lu.eux, manches: lu.manches, operateurs: [lu.operateur], partiel: true } : null), operateur: lu.operateur };
+}
+
 export const filtrer = (liste, { map = '', issue: i = '' } = {}) => liste.filter((p) => (!map || p.map === map) && (!i || issue(p.resultat) === i));

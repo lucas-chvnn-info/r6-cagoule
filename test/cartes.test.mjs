@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
-import { faces, relief } from '../ui/carte3d.js';
+import { adoucir, contour, cotes, interieur, relief } from '../ui/carte3d.js';
+import { AVEC_DECOR, decoder } from '../ui/vue3d.js';
 
 const dossier = new URL('../ui/cartes/', import.meta.url);
 const maps = readdirSync(dossier).filter((f) => f.endsWith('.json'));
 
 test('maps 3D : images présentes, étages du bas vers le haut, un seul rez-de-chaussée', () => {
-  assert.ok(maps.length >= 14);
+  assert.deepEqual([...AVEC_DECOR].sort(), maps.map((f) => f.replace('.json', '')).sort());
   for (const f of maps) {
     const m = JSON.parse(readFileSync(new URL(f, dossier)));
     assert.equal(m.v, 3, f);
@@ -19,14 +20,24 @@ test('maps 3D : images présentes, étages du bas vers le haut, un seul rez-de-c
   }
 });
 
-test('maps 3D : un mur plein ne donne que son contour et son dessus', () => {
-  const l = 6, h = 5, m = new Uint8Array(l * h);
-  for (let y = 1; y < 4; y++) for (let x = 1; x < 5; x++) m[y * l + x] = 1;
-  const plein = faces(m, l, h);
+test('maps 3D : un mur plein ne donne que ses quatre côtés, coins adoucis', () => {
+  const l = 40, h = 30, m = new Uint8Array(l * h);
+  for (let y = 5; y < 25; y++) for (let x = 5; x < 35; x++) m[y * l + x] = 1;
+  const plein = cotes(contour(adoucir(m, l, h), l, h));
   assert.equal(plein.length % 24, 0);
-  assert.ok(plein.length / 24 <= 4 + 3);
+  assert.ok(plein.length / 24 <= 4 + 4 * 4, `${plein.length / 24} faces`);
   assert.ok(Array.from(plein).every(Number.isFinite));
-  assert.equal(faces(new Uint8Array(l * h), l, h).length, 0);
+  assert.equal(cotes(contour(adoucir(new Uint8Array(l * h), l, h), l, h)).length, 0);
+});
+
+test('maps 3D : intérieur séparé du dehors, malgré une porte', () => {
+  const l = 240, h = 240, m = new Uint8Array(l * h);
+  for (let k = 40; k < 200; k++) for (let e = 0; e < 4; e++) { m[(40 + e) * l + k] = 1; m[(196 + e) * l + k] = 1; m[k * l + 40 + e] = 1; if (k < 100 || k > 115) m[k * l + 196 + e] = 1; }
+  const f = interieur(m, l, h);
+  assert.equal(f(120, 120), true);
+  assert.equal(f(10, 120), false);
+  assert.equal(f(235, 108), false);
+  for (const nom of maps) { const p = JSON.parse(readFileSync(new URL(nom, dossier))); for (const n of p.niveaux) { const f = interieur(decoder(n.murs, p.l * p.h), p.l, p.h); let k = 0; for (let y = 0; y < p.h; y += 20) for (let x = 0; x < p.l; x += 20) k += f(x, y); assert.ok(k > 40, `${nom} ${n.z} : ${k}`); } }
 });
 
 test('maps 3D : le terrain passe par les hauteurs données', () => {

@@ -1,4 +1,5 @@
 // Moments clés d'une manche de Rainbow Six, pour y sauter dans le lecteur 3D. Sans page : testé avec Node.
+import { poses } from './vue3d.js';
 
 const VENGEANCE_S = 10;
 // Du plus au moins important : sert à choisir quand il y en a trop
@@ -38,8 +39,8 @@ export function momentsCles(vue, max = 6) {
   }
   const sauve = kills.find((m) => m.tueur === moi && kills.some((a) => a.tueur === m.victime && a.victime !== moi && a.t <= m.t && m.t - a.t <= VENGEANCE_S));
   if (sauve) l.push({ t: sauve.t, genre: 'venge', titre: 'Tu venges un coéquipier', joueur: moi });
-  // Le chrono saute une troisième fois à la pose du désamorceur
-  if (vue.chrono[2]) l.push({ t: vue.chrono[2][0], genre: 'pose', titre: 'Désamorceur posé', joueur: null });
+  const [pose] = poses(vue.chrono);
+  if (pose != null) l.push({ t: pose, genre: 'pose', titre: 'Désamorceur posé', joueur: null });
 
   return l.sort((a, b) => POIDS[b.genre] - POIDS[a.genre]).slice(0, max).sort((a, b) => a.t - b.t);
 }

@@ -329,6 +329,12 @@ fn r6_replays(app: AppHandle) -> Vec<String> {
     noms.map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("Match-")).collect()
 }
 
+/// Partie que le tracker n'a pas suivie : map, mode, score et opérateur, lus au début de son dernier replay
+#[tauri::command(async)]
+fn r6_partie_lue(app: AppHandle, partie: String) -> Option<jeux::PartieLue> {
+    jeux::partie_lue(&etat(&app), &partie)
+}
+
 /// Manches d'une partie dont le replay est encore sur le PC (à revoir en 3D)
 #[tauri::command(async)]
 fn r6_manches(app: AppHandle, partie: String) -> Vec<u32> {
@@ -898,6 +904,7 @@ fn main() {
             r6_lieux_relire,
             r6_session,
             r6_replays,
+            r6_partie_lue,
             r6_manches,
             r6_vue,
             sauvegarde_envoyer,

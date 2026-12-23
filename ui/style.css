@@ -1068,6 +1068,7 @@ nav button[data-page].actif:hover svg { filter: drop-shadow(0 0 6px rgba(111, 15
 .rv-haut > * { pointer-events: auto; }
 .rv-titre { min-width: 220px; }
 .rv-titre strong { display: block; font-size: 17px; font-weight: 650; }
+.rv-note { display: inline-block; margin-top: 8px; color: var(--discret); font-size: 12px; } .rv-note[hidden] { display: none; }
 .rv-manches { display: flex; gap: 4px; margin-top: 8px; }
 .revoir .rv-manches button { width: 28px; height: 28px; padding: 0; border-radius: 8px; border: 0; background: rgba(34, 35, 38, .85); color: var(--discret); font-size: 12px; font-weight: 600; box-shadow: none; }
 .revoir .rv-manches button:hover { background: #33353a; color: var(--texte); }
@@ -1343,15 +1344,17 @@ button.ac-anneau:hover:not(:disabled) { background: none; box-shadow: none; }
 .pa-filtres { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
 .pa-filtres[hidden] { display: none; }
 .pa-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
-.pa-carte { position: relative; display: block; width: 100%; padding: 0; overflow: hidden; text-align: left; border: 1px solid var(--bordure); border-radius: 12px; background: #17181b; }
+.pa-carte { position: relative; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; width: 100%; padding: 0; overflow: hidden; text-align: left; border: 1px solid var(--bordure); border-radius: 12px; background: #17181b; }
 .pa-carte:hover:not(:disabled) { background: #17181b; border-color: var(--accent); box-shadow: none; }
 .pa-image { display: block; aspect-ratio: 16 / 8; background: #1d1f23 center / cover; }
 .pa-image::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(16, 17, 20, .1) 30%, rgba(16, 17, 20, .75) 70%); }
+.pa-image i { position: absolute; inset: 0 0 62px; display: grid; place-items: center; font-style: normal; font-size: 24px; font-weight: 700; color: #4a4d55; }
+.pa-kda b { color: var(--texte); font-weight: 600; }
 .pa-score { position: absolute; top: 10px; left: 10px; padding: 3px 11px; border-radius: 99px; background: rgba(16, 17, 20, .82); font-size: 15px; font-variant-numeric: tabular-nums; }
 .pa-carte.gagnee .pa-score { color: var(--accent-clair); } .pa-carte.perdue .pa-score { color: var(--rouge); }
-.pa-bas { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding: 10px 14px 12px; min-height: 62px; }
+.pa-bas { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 14px 12px; min-height: 62px; }
 .pa-bas small, .pa-bas .r6-ops { justify-self: end; }
-.pa-bas strong { font-size: 15px; } .pa-bas small, .pa-kda { color: var(--discret); font-size: 13px; font-variant-numeric: tabular-nums; }
+.pa-bas strong { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pa-bas small { white-space: nowrap; } .pa-bas small, .pa-kda { color: var(--discret); font-size: 13px; font-variant-numeric: tabular-nums; }
 .pa-vide { text-align: center; padding: 40px 20px; }
 
 /* ---------- Tracker : onglets, progression, fiches ---------- */
