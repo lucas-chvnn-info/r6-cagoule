@@ -181,6 +181,12 @@ export function gains(parties, points) {
   return out;
 }
 
+/** Points d'une session, par classement : [{ mode, points }]. Un classement n'y est que si toutes ses parties sont connues. */
+export function pointsSession(session, ecarts) {
+  return ['flex', 'solo_duo'].map((mode) => ({ mode, l: duMode(session, mode) })).filter(({ l }) => l.length && l.every((p) => ecarts.has(p.partie)))
+    .map(({ mode, l }) => ({ mode, points: l.reduce((t, p) => t + ecarts.get(p.partie), 0) }));
+}
+
 /** Même forme que r6_bilan (moteur), mais pour n'importe quelle liste de parties */
 export function bilanDe(parties) {
   const ligne = (nom) => ({ nom, jouees: 0, connues: 0, gagnees: 0, kills: 0, morts: 0, manches: 0 });

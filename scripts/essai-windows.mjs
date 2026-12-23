@@ -39,6 +39,14 @@ try {
   const nav = await jusqua('Interface', () => puppeteer.connect({ browserURL: `http://127.0.0.1:${PORT}`, defaultViewport: null }));
   const trouver = (fichier) => async () => (await nav.pages()).find((p) => p.url().includes(fichier));
 
+  // Fenêtre de fin de manche : elle se ferme seule au bout de 20 s
+  const d = await jusqua('Fenêtre de fin de manche', trouver('degats.html'), 20000);
+  suivre(d, 'fin de manche');
+  mesures.fin_de_manche = await jusqua('Pages de fin de manche', () => d.evaluate(() => document.querySelectorAll('.page').length), 10000);
+  await pause(500);
+  await d.screenshot({ path: `${sortie}/00-fin-de-manche.png` });
+  if (mesures.fin_de_manche !== 3) erreurs.push('fenêtre de fin de manche incomplète');
+
   // Tableau de la partie (Ctrl+X), ouvert au démarrage par l'essai
   const t = await jusqua('Tableau', trouver('tableau.html'));
   suivre(t, 'tableau');

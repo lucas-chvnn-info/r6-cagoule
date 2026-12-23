@@ -146,3 +146,10 @@ test('points par partie : un mode incertain au milieu, ou une autre saison, et r
   assert.equal(gains([a, b], [{ ms: 0, saison: 1, points: 1 }, { ms: 30, saison: 1, points: 9 }]).size, 0);
   assert.equal(gains([a], [{ ms: 0, saison: 1, points: 1 }, { ms: 30, saison: 2, points: 9 }]).size, 0);
 });
+
+test('points de la session : un total seulement si chaque partie du classement est connue', async () => {
+  const { pointsSession } = await import('../ui/tracker.js');
+  const l = [{ partie: 'a', mode: 'flex' }, { partie: 'b', mode: 'flex' }, { partie: 'c', mode: 'solo_duo' }, { partie: 'd', mode: 'rapide' }];
+  assert.deepEqual(pointsSession(l, new Map([['a', 20], ['b', -25], ['c', 30]])), [{ mode: 'flex', points: -5 }, { mode: 'solo_duo', points: 30 }]);
+  assert.deepEqual(pointsSession(l, new Map([['a', 20], ['c', 30]])), [{ mode: 'solo_duo', points: 30 }]);
+});

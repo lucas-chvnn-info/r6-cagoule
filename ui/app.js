@@ -4,7 +4,7 @@ import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
 import { creerVue3d, chargerPlan, slug } from './vue3d.js';
 import { ouvrirRevoir } from './revoir3d.js';
-import { clipsDe, duMode, gains, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
+import { clipsDe, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
 import { MODES } from './tableau-calculs.js';
 import { calendrierHtml, cartesMaps, comparaison, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
@@ -280,6 +280,13 @@ async function chargerTableau() {
   ]);
   if (perime()) return;
   accueil.parties = parties || [];
+  // Points de chaque partie de la dernière session, compte par compte
+  accueil.ecarts = new Map();
+  for (const moi of new Set(derniereSession(accueil.parties).map((p) => p.moi))) {
+    const points = await invoke('r6_points', { profil: moi }).catch(() => []);
+    gains(accueil.parties.filter((p) => p.moi === moi), points).forEach((v, k) => accueil.ecarts.set(k, v));
+  }
+  if (perime()) return;
   accueil.compte = comptes?.[0] || null;
   clipsEtat = enregistreur || clipsEtat;
   afficherEnregistreur();
@@ -375,12 +382,14 @@ function afficherSession(replays = accueil.replays || new Set()) {
   }
   const b = bilan(l);
   zone.innerHTML = `<h2>Dernière session</h2><span class="tb-etiquette">${quand(l.at(-1).date_ms)}</span>
-    <div class="ac-score"><b class="gagnee">${b.gagnees}</b><i>–</i><b class="perdue">${b.perdues}</b>${b.kd != null ? `<span><b>${b.kd.toFixed(2)}</b><small>KD</small></span><span><b>${b.kills}</b><small>kills</small></span>` : ''}</div>
+    <div class="ac-score"><b class="gagnee">${b.gagnees}</b><i>–</i><b class="perdue">${b.perdues}</b>${b.kd != null ? `<span><b>${b.kd.toFixed(2)}</b><small>KD</small></span><span><b>${b.kills}</b><small>kills</small></span>` : ''}${pointsSession(l, accueil.ecarts || new Map()).map((x) => `<span><b class="${x.points < 0 ? 'perdue' : 'gagnee'}">${signe(x.points)}</b><small>${x.mode === 'flex' ? 'flex' : 'solo/duo'}</small></span>`).join('')}</div>
     ${l.slice(0, 5).map((p) => lignePartie(p, replays)).join('')}`;
 }
+const signe = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}`;
 function lignePartie(p, replays) {
   const r = p.resultat, issue = r.nous > r.eux ? 'gagnee' : r.nous < r.eux ? 'perdue' : '';
-  const contenu = `<b>${r.nous} – ${r.eux}</b><span>${esc(p.map || 'Map inconnue')}</span><small>${r.partiel ? '' : `${r.kills} / ${r.morts} / ${r.assists}`}</small>`;
+  const e = accueil.ecarts?.get(p.partie);
+  const contenu = `<b>${r.nous} – ${r.eux}</b><span>${esc(p.map || 'Map inconnue')}</span>${e ? `<small class="tk-gain ${e > 0 ? 'plus' : 'moins'}" title="Points classés">${signe(e)}</small>` : ''}<small>${r.partiel ? '' : `${r.kills} / ${r.morts} / ${r.assists}`}</small>`;
   return replays.has(p.partie)
     ? `<button class="tb-r6-partie ${issue}" data-revoir="${esc(p.partie)}" data-titre="${esc(`${p.map || 'Rainbow Six'} · ${datePartieR6(p.date_ms)}`)}" title="Revoir en 3D">${contenu}<em>3D</em></button>`
     : `<div class="tb-r6-partie ${issue}">${contenu}</div>`;
@@ -2157,6 +2166,7 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.23.0': [{ icone: 'courbe', titre: 'Les points de ta session', texte: 'Accueil → Dernière session : ce que tu as gagné ou perdu en flex et en solo/duo.' }],
   '1.22.0': [{ icone: 'courbe', titre: 'Fin de manche plus juste', texte: '« TUÉ » ne s\'affiche plus quand un pote a achevé l\'adversaire, et la fenêtre reste sur la page que tu regardes.' }],
   '1.21.0': [{ icone: 'duo', titre: 'Tes duels', texte: 'Tableau Ctrl+X : ouvre ta propre ligne pour voir ton bilan contre chaque adversaire.' }],
   '1.20.0': [{ icone: 'recherche', titre: 'Un truc ne marche pas ?', texte: 'Réglages, Copier le diagnostic : l\'app note ses erreurs, tu n\'as plus qu\'à coller.' }],

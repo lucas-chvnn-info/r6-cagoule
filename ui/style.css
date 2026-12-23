@@ -1155,6 +1155,7 @@ nav button[data-page].actif:hover svg { filter: drop-shadow(0 0 6px rgba(111, 15
 .tb-r6-partie b { width: 44px; } .tb-r6-partie span { flex: 1; } .tb-r6-partie small { color: var(--discret); font-variant-numeric: tabular-nums; }
 button.tb-r6-partie { cursor: pointer; } button.tb-r6-partie:hover:not(:disabled) { background: #26282c; box-shadow: none; border-color: transparent; border-left-color: inherit; }
 button.tb-r6-partie.gagnee:hover:not(:disabled) { border-left-color: var(--vert); } button.tb-r6-partie.perdue:hover:not(:disabled) { border-left-color: var(--rouge); }
+.tb-r6-partie .tk-gain.plus { color: var(--vert); } .tb-r6-partie .tk-gain.moins { color: var(--rouge); }
 .tb-r6-partie em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--accent-clair); }
 
 /* Curseurs : piste grise fine, poignée bleue */
@@ -1313,7 +1314,7 @@ button.ac-anneau:hover:not(:disabled) { background: none; box-shadow: none; }
 .ac-scene-nom:empty { display: none; } .ac-scene-nom span { display: flex; align-items: center; gap: 6px; color: var(--discret); font-variant-numeric: tabular-nums; }
 .ac-scene-nom i { width: 8px; height: 8px; border-radius: 50%; } .ac-scene-nom i.kill { background: #5c9eff; } .ac-scene-nom i.mort { background: #ff5261; }
 .ac-session h2 { margin: 0 0 2px; display: flex; align-items: center; gap: 9px; }
-.ac-score { display: flex; align-items: baseline; gap: 10px; margin: 8px 0 12px; } .ac-score > b { font-size: 40px; line-height: 1; font-variant-numeric: tabular-nums; } .ac-score > i { font-style: normal; color: var(--discret); font-size: 26px; }
+.ac-score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin: 8px 0 12px; } .ac-score > b { font-size: 40px; line-height: 1; font-variant-numeric: tabular-nums; } .ac-score > i { font-style: normal; color: var(--discret); font-size: 26px; }
 .ac-score b.gagnee { color: var(--accent-clair); } .ac-score b.perdue { color: var(--rouge); }
 .ac-score span { margin-left: 14px; } .ac-score span b { font-size: 19px; margin-right: 5px; } .ac-score small { color: var(--discret); }
 .ac-session .tb-r6-partie.gagnee, button.tb-r6-partie.gagnee:hover:not(:disabled) { border-left-color: var(--accent-clair); }

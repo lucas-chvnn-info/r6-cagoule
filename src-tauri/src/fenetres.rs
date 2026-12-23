@@ -19,7 +19,7 @@ fn fenetre<'a>(app: &'a AppHandle, nom: &str, page: WebviewUrl) -> WebviewWindow
     f
 }
 
-/// Essai de la CI : deux manches inventées, puis le tableau s'ouvre et se referme comme avec Ctrl+X
+/// Essai de la CI : deux manches inventées, la fenêtre de fin de manche, puis le tableau s'ouvre et se referme comme avec Ctrl+X
 #[cfg(debug_assertions)]
 pub fn essai_tableau(app: &AppHandle) {
     use crate::degats_r6::{Bilan, JoueurDegats};
@@ -45,6 +45,7 @@ pub fn essai_tableau(app: &AppHandle) {
         ..Default::default()
     };
     *app.state::<std::sync::Arc<crate::jeux::Etat>>().degats.lock().unwrap() = vec![manche(1), manche(2)];
+    ouvrir_degats(app);
     basculer_tableau(app);
     // Refermé comme avec Ctrl+X
     let app = app.clone();
