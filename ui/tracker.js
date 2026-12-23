@@ -83,6 +83,37 @@ export function grouper(manches, cle) {
   return [...o.values()].sort((a, b) => b.manches - a.manches || a.nom.localeCompare(b.nom));
 }
 
+/** Adversaires recroisés au moins `min` fois : [{ profil, pseudo, parties, jouees, gagnees }], le plus croisé d'abord.
+ *  Les noms cachés (« pseudo:… ») sont laissés de côté : rien ne dit que c'est la même personne. */
+export function rivaux(parties, min = 3) {
+  const o = new Map();
+  for (const p of [...parties].sort((a, b) => a.date_ms - b.date_ms)) for (const j of p.joueurs || []) {
+    if (j.avec || !j.profil || j.profil.startsWith('pseudo:')) continue;
+    const r = o.get(j.profil) || { profil: j.profil, parties: 0, jouees: 0, gagnees: 0 };
+    r.pseudo = j.pseudo;
+    r.parties++;
+    if (connue(p.resultat)) { r.jouees++; r.gagnees += gagnee(p.resultat) ? 1 : 0; }
+    o.set(j.profil, r);
+  }
+  return [...o.values()].filter((r) => r.parties >= min && r.jouees).sort((a, b) => b.parties - a.parties || a.pseudo.localeCompare(b.pseudo));
+}
+
+/** Activité des `semaines` dernières semaines, du lundi au dimanche : [[{ date, futur, jouees, gagnees, connues }] × 7] */
+export function calendrier(parties, semaines = 16, maintenant = new Date()) {
+  const cle = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`, jours = new Map();
+  for (const p of parties) {
+    const c = cle(new Date(p.date_ms)), j = jours.get(c) || { jouees: 0, gagnees: 0, connues: 0 };
+    j.jouees++;
+    if (connue(p.resultat)) { j.connues++; j.gagnees += gagnee(p.resultat) ? 1 : 0; }
+    jours.set(c, j);
+  }
+  const debut = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate() - ((maintenant.getDay() + 6) % 7) - 7 * (semaines - 1));
+  return Array.from({ length: semaines }, (_, s) => Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(debut.getFullYear(), debut.getMonth(), debut.getDate() + 7 * s + i);
+    return { date, futur: date > maintenant, jouees: 0, gagnees: 0, connues: 0, ...jours.get(cle(date)) };
+  }));
+}
+
 /** Opérateurs joués dans chaque camp : { attaque, defense }, deux ensembles de noms */
 export function joueEn(manches) {
   const noms = (a) => new Set(manches.filter((m) => m.attaque === a && m.op).map((m) => m.op));

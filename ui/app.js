@@ -3,8 +3,8 @@ import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
 import { creerVue3d, chargerPlan, slug } from './vue3d.js';
 import { ouvrirRevoir } from './revoir3d.js';
-import { bilanDe, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, fiche, joueEn, manchesJouees, parMoment, progression, records, series } from './tracker.js';
-import { cartesMaps, comparaison, detailPartie, dessinerCourbe, faitsMarquants, ficheHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, tableauClassement, tableOperateurs } from './tracker-vues.js';
+import { bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, fiche, joueEn, manchesJouees, parMoment, progression, rivaux, records, series } from './tracker.js';
+import { calendrierHtml, cartesMaps, comparaison, detailPartie, dessinerCourbe, faitsMarquants, ficheHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
 import { aRevoir, filtrer, issue as issuePartie } from './parties.js';
 import { choisirMoments } from './bestof.js';
@@ -2154,6 +2154,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.7.0': [
+    { icone: 'duo', titre: 'Tes rivaux', texte: 'Les adversaires que tu recroises, et si tu es devant ou derrière. Dans le tracker, onglet Potes.' },
+    { icone: 'courbe', titre: 'Ton activité', texte: 'Un calendrier de tes 16 dernières semaines, jour par jour.' },
+  ],
   '1.6.0': [{ icone: 'courbe', titre: 'Tes parties, map par map', texte: 'Dans le tracker, choisis une map pour voir tes dernières parties dessus. Les opérateurs se trient en attaque ou en défense.' }],
   '1.5.0': [
     { icone: 'courbe', titre: 'Le coach surveille tes sessions', texte: 'Il te dit si tu perds surtout après deux défaites de suite, ou quand tu joues trop longtemps.' },
@@ -2390,7 +2394,7 @@ async function afficherProfilR6() {
 
 /* ---------- Tracker : onglets, progression, fiches, historique ---------- */
 const tk = { onglet: 'resume', mesure: '', camp: '', jours: '', toutes: [], parties: [], points: [], manches: [], lieux: [], map: '', op: '', tri: 'manches', vues: 20, ouverte: '' };
-const TK_SECTIONS = ['progres', 'coach', 'impact', 'temps', 'saisons', 'maps', 'chaleur', 'operateurs', 'historique', 'potes', 'duos'];
+const TK_SECTIONS = ['progres', 'coach', 'impact', 'temps', 'calendrier', 'saisons', 'maps', 'chaleur', 'operateurs', 'historique', 'potes', 'duos', 'rivaux'];
 function viderTracker() {
   r6.demande++;
   for (const x of ['profil', 'barre-onglets', ...TK_SECTIONS]) $(`#r6-${x}`).hidden = true;
@@ -2424,6 +2428,12 @@ function appliquerPeriode() {
   tk.parties = moi ? dansPeriode(tk.toutes, tk.jours) : tk.toutes;
   tk.manches = moi ? manchesJouees(tk.parties) : [];
   document.querySelectorAll('#tk-periode button').forEach((b) => { b.classList.toggle('actif', b.dataset.jours === tk.jours); b.setAttribute('aria-pressed', b.dataset.jours === tk.jours); });
+  // Calendrier et rivaux : toujours sur tout l'historique
+  const adverses = moi ? rivaux(tk.toutes) : [];
+  $('#r6-calendrier').hidden = !moi || !tk.toutes.length;
+  if (moi) $('#r6-calendrier').innerHTML = calendrierHtml(calendrier(tk.toutes));
+  $('#r6-rivaux').hidden = !adverses.length;
+  $('#r6-rivaux').innerHTML = rivauxHtml(adverses);
   lieuxDePeriode();
   afficherBilanR6(c);
   afficherImpact(chaleur.manches);
@@ -2795,7 +2805,7 @@ async function afficherPotes(duos, demande) {
   if (rangs.length > 1) $('#r6-potes').innerHTML = tableauClassement(rangs);
 }
 
-for (const z of ['#r6-duos', '#r6-potes']) $(z).addEventListener('click', (e) => {
+for (const z of ['#r6-duos', '#r6-potes', '#r6-rivaux']) $(z).addEventListener('click', (e) => {
   const b = e.target.closest('[data-duo]');
   if (b) choisirJoueurR6(b.dataset.duo, b.dataset.nom);
 });
@@ -3080,7 +3090,7 @@ const indexFixe = [];
 document.querySelectorAll('.page').forEach((page) => {
   const id = page.id.replace('page-', '');
   page.querySelectorAll('h2, h3, label.bascule, label.option-partie').forEach((el) => {
-    if (el.closest('#r6-profil, #r6-progres, #r6-saisons, #r6-historique, #r6-duos, #r6-potes, #r6-resultats')) return;
+    if (el.closest('#r6-profil, #r6-progres, #r6-saisons, #r6-historique, #r6-duos, #r6-potes, #r6-rivaux, #r6-resultats')) return;
     const titre = (el.matches('label') ? el.textContent : el.childNodes[0]?.textContent || el.textContent).replace(/\s+/g, ' ').trim();
     if (titre.length < 3 || titre.length > 70) return;
     indexFixe.push({ titre, page: id, el });

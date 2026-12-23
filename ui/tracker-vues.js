@@ -73,6 +73,26 @@ export function tableOperateurs(ops, tri, choisi, camp, camps) {
       <span class="tk-manches"><i style="width:${(60 * o.jouees) / max}%"></i>${o.jouees}</span><span>${pourcent(o.gagnees, o.connues)}</span><span>${kd(o)}</span></button>`).join('')}`;
 }
 
+/** Une colonne par semaine, une case par jour : plus c'est bleu, plus tu as joué */
+export function calendrierHtml(semaines) {
+  const total = semaines.flat().reduce((t, j) => t + j.jouees, 0), actifs = semaines.flat().filter((j) => j.jouees).length;
+  const mois = semaines.map((s, i) => { const m = s[0].date.getMonth(); return `<small>${!i || semaines[i - 1][0].date.getMonth() !== m ? s[0].date.toLocaleDateString('fr-CH', { month: 'short' }) : ''}</small>`; });
+  const jourHtml = (j) => {
+    const dit = `${j.date.toLocaleDateString('fr-CH', { weekday: 'long', day: 'numeric', month: 'long' })} : ${j.jouees ? pluriel(j.jouees, 'partie') + (j.connues ? `, ${pluriel(j.gagnees, 'gagnée')}` : '') : 'pas joué'}`;
+    return j.futur ? '<i class="futur"></i>' : `<i class="n${j.jouees ? Math.min(4, Math.ceil(j.jouees / 2)) : 0}" title="${dit}"></i>`;
+  };
+  return `<div class="tk-cal-tete"><h2>Ton activité</h2><span class="discret">${pluriel(total, 'partie')} en ${pluriel(actifs, 'jour')}</span></div>
+    <div class="tk-cal" style="--n:${semaines.length}"><div class="tk-cal-jours"><small></small><small>lun.</small><small></small><small>mer.</small><small></small><small>ven.</small><small></small><small>dim.</small></div>${semaines.map((s, i) => `<div>${mois[i]}${s.map(jourHtml).join('')}</div>`).join('')}</div>`;
+}
+
+/** Adversaires recroisés : combien de fois, et qui mène */
+export function rivauxHtml(l) {
+  return `<h2>Tes rivaux</h2>${l.slice(0, 8).map((r) => {
+    const perdues = r.jouees - r.gagnees, etat = r.gagnees > perdues ? ['plus', 'Devant'] : r.gagnees < perdues ? ['moins', 'Derrière'] : ['', 'Égalité'];
+    return `<button class="tk-rival" data-duo="${esc(r.profil)}" data-nom="${esc(r.pseudo)}" title="Voir ses stats"><span><strong>${esc(r.pseudo)}</strong><small>croisé ${r.parties} fois</small></span><b>${r.gagnees} – ${perdues}</b><span class="${etat[0]}">${etat[1]}</span></button>`;
+  }).join('')}`;
+}
+
 /** Tes 6 dernières parties sur une map ; un clic ouvre la partie dans l'historique */
 export function partiesMap(nom, parties) {
   const l = [...parties].sort((a, b) => b.date_ms - a.date_ms).slice(0, 6);

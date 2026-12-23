@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bilanDe, classement, comparer, courbePoints, dansPeriode, fiche, manchesJouees, parMoment, progression, records, series, joueEn } from '../ui/tracker.js';
+import { bilanDe, classement, comparer, courbePoints, dansPeriode, fiche, manchesJouees, parMoment, progression, records, series, joueEn, calendrier, rivaux } from '../ui/tracker.js';
 
 const p = (quand, nous, eux, kills = 5, morts = 5, plus = {}) => ({ partie: quand, date_ms: new Date(quand).getTime(), map: 'Bank', resultat: { manches: nous + eux, nous, eux, kills, morts, degats: kills * 100, ...plus } });
 const jours = (n, f) => Array.from({ length: n }, (_, i) => f(`2026-12-${String(i + 1).padStart(2, '0')}T20:00`, i));
@@ -65,4 +65,18 @@ test('comparaison : le meilleur, l\'égalité, et pas de points sans classement'
 test('opérateurs par camp : un camp inconnu ne compte pas', () => {
   const c = joueEn([{ op: 'Ash', attaque: true }, { op: 'Doc', attaque: false }, { op: 'Mute', attaque: null }, { op: null, attaque: true }]);
   assert.deepEqual([[...c.attaque], [...c.defense]], [['Ash'], ['Doc']]);
+});
+
+test('rivaux : adversaires recroisés seulement, dernier pseudo connu, noms cachés ignorés', () => {
+  const p = (date_ms, nous, eux, ...joueurs) => ({ date_ms, resultat: { nous, eux }, joueurs }), x = (profil, pseudo, avec = false) => ({ profil, pseudo, avec });
+  const l = rivaux([p(3, 4, 1, x('a', 'Neuf'), x('b', 'B')), p(1, 1, 4, x('a', 'Vieux'), x('pseudo:z', 'Z')), p(2, 4, 2, x('a', 'Vieux'), x('c', 'C', true)), p(4, 3, 3, x('pseudo:z', 'Z'), x('pseudo:z', 'Z'))]);
+  assert.deepEqual(l, [{ profil: 'a', pseudo: 'Neuf', parties: 3, jouees: 3, gagnees: 2 }]);
+});
+
+test('calendrier : semaines du lundi au dimanche, jours à venir marqués', () => {
+  const m = new Date(2026, 11, 23, 15), p = (j, h, nous, eux) => ({ date_ms: new Date(2026, 11, j, h).getTime(), resultat: { nous, eux } });
+  const c = calendrier([p(21, 0, 4, 1), p(21, 23, 1, 4), p(20, 23, 4, 0), p(1, 12, 4, 0)], 2, m);
+  assert.deepEqual([c.length, c[0][0].date.getDate(), c[1][0].date.getDate()], [2, 14, 21]);
+  assert.deepEqual([c[1][0].jouees, c[1][0].gagnees, c[0][6].jouees, c[1][1].jouees], [2, 1, 1, 0]);
+  assert.deepEqual([c[1][2].futur, c[1][3].futur], [false, true]);
 });
