@@ -125,7 +125,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
     const barre = g ? `<i class="groupe" style="background:rgba(255,92,170,${(0.3 + 0.7 * Math.min(1, g.force / 8)).toFixed(2)})"></i>` : '<i></i>';
     const ops = Object.entries(c.ops).sort((x, y) => y[1] - x[1]).slice(0, 2).map(([o]) => icone(o)).join('');
     const v = (x, cl = '') => `<div class="v ${cl}${x ? '' : ' zero'}">${x ?? '–'}</div>`;
-    const cliquable = ubisoft[j.pseudo] !== null && j.pseudo !== b.moi;
+    const cliquable = ubisoft[j.pseudo] !== null || j.pseudo === b.moi;
     return `<div class="joueur${j.pseudo === b.moi ? ' toi' : ''}${cliquable ? ' cliquable' : ''}" data-pseudo="${esc(j.pseudo)}">${barre}${icone(j.operateur)}
       <div class="nom"><b class="ligne-nom"><span>${esc(j.pseudo)}</span>${marques(j)}</b>${sousLigne(j)}</div>
       ${v(c.score)}
@@ -223,9 +223,15 @@ function detailMatch(j) {
   const { b, manches } = etat, moi = b.joueurs.find((x) => x.pseudo === b.moi), l = sesManches(manches, j.pseudo);
   if (!l.length) return '';
   const d = moi && moi.equipe !== j.equipe ? duel(manches, j.pseudo) : null;
+  if (j.pseudo === b.moi) {
+    const duels = b.joueurs.filter((x) => x.equipe !== j.equipe).map((x) => ({ x, ...duel(manches, x.pseudo) })).filter((x) => x.donnes + x.recus).sort((x, y) => y.recus + y.donnes - x.recus - x.donnes);
+    return `${duels.length ? `<h4>Tes duels</h4><div class="mes-duels"><span></span><small>Kills</small><small>Dégâts</small>${duels.map((x) => `<span>${esc(x.x.pseudo)}</span><b class="${x.kills > x.morts ? 'gagne' : x.kills < x.morts ? 'perdu' : ''}">${x.kills} – ${x.morts}</b><b>${x.donnes} – ${x.recus}</b>`).join('')}</div>` : ''}
+    <h4>Tes manches</h4>${cases(l)}`;
+  }
   return `${d && d.donnes + d.recus ? `<h4>Votre duel</h4><div class="duel"><b>${d.kills} – ${d.morts}</b><small>kills</small><b>${d.donnes} – ${d.recus}</b><small>dégâts</small></div>` : ''}
-    <h4>Ses manches</h4><div class="ses-manches">${l.map((m) => `<div class="${m.gagnee == null ? '' : m.gagnee ? 'g' : 'p'}" title="Manche ${m.manche} : ${m.kills} kill${m.kills > 1 ? 's' : ''}, ${m.degats} dégâts${m.mort ? ', mort' : ''}">${icone(m.operateur)}<b>${m.kills}</b><small>${m.manche}</small></div>`).join('')}</div>`;
+    <h4>Ses manches</h4>${cases(l)}`;
 }
+const cases = (l) => `<div class="ses-manches">${l.map((m) => `<div class="${m.gagnee == null ? '' : m.gagnee ? 'g' : 'p'}" title="Manche ${m.manche} : ${m.kills} kill${m.kills > 1 ? 's' : ''}, ${m.degats} dégâts${m.mort ? ', mort' : ''}">${icone(m.operateur)}<b>${m.kills}</b><small>${m.manche}</small></div>`).join('')}</div>`;
 
 async function ouvrirFiche(pseudo) {
   const fiche = document.getElementById('fiche');
@@ -241,14 +247,15 @@ async function ouvrirFiche(pseudo) {
   fiche.hidden = false;
   fiche.innerHTML = `
     <div class="fiche-tete">${s ? logoRang(s.rang, s.saison, 46) : icone(j.operateur)}<div><h3>${esc(pseudo)}</h3>
-      <small>${s?.niveau ? `Niveau ${s.niveau}` : ''}${r && (r.contre || r.avec) ? `${s?.niveau ? ' · ' : ''}Contre ${r.contre}× · Avec ${r.avec}×` : `${s?.niveau ? ' · ' : ''}Jamais croisé`}</small></div></div>
+      <small>${s?.niveau ? `Niveau ${s.niveau}` : ''}${r && (r.contre || r.avec) ? `${s?.niveau ? ' · ' : ''}Contre ${r.contre}× · Avec ${r.avec}×` : `${s?.niveau ? ' · ' : ''}${pseudo === etat.b.moi ? 'Toi' : 'Jamais croisé'}`}</small></div></div>
     ${s ? `<div class="tuiles">${tuile('Rang', rang(s.rang), s.rang ? `${s.points} points` : '')}${tuile('Pic saison', rang(s.pic_saison))}${s.flex ? tuile('En flex', rang(s.flex.rang), s.flex.rang ? `${s.flex.points} points` : '') : s.solo_duo ? tuile('En solo/duo', rang(s.solo_duo.rang), s.solo_duo.rang ? `${s.solo_duo.points} points` : '') : ''}
       ${tuile('Pic', rang(Math.max(s.pic_general, s.pic_saison)))}${tuile('KD saison', s.morts ? (s.kills / s.morts).toFixed(2) : '–')}
       ${tuile('Victoires', parts ? Math.round((100 * s.victoires) / parts) + ' %' : '–', `${parts} parties`)}</div>`
       : `<p class="discret">${etat.ubiOk ? 'Stats Ubisoft en chemin…' : 'Tracker désactivé dans R6 Cagoule.'}</p>`}
     ${detailMatch(j)}
-    <h4>Vos parties</h4><div id="fiche-parties" class="discret">…</div>
+    ${pseudo === etat.b.moi ? '' : '<h4>Vos parties</h4><div id="fiche-parties" class="discret">…</div>'}
     <small class="fiche-aide">↑ ↓ pour changer de joueur · Entrée pour fermer</small>`;
+  if (pseudo === etat.b.moi) return;
   const parties = j.profil ? await invoke('r6_parties', { profil: j.profil }).catch(() => []) : [];
   const zone = document.getElementById('fiche-parties');
   if (!zone || choisi !== pseudo) return;
