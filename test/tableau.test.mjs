@@ -29,6 +29,8 @@ test('menace : seulement si un adversaire se détache', () => {
 test('rang : celui du mode joué quand il est connu', () => {
   const s = { rang: 21, points: 3000, niveau: 9, solo_duo: { rang: 25, points: 3400 } };
   assert.deepEqual([rangPour(s, 'solo_duo').rang, rangPour(s, 'solo_duo').niveau, rangPour(s, 'flex').rang, rangPour({ rang: 3 }, 'solo_duo').rang, rangPour(null, 'flex')], [25, 9, 21, 3, null]);
+  // La source donne le solo/duo, mais pas pour ce joueur : non classé là, son rang flex reste à part
+  assert.deepEqual([rangPour({ rang: 3, points: 9 }, 'solo_duo', true).rang, rangPour({ rang: 3, points: 9 }, 'solo_duo', true).flex.rang, rangPour(s, 'solo_duo').flex.rang], [0, 3, 21]);
 });
 
 const partie = (nom, map, nous, eux, detail = []) => ({ partie: nom, map, date_ms: 1, resultat: { nous, eux, detail } }), d = (op, kills, mort, attaque = true) => ({ op, kills, mort, attaque });

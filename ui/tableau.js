@@ -75,7 +75,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   const b = lobby || manches[manches.length - 1];
   // Rangs du classement joué : flex ou solo/duo. En solo/duo sans ce rang-là, celui de la flex est montré, et c'est dit
   const enFlex = b.mode === 'solo_duo' && !Object.values(ubisoft).some((s) => s?.solo_duo);
-  ubisoft = Object.fromEntries(Object.entries(ubisoft).map(([p, s]) => [p, rangPour(s, b.mode)]));
+  ubisoft = Object.fromEntries(Object.entries(ubisoft).map(([p, s]) => [p, rangPour(s, b.mode, !enFlex)]));
   const moi = b.joueurs.find((j) => j.pseudo === b.moi);
   const monEquipe = moi ? moi.equipe : 0;
 
@@ -221,7 +221,7 @@ async function ouvrirFiche(pseudo) {
   fiche.innerHTML = `
     <div class="fiche-tete">${s ? logoRang(s.rang, s.saison, 46) : icone(j.operateur)}<div><h3>${esc(pseudo)}</h3>
       <small>${s?.niveau ? `Niveau ${s.niveau}` : ''}${r && (r.contre || r.avec) ? `${s?.niveau ? ' · ' : ''}Contre ${r.contre}× · Avec ${r.avec}×` : `${s?.niveau ? ' · ' : ''}Jamais croisé`}</small></div></div>
-    ${s ? `<div class="tuiles">${tuile('Rang', rang(s.rang), s.rang ? `${s.points} points` : '')}${tuile('Pic saison', rang(s.pic_saison))}
+    ${s ? `<div class="tuiles">${tuile('Rang', rang(s.rang), s.rang ? `${s.points} points` : '')}${tuile('Pic saison', rang(s.pic_saison))}${s.flex ? tuile('En flex', rang(s.flex.rang), s.flex.rang ? `${s.flex.points} points` : '') : s.solo_duo ? tuile('En solo/duo', rang(s.solo_duo.rang), s.solo_duo.rang ? `${s.solo_duo.points} points` : '') : ''}
       ${tuile('Pic', rang(Math.max(s.pic_general, s.pic_saison)))}${tuile('KD saison', s.morts ? (s.kills / s.morts).toFixed(2) : '–')}
       ${tuile('Victoires', parts ? Math.round((100 * s.victoires) / parts) + ' %' : '–', `${parts} parties`)}${tuile('Cette partie', `${c.k} / ${c.d} / ${c.a}`, `${c.donnes} dégâts`)}</div>`
       : `<p class="discret">${etat.ubiOk ? 'Stats Ubisoft en chemin…' : 'Tracker désactivé dans R6 Cagoule.'}</p>`}

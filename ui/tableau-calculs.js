@@ -3,8 +3,13 @@ import { grouper, manchesJouees, ratio } from './tracker.js';
 
 export const MODES = { flex: 'Classée flex', solo_duo: 'Classée solo/duo', classee: 'Classée', rapide: 'Partie rapide', normale: 'Non classée', perso: 'Partie perso' };
 
-/** Rang à montrer selon le mode : celui du solo/duo dans une partie solo/duo, s'il est connu ; sinon celui de la flex */
-export const rangPour = (s, mode) => (s && mode === 'solo_duo' && s.solo_duo ? { ...s, ...s.solo_duo } : s);
+/** Rang à montrer selon le mode : celui du solo/duo dans une partie solo/duo. `connus` : la source donne ce classement ;
+ *  un joueur qui ne l'a pas n'y est donc pas classé. Sinon, celui de la flex. `flex` garde le rang de la flex pour la fiche. */
+export function rangPour(s, mode, connus = false) {
+  if (!s || mode !== 'solo_duo') return s;
+  if (s.solo_duo) return { ...s, ...s.solo_duo, flex: { rang: s.rang, points: s.points } };
+  return connus ? { ...s, rang: 0, points: 0, pic_saison: 0, flex: { rang: s.rang, points: s.points } } : s;
+}
 
 /** Partie classée finie : 4 manches gagnées, ou 5 après 3 – 3 */
 const finie = (b) => Math.max(b.nous, b.eux) >= (b.manche > 6 ? 5 : 4);

@@ -2364,7 +2364,8 @@ async function afficherProfilR6() {
     <div class="r6-tete">${s ? logoRang(s.rang, s.saison, 52) : logoRang(0, 0, 52)}
       <div><h2>${esc(c.pseudo)}</h2><small class="discret">${sousTitre}${s?.niveau ? ` · Niveau ${s.niveau}` : ''}</small></div></div>
     ${s ? `<div class="r6-tuiles">
-      ${tuile('Rang', rang(s.rang), s.rang ? `${s.points} points` : '')}
+      ${tuile(s.solo_duo ? 'Rang flex' : 'Rang', rang(s.rang), s.rang ? `${s.points} points` : '')}
+      ${s.solo_duo ? tuile('Rang solo/duo', rang(s.solo_duo.rang), s.solo_duo.rang ? `${s.solo_duo.points} points` : '') : ''}
       ${tuile('Pic de la saison', rang(s.pic_saison))}
       ${tuile('Pic', rang(Math.max(s.pic_general, s.pic_saison)), 'Meilleur rang vu par R6 Cagoule')}
       ${tuile('KD', s.morts ? (s.kills / s.morts).toFixed(2) : '–', `${s.kills} kills · ${s.morts} morts`)}
