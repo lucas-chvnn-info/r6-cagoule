@@ -3,9 +3,9 @@ import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
 import { creerVue3d, chargerPlan, slug } from './vue3d.js';
 import { ouvrirRevoir } from './revoir3d.js';
-import { clipsDe, duMode, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
+import { clipsDe, duMode, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
 import { MODES } from './tableau-calculs.js';
-import { calendrierHtml, cartesMaps, comparaison, detailPartie, dessinerCourbe, faceHtml, faitsMarquants, ficheHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
+import { calendrierHtml, cartesMaps, comparaison, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
 import { aRevoir, filtrer, issue as issuePartie } from './parties.js';
 import { choisirMoments } from './bestof.js';
@@ -2155,6 +2155,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.16.0': [
+    { icone: 'courbe', titre: 'Flex et solo/duo côte à côte', texte: 'Tracker → Résumé : tes victoires, ton KD et tes kills dans chaque classement.' },
+    { icone: 'duo', titre: 'Tes potes en solo/duo', texte: 'Choisis Solo/duo en haut du tracker : le classement entre potes suit.' },
+  ],
   '1.15.0': [
     { icone: 'duo', titre: 'Ton duel avec chaque adversaire', texte: 'Tableau Ctrl+X, ↑ ↓ puis Entrée : kills et dégâts entre vous, et ses opérateurs manche par manche.' },
     { icone: 'courbe', titre: 'Qui t\'a tué', texte: 'Une marque sur l\'adversaire qui t\'a eu au moins 2 fois, et le résultat quand la partie est finie.' },
@@ -2467,6 +2471,10 @@ function appliquerPeriode() {
   if (moi) $('#r6-calendrier').innerHTML = calendrierHtml(calendrier(tk.toutes));
   $('#r6-rivaux').hidden = !adverses.length;
   $('#r6-rivaux').innerHTML = rivauxHtml(adverses);
+  const classes = moi && !tk.mode ? parClassement(tk.parties) : null;
+  $('#r6-classements').hidden = !classes;
+  if (classes) $('#r6-classements').innerHTML = deuxClassements(classes);
+  if (tk.potes?.length) montrerPotes();
   lieuxDePeriode();
   afficherBilanR6(c);
   afficherImpact(chaleur.manches);
@@ -2821,6 +2829,7 @@ $('#r6-chaleur').addEventListener('click', (e) => {
 async function afficherDuosR6(moi, demande) {
   const zone = $('#r6-duos');
   $('#r6-potes').hidden = true;
+  tk.potes = [];
   if (!moi) return (zone.hidden = true);
   const d = await invoke('r6_duos').catch(() => null);
   if (demande !== r6.demande) return;
@@ -2850,9 +2859,14 @@ async function afficherPotes(duos, demande) {
   const moi = r6.choisi, l = [...duos].sort((a, b) => b.parties - a.parties).slice(0, 7);
   const stats = await invoke('r6_stats', { joueurs: [moi, ...l].map((j) => [j.profil, j.pseudo]) }).catch(() => ({}));
   if (demande !== r6.demande) return;
-  const rangs = classement([{ ...moi, moi: true }, ...l].map((j) => ({ profil: j.profil, pseudo: j.pseudo, moi: !!j.moi, stats: stats[j.profil.toLowerCase()] })));
+  tk.potes = [{ ...moi, moi: true }, ...l].map((j) => ({ profil: j.profil, pseudo: j.pseudo, moi: !!j.moi, stats: stats[j.profil.toLowerCase()] }));
+  montrerPotes();
+}
+/** Classement des potes, dans la flex ou le solo/duo selon le filtre */
+function montrerPotes() {
+  const rangs = classement(tk.potes, tk.mode);
   $('#r6-potes').hidden = rangs.length < 2;
-  if (rangs.length > 1) $('#r6-potes').innerHTML = tableauClassement(rangs);
+  if (rangs.length > 1) $('#r6-potes').innerHTML = tableauClassement(rangs, tk.mode);
 }
 
 for (const z of ['#r6-duos', '#r6-potes', '#r6-rivaux']) $(z).addEventListener('click', (e) => {

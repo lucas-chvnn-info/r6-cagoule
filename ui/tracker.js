@@ -194,9 +194,21 @@ export function bilanDe(parties) {
   return { maps: ranger(maps), operateurs: ranger(ops), attaque, defense, forme: forme.slice(-20), parties: l.length };
 }
 
-/** Classement entre toi et tes coéquipiers réguliers : par points, puis KD ; les non classés à la fin */
-export function classement(joueurs) {
-  return joueurs.filter((j) => j.stats).map((j) => {
+/** Tes chiffres dans chaque classement : { flex, solo_duo }, d'après tes parties ; null s'il en manque un des deux */
+export function parClassement(parties) {
+  const de = (mode) => {
+    const l = duMode(parties, mode).filter((p) => connue(p.resultat)), entieres = l.filter((p) => !p.resultat.partiel);
+    const somme = (f) => entieres.reduce((t, p) => t + f(p.resultat), 0), manches = somme((r) => r.manches);
+    return { parties: l.length, victoires: l.filter((p) => gagnee(p.resultat)).length / l.length, kd: ratio(somme((r) => r.kills), somme((r) => r.morts)), kills: manches ? somme((r) => r.kills) / manches : 0 };
+  };
+  const r = { flex: de('flex'), solo_duo: de('solo_duo') };
+  return r.flex.parties && r.solo_duo.parties ? r : null;
+}
+
+const SANS_RANG = { rang: 0, points: 0, kills: 0, morts: 0, victoires: 0, defaites: 0, abandons: 0 };
+/** Classement entre toi et tes coéquipiers réguliers : par points, puis KD ; les non classés à la fin. `mode` 'solo_duo' : ce classement-là, sinon la flex */
+export function classement(joueurs, mode = '') {
+  return joueurs.filter((j) => j.stats).map((j) => (mode === 'solo_duo' ? { ...j, stats: { ...j.stats, ...(j.stats.solo_duo || SANS_RANG), classe: !!j.stats.solo_duo?.rang } } : j)).map((j) => {
     const s = j.stats, n = s.victoires + s.defaites + s.abandons;
     return { ...j, kd: ratio(s.kills, s.morts), parties: n, victoires: n ? s.victoires / n : null, points: s.classe && s.rang ? s.points : 0 };
   }).sort((a, b) => b.points - a.points || b.stats.rang - a.stats.rang || b.kd - a.kd);

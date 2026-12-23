@@ -110,3 +110,17 @@ test('clips d\'une partie : dans son créneau, avant la suivante, et sur la mêm
   assert.deepEqual(clipsDe(l[1], l, clips).map((x) => x.nom), ['3K · Doc · Villa']);
   assert.deepEqual(clipsDe({ date_ms: 500 * min }, l, clips), []);
 });
+
+test('flex et solo/duo côte à côte : seulement si tu as joué les deux', async () => {
+  const { parClassement } = await import('../ui/tracker.js');
+  const p = (mode, nous, eux, kills, morts, partiel = false) => ({ mode, date_ms: 1, resultat: { nous, eux, kills, morts, manches: nous + eux, partiel } });
+  const l = [p('flex', 4, 1, 5, 5), p('flex', 2, 4, 6, 6, true), p('solo_duo', 4, 2, 9, 3), p('rapide', 4, 0, 20, 1)];
+  assert.deepEqual(parClassement(l), { flex: { parties: 2, victoires: 0.5, kd: 1, kills: 1 }, solo_duo: { parties: 1, victoires: 1, kd: 3, kills: 1.5 } });
+  assert.equal(parClassement(l.slice(0, 2)), null);
+});
+test('classement des potes en solo/duo : non classé sans ce rang, jamais celui de la flex', async () => {
+  const { classement } = await import('../ui/tracker.js');
+  const st = (points, duo) => ({ rang: 20, points, classe: true, kills: 10, morts: 10, victoires: 1, defaites: 1, abandons: 0, solo_duo: duo });
+  const l = classement([{ pseudo: 'a', stats: st(4000, null) }, { pseudo: 'b', stats: st(1000, { rang: 22, points: 3100, kills: 6, morts: 3, victoires: 2, defaites: 0, abandons: 0 }) }], 'solo_duo');
+  assert.deepEqual(l.map((j) => [j.pseudo, j.points, j.kd]), [['b', 3100, 2], ['a', 0, 0]]);
+});
