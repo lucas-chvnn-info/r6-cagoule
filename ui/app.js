@@ -2394,7 +2394,7 @@ async function afficherProfilR6() {
       ${tuile('Pic de la saison', rang(s.pic_saison))}
       ${tuile('Pic', rang(Math.max(s.pic_general, s.pic_saison)), 'Meilleur rang vu par R6 Cagoule')}
       ${tuile('KD', s.morts ? (s.kills / s.morts).toFixed(2) : '–', `${s.kills} kills · ${s.morts} morts`)}
-      ${tuile('Victoires', parts ? Math.round((100 * s.victoires) / parts) + ' %' : '–', `${parts} partie${parts > 1 ? 's' : ''} ${s.classe ? (s.solo_duo ? 'en flex' : 'classées') : 'rapides'}`)}
+      ${tuile('Victoires', parts ? Math.round((100 * s.victoires) / parts) + ' %' : '–', `${parts} partie${parts > 1 ? 's' : ''} ${s.classe && s.solo_duo ? 'en flex' : (s.classe ? 'classée' : 'rapide') + (parts > 1 ? 's' : '')}`)}
     </div>` : ''}
     ${note ? `<p class="discret r6-note">${esc(note)}</p>` : ''}`;
   // Un autre joueur : votre bilan, puis ses chiffres face aux tiens

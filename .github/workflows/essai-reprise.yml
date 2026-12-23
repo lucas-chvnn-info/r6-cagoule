@@ -1,0 +1,36 @@
+name: Passage de FPS Cagoule à R6 Cagoule
+
+# À la main, ou en poussant la branche essai-reprise : installe les versions publiées, rien n'est compilé
+on:
+  workflow_dispatch:
+  push:
+    branches: [essai-reprise]
+
+permissions:
+  contents: read
+
+jobs:
+  reprise:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save puppeteer-core@23
+      - name: Installe l'ancien FPS Cagoule, puis R6 Cagoule
+        timeout-minutes: 12
+        shell: pwsh
+        run: |
+          gh release download v0.32.3 -R lucas-chvnn-info/fps-cagoule -p '*setup.exe' -O "$env:RUNNER_TEMP\ancien.exe"
+          gh release download -R lucas-chvnn-info/fps-cagoule -p '*setup.exe' -O "$env:RUNNER_TEMP\recent.exe"
+          gh release download -p '*setup.exe' -O "$env:RUNNER_TEMP\r6.exe"
+          node scripts/essai-reprise.mjs "$env:RUNNER_TEMP\ancien.exe" "$env:RUNNER_TEMP\recent.exe" "$env:RUNNER_TEMP\r6.exe" captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-reprise
+          path: captures
+          retention-days: 5
