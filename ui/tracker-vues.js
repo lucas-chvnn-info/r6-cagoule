@@ -163,3 +163,9 @@ export function graphiqueTemps(l, conseil) {
     <div class="tk-temps">${l.map((x) => `<div title="${nomTranche(x)} d'action : ${pluriel(x.kills, 'kill')}, ${pluriel(x.morts, 'mort')}"><div class="haut"><small>${x.kills || ''}</small><i class="kill" style="height:${h(x.kills)}px"></i></div><div class="bas"><i class="mort" style="height:${h(x.morts)}px"></i><small>${x.morts || ''}</small></div><span>${nomTranche(x)}</span></div>`).join('')}</div>
     ${conseil ? `<p class="im-conseil">${esc(conseil)}</p>` : ''}`;
 }
+
+/** Contre leurs opérateurs : tes kills – tes morts, les plus difficiles en premier */
+export function contreHtml(l) {
+  const ligne = (x) => `<div class="tk-contre" title="${pluriel(x.n, 'duel')}">${icone(x.nom)}<strong>${esc(x.nom)}</strong><i class="tk-jauge"><i class="${x.taux < 0.5 ? 'moins' : ''}" style="width:${100 * x.taux}%"></i></i><b>${x.kills} – ${x.morts}</b></div>`;
+  return `<h2 title="Tes kills – tes morts contre chaque opérateur adverse">Contre leurs opérateurs</h2><div class="tk-contres">${[...l].sort((a, b) => a.taux - b.taux || b.n - a.n).map(ligne).join('')}</div>`;
+}

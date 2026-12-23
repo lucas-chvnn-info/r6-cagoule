@@ -167,13 +167,16 @@ const MANCHE_MS = 3 * 6e4;
  *  gardé seulement s'il n'y a qu'une partie possible entre les deux et que le signe va avec le résultat. */
 export function gains(parties, points) {
   const out = new Map(), finies = parties.filter((p) => ['flex', 'solo_duo', 'classee'].includes(p.mode) || !p.mode)
-    .map((p) => ({ p, fin: p.date_ms + Math.max(0, (p.resultat ? p.resultat.nous + p.resultat.eux : 1) - 1) * MANCHE_MS }));
+    .map((p) => ({ p, fin: p.date_ms + Math.max(0, (p.resultat ? p.resultat.nous + p.resultat.eux : 1) - 1) * MANCHE_MS }))
+    .sort((a, b) => a.fin - b.fin);
+  // Première partie finie après `ms` (recherche par moitiés : jusqu'à 3000 parties et 3000 relevés)
+  const apres = (ms) => { let g = 0, d = finies.length; while (g < d) { const m = (g + d) >> 1; if (finies[m].fin > ms) d = m; else g = m + 1; } return g; };
   for (const mode of ['flex', 'solo_duo']) {
     const l = pointsDuMode(points, mode).sort((a, b) => a.ms - b.ms);
     for (let i = 1; i < l.length; i++) {
       const [a, b] = [l[i - 1], l[i]];
       if (a.saison !== b.saison) continue;
-      const entre = finies.filter((x) => x.fin > a.ms && x.fin <= b.ms && (x.p.mode === mode || !['flex', 'solo_duo'].includes(x.p.mode)));
+      const entre = finies.slice(apres(a.ms), apres(b.ms)).filter((x) => x.p.mode === mode || !['flex', 'solo_duo'].includes(x.p.mode));
       const ecart = b.points - a.points, p = entre[0]?.p;
       if (entre.length === 1 && p.mode === mode && ecart && connue(p.resultat) && gagnee(p.resultat) === ecart > 0) out.set(p.partie, ecart);
     }
@@ -265,4 +268,17 @@ export function clipsDe(p, parties, clips) {
     const quand = c.date * 1000, map = c.nom.split(' · ').find((x) => maps.has(x));
     return quand >= debut && quand < fin && /rainbow six/i.test(c.jeu) && (!map || !p.map || map === p.map);
   }).sort((a, b) => a.date - b.date);
+}
+
+/** Tes duels contre chaque opérateur adverse : [{ nom, kills, morts, n, taux }], du plus croisé au moins croisé.
+ *  `manches` : r6_lieux ; `min` duels au moins, sinon le chiffre ne dit rien */
+export function contreOperateurs(manches, min = 4) {
+  const o = new Map();
+  for (const m of manches) for (const l of m.lieux || []) {
+    if (!l.op) continue;
+    const x = o.get(l.op) || { nom: l.op, kills: 0, morts: 0 };
+    x[l.kill ? 'kills' : 'morts']++;
+    o.set(l.op, x);
+  }
+  return [...o.values()].map((x) => ({ ...x, n: x.kills + x.morts, taux: x.kills / (x.kills + x.morts) })).filter((x) => x.n >= min).sort((a, b) => b.n - a.n || a.nom.localeCompare(b.nom));
 }

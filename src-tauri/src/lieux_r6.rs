@@ -18,6 +18,9 @@ pub struct Lieu {
     pub headshot: bool,
     /// Secondes de jeu écoulées dans la manche
     pub t: u32,
+    /// Opérateur de l'adversaire
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub op: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -33,7 +36,12 @@ pub struct MancheLieux {
     /// Absent pour les manches rangées avant la 0.38 : elles sont relues si leur replay est encore là
     #[serde(default)]
     pub faits: Option<Faits>,
+    /// Ce qui a été lu : 1 = avec les opérateurs adverses. En dessous, relue une fois si son replay est encore là
+    #[serde(default)]
+    pub lu: u8,
 }
+
+const LU: u8 = 1;
 
 /// Ce que tu as apporté à la manche, comme dans les outils des équipes pro
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -109,7 +117,7 @@ pub fn lieux(v: &crate::degats_r6::Vue) -> Vec<Lieu> {
                 return None;
             }
             let t = (m.t * 10.0) as i32 + 5;
-            Some(Lieu { kill, moi: position(&mien.p, t)?, lui: autre.and_then(|a| position(&a.p, t)), headshot: m.headshot, t: m.t as u32 })
+            Some(Lieu { kill, moi: position(&mien.p, t)?, lui: autre.and_then(|a| position(&a.p, t)), headshot: m.headshot, t: m.t as u32, op: autre.and_then(|a| a.operateur.clone()) })
         })
         .collect()
 }
@@ -127,7 +135,7 @@ impl Lieux {
     }
 
     pub fn connue(&self, partie: &str, manche: u32) -> bool {
-        self.manches.iter().any(|m| m.partie == partie && m.manche == manche && m.faits.is_some())
+        self.manches.iter().any(|m| m.partie == partie && m.manche == manche && m.faits.is_some() && m.lu >= LU)
     }
 
     /// Range une manche (même sans kill ni mort : elle ne sera pas relue). Vrai si elle est nouvelle.
@@ -163,6 +171,7 @@ pub fn manche_lieux(flux: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&c
         attaque: bilan.and_then(|b| b.attaque),
         lieux: lieux(&v),
         faits: faits(&v),
+        lu: LU,
     })
 }
 
@@ -183,22 +192,28 @@ mod tests {
 
     #[test]
     fn kills_et_morts_places() {
-        let l = lieux(&vue());
+        let mut v = vue();
+        v.joueurs[2].operateur = Some("Doc".into());
+        let l = lieux(&v);
         // Le tir allié et le kill d'un ami ne comptent pas ; l'adversaire plus vu depuis 20 s n'a pas de position
         assert_eq!(l, [
-            Lieu { kill: true, moi: [50, 60, 30], lui: Some([10, 20, 30]), headshot: false, t: 10 },
-            Lieu { kill: false, moi: [70, 80, 30], lui: None, headshot: false, t: 20 },
+            Lieu { kill: true, moi: [50, 60, 30], lui: Some([10, 20, 30]), headshot: false, t: 10, op: Some("Doc".into()) },
+            Lieu { kill: false, moi: [70, 80, 30], lui: None, headshot: false, t: 20, op: None },
         ]);
     }
 
     #[test]
     fn une_manche_une_seule_fois() {
         let mut l = Lieux { chemin: PathBuf::new(), manches: vec![] };
-        let m = MancheLieux { partie: "a".into(), manche: 1, date_ms: 1, map: "Bank".into(), profil: "x".into(), operateur: "Ash".into(), attaque: Some(true), lieux: vec![], faits: Some(Faits::default()) };
+        let m = MancheLieux { partie: "a".into(), manche: 1, date_ms: 1, map: "Bank".into(), profil: "x".into(), operateur: "Ash".into(), attaque: Some(true), lieux: vec![], faits: Some(Faits::default()), lu: LU };
         assert!(l.noter(m.clone()) && !l.noter(m.clone()) && l.noter(MancheLieux { manche: 2, ..m.clone() }));
         // Rangée par une ancienne version, sans ses faits : remplacée, pas doublée
         l.manches[0].faits = None;
-        assert!(!l.connue("a", 1) && l.noter(m) && l.manches.len() == 2);
+        assert!(!l.connue("a", 1) && l.noter(m.clone()) && l.manches.len() == 2);
+        // Rangée avant les opérateurs adverses : relue une fois, puis plus jamais
+        l.manches[0].lu = 0;
+        l.manches[1].lu = 0;
+        assert!(l.noter(m.clone()) && !l.noter(m) && l.manches.len() == 2);
     }
 
     #[test]

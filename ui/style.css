@@ -1433,3 +1433,8 @@ button.tk-op:hover:not(:disabled) { background: var(--fond); box-shadow: none; }
 
 .tk-filtres { display: flex; flex-wrap: wrap; gap: 8px 18px; } .tk-filtres[hidden] { display: none; }
 .tk-detail > h3 { margin-top: 16px; }
+
+.tk-contres { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 4px 28px; margin-top: 10px; }
+.tk-contre { display: grid; grid-template-columns: 28px 1fr 90px 58px; align-items: center; gap: 10px; padding: 5px 0; }
+.tk-contre .op { width: 26px; height: 26px; } .tk-contre strong { font-size: 14px; } .tk-contre b { text-align: right; font-variant-numeric: tabular-nums; }
+.tk-contre .tk-jauge { grid-column: auto; margin: 0; }

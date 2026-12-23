@@ -153,3 +153,10 @@ test('points de la session : un total seulement si chaque partie du classement e
   assert.deepEqual(pointsSession(l, new Map([['a', 20], ['b', -25], ['c', 30]])), [{ mode: 'flex', points: -5 }, { mode: 'solo_duo', points: 30 }]);
   assert.deepEqual(pointsSession(l, new Map([['a', 20], ['c', 30]])), [{ mode: 'solo_duo', points: 30 }]);
 });
+
+test('contre leurs opérateurs : duels regroupés, trop peu ignorés, opérateur inconnu ignoré', async () => {
+  const { contreOperateurs } = await import('../ui/tracker.js');
+  const l = (op, kill, n) => Array.from({ length: n }, () => ({ op, kill }));
+  const m = [{ lieux: [...l('Doc', true, 3), ...l('Ash', false, 2)] }, { lieux: [...l('Doc', false, 1), ...l(undefined, false, 9)] }, {}];
+  assert.deepEqual(contreOperateurs(m), [{ nom: 'Doc', kills: 3, morts: 1, n: 4, taux: 0.75 }]);
+});

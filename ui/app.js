@@ -4,9 +4,9 @@ import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
 import { creerVue3d, chargerPlan, slug } from './vue3d.js';
 import { ouvrirRevoir } from './revoir3d.js';
-import { clipsDe, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
+import { clipsDe, contreOperateurs, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
 import { MODES } from './tableau-calculs.js';
-import { calendrierHtml, cartesMaps, comparaison, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
+import { calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
 import { aRevoir, filtrer, issue as issuePartie } from './parties.js';
 import { choisirMoments } from './bestof.js';
@@ -2166,6 +2166,7 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.25.0': [{ icone: 'recherche', titre: 'Contre leurs opérateurs', texte: 'Tracker → Opérateurs, tout en bas : tes kills et tes morts contre chaque opérateur adverse, les plus difficiles en premier.' }],
   '1.24.0': [{ icone: 'sauvegarde', titre: 'Ton historique mieux protégé', texte: 'Parties, points, saisons et favoris ont une copie de secours, en cas de coupure de courant ou de fichier abîmé.' }],
   '1.23.0': [{ icone: 'courbe', titre: 'Les points de ta session', texte: 'Accueil → Dernière session : ce que tu as gagné ou perdu en flex et en solo/duo.' }],
   '1.22.0': [{ icone: 'courbe', titre: 'Fin de manche plus juste', texte: '« TUÉ » ne s\'affiche plus quand un pote a achevé l\'adversaire, et la fenêtre reste sur la page que tu regardes.' }],
@@ -2738,6 +2739,9 @@ let campImpact = '';
 function afficherImpact(manches) {
   const zone = $('#r6-impact'), i = impact(manches, campImpact), temps = parTemps(manches, campImpact);
   $('#r6-temps').hidden = !temps;
+  const contre = contreOperateurs(manches);
+  $('#r6-contre').hidden = !contre.length;
+  if (contre.length) $('#r6-contre').innerHTML = contreHtml(contre);
   if (temps) $('#r6-temps').innerHTML = graphiqueTemps(temps, conseilTemps(temps));
   zone.hidden = !impact(manches);
   if (zone.hidden) return;
