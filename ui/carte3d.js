@@ -109,30 +109,44 @@ export function relief({ l, h, pas, z }, [x0, y0, L, H]) {
 const VS_TEXTURE = `#version 300 es
 in vec3 p; uniform mat4 vp; uniform vec4 zone; uniform float dz; out vec2 uv; out vec3 m;
 void main(){ m = p; uv = vec2((p.x - zone.x) / zone.z, 1. - (p.y - zone.y) / zone.w); gl_Position = vp * vec4(p.xy, p.z + dz, 1.); }`;
-// Sol : ombre au pied des murs. Dehors : un peu plus sombre et moins coloré, pour que le bâtiment ressorte
+// Sol : ombre portée des murs (lumière venue d'en haut à gauche), ombre douce à leur pied. Dehors : plus sombre, pour que le bâtiment ressorte.
 const FS_TEXTURE = `#version 300 es
-precision highp float; in vec2 uv; in vec3 m; uniform sampler2D t; uniform sampler2D plan; uniform float a; uniform float dehors; uniform float pret; out vec4 o;
+precision highp float; in vec2 uv; in vec3 m; uniform sampler2D t; uniform sampler2D plan; uniform float a; uniform float dehors; uniform float pret; uniform float expo; uniform vec4 zone; out vec4 o;
+float mur(vec2 q, float n){ vec2 g = textureLod(plan, q, n).rg; return g.r + g.g; }
 void main(){ vec4 c = texture(t, uv); float k = c.a * a; if (k < .02) discard;
  vec3 x = clamp(c.rgb + (c.rgb - texture(t, uv, 1.5).rgb) * .3, 0., 1.);
- vec2 g = textureLod(plan, uv, 3.).rg, g2 = textureLod(plan, uv, 5.).rg; float pied = clamp((g.r + g.g) * .55 + (g2.r + g2.g) * .5, 0., .62);
+ vec2 metre = 1. / zone.zw, pas = vec2(-.62, -.78) * metre; float ombre = 0.;
+ for (int i = 1; i <= 7; i++) { float d = float(i) * .15; ombre = max(ombre, smoothstep(.3, .75, mur(uv + pas * d, .6 + d * 1.6)) * (1. - d * .62)); }
+ float pied = clamp(mur(uv, 3.) * .5 + mur(uv, 4.6) * .4, 0., .55);
  float gris = dot(x, vec3(.3, .59, .11));
  vec3 n = normalize(cross(dFdx(m), dFdy(m))); float l = .7 + .3 * abs(dot(n, normalize(vec3(.35, -.45, .82))));
- vec3 ext = mix(vec3(gris) * vec3(.92, .98, 1.08), x, .72) * .62 * l + .012, sol = pow(x, vec3(.8)) * 1.1;
+ vec3 ext = mix(vec3(gris) * vec3(.92, .98, 1.08), x, .72) * .62 * l + .012, sol = pow(x, vec3(.8)) * expo; sol = mix(vec3(dot(sol, vec3(.3, .59, .11))), sol, 1. - .45 * clamp(expo - 1., 0., 1.)); sol = sol / (1. + max(vec3(0.), sol - .75) * .6);
  float dedans = (1. - dehors) * smoothstep(.15, .85, textureLod(plan, uv, 3.).b);
  vec2 b = min(uv, 1. - uv); k *= mix(1., smoothstep(0., .12, min(b.x, b.y)), dehors);
- o = vec4(mix(vec3(.13, .14, .17), mix(ext, sol, dedans) * (1. - pied), pret), k); }`;
+ o = vec4(mix(vec3(.13, .14, .17), mix(ext, sol * (1. - .42 * ombre), dedans) * (1. - pied), pret), k); }`;
 const VS_BLOC = `#version 300 es
-in vec4 p; uniform mat4 vp; uniform vec4 zone; uniform vec2 cases; uniform float z; uniform float h; out float k; out float s;
-void main(){ k = p.z; s = p.w; vec2 q = vec2(zone.x + p.x / cases.x * zone.z, zone.y + zone.w - p.y / cases.y * zone.w); gl_Position = vp * vec4(q, z + p.z * h, 1.); }`;
+in vec4 p; uniform mat4 vp; uniform vec4 zone; uniform vec2 cases; uniform float z; uniform float h; out float k; out float s; out vec2 uv; out vec2 m;
+void main(){ k = p.z; s = p.w; uv = p.xy / cases; m = vec2(zone.x + uv.x * zone.z, zone.y + zone.w - uv.y * zone.w); gl_Position = vp * vec4(m, z + p.z * h, 1.); }`;
+// Côté d'un mur : plâtre (ou planches) éclairé par la pièce qu'il borde, plus sombre au pied
 const FS_BLOC = `#version 300 es
-precision highp float; in float k; in float s; uniform vec3 c; uniform float a; out vec4 o;
-void main(){ o = vec4(c * s * mix(.5, 1., k), a); }`;
-// Dessus des murs : découpé dans le plan flouté, donc lisse même en biais
+precision highp float; in float k; in float s; in vec2 uv; in vec2 m; uniform sampler2D t; uniform sampler2D plan; uniform vec4 zone; uniform vec3 c; uniform float a; uniform float bois; uniform float expo; uniform float pret; uniform vec2 voie; out vec4 o;
+void main(){ vec2 px = 1. / vec2(textureSize(plan, 0)) * 2.;
+ vec2 g = vec2(dot(textureLod(plan, uv + vec2(px.x, 0.), 1.).rg - textureLod(plan, uv - vec2(px.x, 0.), 1.).rg, voie), dot(textureLod(plan, uv + vec2(0., px.y), 1.).rg - textureLod(plan, uv - vec2(0., px.y), 1.).rg, voie));
+ vec2 n = length(g) > .001 ? -normalize(g * zone.wz) : vec2(0.); vec2 q = uv + n * .75 / zone.zw;
+ float piece = smoothstep(.2, .8, textureLod(plan, q, 2.).b);
+ vec3 sol = pow(textureLod(t, q, 5.).rgb, vec3(.8)) * expo * pret; float lum = dot(sol, vec3(.3, .59, .11));
+ vec3 lumiere = mix(vec3(.36, .39, .45), vec3(.36) + mix(vec3(lum), sol, .6) * .95, piece);
+ vec3 matiere = c;
+ if (bois > .5) { float u = (abs(n.x) > abs(n.y) ? m.y : m.x) / .24, f = fract(u); matiere *= .84 + .22 * fract(sin(floor(u) * 12.99) * 43758.5); matiere *= 1. - .55 * (1. - smoothstep(.0, .09, min(f, 1. - f))); }
+ else matiere *= 1. - .35 * (1. - smoothstep(.06, .085, k)) * smoothstep(.0, .02, k);
+ o = vec4(matiere * lumiere * mix(.8, 1.12, s) * mix(.62, 1.05, smoothstep(0., .85, k)), a); }`;
+// Dessus des murs : découpé dans le plan flouté, donc lisse même en biais ; arête un peu plus claire
 const FS_DESSUS = `#version 300 es
-precision highp float; in vec2 uv; in vec3 m; uniform sampler2D plan; uniform vec2 voie; uniform vec3 c; uniform float a; out vec4 o;
-void main(){ float v = dot(texture(plan, uv).rg, voie), w = clamp(fwidth(v), .02, .5), k = smoothstep(.5 - w, .5 + w, v) * a; if (k < .05) discard; o = vec4(c, k); }`;
+precision highp float; in vec2 uv; in vec3 m; uniform sampler2D plan; uniform vec4 voie; uniform vec3 c; uniform float a; out vec4 o;
+void main(){ float v = dot(texture(plan, uv), voie), w = clamp(fwidth(v), .02, .5), k = smoothstep(.5 - w, .5 + w, v) * a; if (k < .05) discard; float bord = 1. - smoothstep(.55, .95, v); o = vec4(c * (.9 + .14 * bord), k); }`;
 
-const MUR = [[0.5, 0.53, 0.6], [0.9, 0.92, 0.96]], CASSABLE = [[0.62, 0.41, 0.18], [0.96, 0.69, 0.33]];
+// Couleurs : côtés puis dessus
+const MUR = [[0.8, 0.79, 0.78], [0.72, 0.74, 0.78]], CASSABLE = [[0.92, 0.63, 0.36], [0.76, 0.52, 0.29]], VITRE = [0.55, 0.78, 0.95], APPUI = 0.42;
 
 /** Prépare le décor pour un contexte WebGL ; `redessiner` est appelé quand une image arrive */
 export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, dossier = 'cartes/' }) {
@@ -171,19 +185,19 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
   const plat = tableau(new Float32Array([x0, y0, 0, x0 + L, y0, 0, x0 + L, y0 + H, 0, x0, y0, 0, x0 + L, y0 + H, 0, x0, y0 + H, 0]), [[pTexture.a('p'), 3]]);
   const premier = plan.niveaux.findIndex((n) => n.rdc);
   const niveaux = plan.niveaux.map((n, rang) => {
-    const masques = [n.murs, n.cassables].map((texte) => decoder(texte, l * h)), champs = masques.map((m) => adoucir(m, l, h)), dedans = rang < premier ? () => true : interieur(masques[0].map((v, i) => v | masques[1][i]), l, h);
+    const masques = [n.murs, n.cassables, n.fenetres || ''].map((texte) => decoder(texte, l * h)), champs = masques.map((m) => adoucir(m, l, h)), dedans = rang < premier ? () => true : interieur(masques[0].map((v, i) => v | masques[1][i] | masques[2][i]), l, h);
     // Étendue de l'étage (mètres) : sert à cadrer la caméra
     const bat = [Infinity, Infinity, -Infinity, -Infinity];
-    const [murs, cassables] = champs.map((f) => cotes(contour(f, l, h)));
+    const [murs, cassables, fenetres] = champs.map((f) => cotes(contour(f, l, h)));
     for (let i = 0; i < murs.length; i += 24) { const x = x0 + (murs[i] / l) * L, y = y0 + H - (murs[i + 1] / h) * H; bat[0] = Math.min(bat[0], x); bat[1] = Math.min(bat[1], y); bat[2] = Math.max(bat[2], x); bat[3] = Math.max(bat[3], y); }
     const rg = new Uint8Array(l * h * 4), p = gl.createTexture();
-    for (let i = 0; i < l * h; i++) { rg[i * 4] = champs[0][i] * 255; rg[i * 4 + 1] = champs[1][i] * 255; rg[i * 4 + 2] = dedans(i % l, (i / l) | 0) ? 255 : 0; }
+    for (let i = 0; i < l * h; i++) { rg[i * 4] = champs[0][i] * 255; rg[i * 4 + 1] = champs[1][i] * 255; rg[i * 4 + 2] = dedans(i % l, (i / l) | 0) ? 255 : 0; rg[i * 4 + 3] = champs[2][i] * 255; }
     gl.bindTexture(gl.TEXTURE_2D, p);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, l, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, rg);
     gl.generateMipmap(gl.TEXTURE_2D);
     reglerTexture();
-    return { z: n.z / 10, rdc: n.rdc, emprise: bat[0] < bat[2] ? bat : [x0, y0, x0 + L, y0 + H], t: texture(n.img), plan: p, murs: tableau(murs, [[pBloc.a('p'), 4]]), cassables: tableau(cassables, [[pBloc.a('p'), 4]]) };
+    return { z: n.z / 10, rdc: n.rdc, emprise: bat[0] < bat[2] ? bat : [x0, y0, x0 + L, y0 + H], t: texture(n.img), plan: p, murs: tableau(murs, [[pBloc.a('p'), 4]]), cassables: tableau(cassables, [[pBloc.a('p'), 4]]), fenetres: tableau(fenetres, [[pBloc.a('p'), 4]]), expo: n.expo || 1.1 };
   });
   const dehors = { t: texture(plan.exterieur), g: tableau(relief(lisser(plan.terrain), zone), [[pTexture.a('p'), 3]]) };
   const rdc = Math.max(0, niveaux.findIndex((n) => n.rdc));
@@ -202,9 +216,10 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
       gl.activeTexture(gl.TEXTURE0);
       gl.bindVertexArray(g.v);
     };
-    const image = (t, champ, g, dz, a, dehors) => {
+    const image = (t, champ, g, dz, a, dehors, expo = 1.1) => {
       plaque(pTexture, champ, g, dz, a);
       gl.uniform1f(pTexture.u.dehors, dehors);
+      gl.uniform1f(pTexture.u.expo, expo);
       gl.uniform1f(pTexture.u.pret, t.pret);
       gl.bindTexture(gl.TEXTURE_2D, t.t);
       gl.drawArrays(gl.TRIANGLES, 0, g.n);
@@ -222,26 +237,43 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
       if (a < 0.02) return;
       n.t.charger?.();
       gl.depthMask(a > 0.6);
-      image(n.t, n.plan, plat, z, a, 0);
+      image(n.t, n.plan, plat, z, a, 0, n.expo);
       gl.useProgram(pBloc.p);
       gl.uniformMatrix4fv(pBloc.u.vp, false, vp);
       gl.uniform4fv(pBloc.u.zone, zone);
       gl.uniform2f(pBloc.u.cases, l, h);
-      gl.uniform1f(pBloc.u.z, z);
-      gl.uniform1f(pBloc.u.h, HAUTEUR_MUR);
-      gl.uniform1f(pBloc.u.a, a);
-      for (const [g, c] of [[n.murs, MUR], [n.cassables, CASSABLE]]) {
-        if (!g.n) continue;
-        gl.uniform3fv(pBloc.u.c, c[0]);
+      gl.uniform1i(pBloc.u.plan, 1);
+      gl.uniform1f(pBloc.u.expo, n.expo);
+      gl.uniform1f(pBloc.u.pret, n.t.pret);
+      const cote = (g, couleur, voie, bois, bas, haut, opacite) => {
+        if (!g.n) return;
+        gl.uniform3fv(pBloc.u.c, couleur);
+        gl.uniform2fv(pBloc.u.voie, voie);
+        gl.uniform1f(pBloc.u.bois, bois);
+        gl.uniform1f(pBloc.u.z, z + bas);
+        gl.uniform1f(pBloc.u.h, haut - bas);
+        gl.uniform1f(pBloc.u.a, a * opacite);
         gl.bindVertexArray(g.v);
         gl.drawArrays(gl.TRIANGLES, 0, g.n);
-      }
-      plaque(pDessus, n.plan, plat, z + HAUTEUR_MUR, a);
-      for (const [voie, c] of [[[1, 0], MUR], [[0, 1], CASSABLE]]) {
-        gl.uniform2fv(pDessus.u.voie, voie);
-        gl.uniform3fv(pDessus.u.c, c[1]);
+      };
+      cote(n.murs, MUR[0], [1, 0], 0, 0, HAUTEUR_MUR, 1);
+      cote(n.cassables, CASSABLE[0], [0, 1], 1, 0, HAUTEUR_MUR, 1);
+      cote(n.fenetres, MUR[0], [0, 0], 0, 0, APPUI, 1);
+      const dessus = (hauteur, voie, couleur, opacite) => {
+        plaque(pDessus, n.plan, plat, z + hauteur, a * opacite);
+        gl.uniform4fv(pDessus.u.voie, voie);
+        gl.uniform3fv(pDessus.u.c, couleur);
         gl.drawArrays(gl.TRIANGLES, 0, plat.n);
-      }
+      };
+      dessus(HAUTEUR_MUR, [1, 0, 0, 0], MUR[1], 1);
+      dessus(HAUTEUR_MUR, [0, 1, 0, 0], CASSABLE[1], 1);
+      if (!n.fenetres.n) return;
+      dessus(APPUI, [0, 0, 0, 1], MUR[1], 1);
+      // Vitres : en dernier, sans cacher ce qu'il y a derrière
+      gl.depthMask(false);
+      gl.useProgram(pBloc.p);
+      cote(n.fenetres, VITRE, [0, 0], 0, APPUI, HAUTEUR_MUR, 0.2);
+      dessus(HAUTEUR_MUR, [0, 0, 0, 1], VITRE, 0.35);
     });
     gl.depthMask(true);
   }

@@ -2183,7 +2183,7 @@ const ICONES_NOUVEAUTES = {
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
   '1.29.0': [
-    { icone: 'cube', titre: 'Des maps bien plus belles', texte: 'Les sols des 14 maps en haute définition : carrelages, meubles et tapis nets, même de près.' },
+    { icone: 'cube', titre: 'Des maps bien plus belles', texte: 'Les 14 maps refaites comme des maquettes : sols nets, murs éclairés, fenêtres vitrées, trappes et murs cassables en bois.' },
     { icone: 'courbe', titre: 'Flex, solo/duo et saisons', texte: 'Tracker : choisis la saison par son nom et ton classement. Headshots, clutchs et premiers sangs en plus.' },
     { icone: 'recherche', titre: 'Un accueil refait', texte: 'La map entière, ton rang de la saison et tes vraies dernières parties, même jouées sans le suivi.' },
   ],

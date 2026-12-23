@@ -47,3 +47,22 @@ test('maps 3D : le terrain passe par les hauteurs données', () => {
   assert.equal(g.length % 9, 0);
   assert.ok(Math.min(...hauteurs) >= -0.001 && Math.max(...hauteurs) <= 3.001);
 });
+
+test('maps 3D : murs, murs cassables et fenêtres séparés, sans la légende d\'Ubisoft', () => {
+  for (const f of maps) {
+    const m = JSON.parse(readFileSync(new URL(f, dossier)));
+    for (const n of m.niveaux) {
+      const [murs, cassables, fenetres] = [n.murs, n.cassables, n.fenetres].map((t) => decoder(t, m.l * m.h));
+      assert.ok(n.expo >= 1 && n.expo <= 1.75, `${f} : lumière ${n.expo}`);
+      let plein = 0, double = 0, legende = 0;
+      for (let i = 0; i < murs.length; i++) {
+        const v = murs[i] + cassables[i] + fenetres[i];
+        plein += v > 0; double += v > 1;
+        if (v && i % m.l > m.l * 0.82 && i > m.l * m.h * 0.86) legende++;
+      }
+      assert.equal(double, 0, `${f} : cases en double`);
+      assert.ok(plein / murs.length > 0.005 && plein / murs.length < 0.25, `${f} : ${plein / murs.length}`);
+      assert.equal(legende, 0, `${f} : légende restée`);
+    }
+  }
+});
