@@ -122,6 +122,21 @@ pub fn lieux(v: &crate::degats_r6::Vue) -> Vec<Lieu> {
         .collect()
 }
 
+/// Duels contre chaque opérateur adverse : nom → (tes kills, tes morts)
+pub fn duels<'a>(manches: impl Iterator<Item = &'a MancheLieux>) -> std::collections::BTreeMap<String, (u32, u32)> {
+    let mut out = std::collections::BTreeMap::<String, (u32, u32)>::new();
+    for l in manches.flat_map(|m| &m.lieux) {
+        let Some(op) = &l.op else { continue };
+        let d = out.entry(op.clone()).or_default();
+        if l.kill {
+            d.0 += 1;
+        } else {
+            d.1 += 1;
+        }
+    }
+    out
+}
+
 pub struct Lieux {
     chemin: PathBuf,
     pub manches: Vec<MancheLieux>,
@@ -200,6 +215,14 @@ mod tests {
             Lieu { kill: true, moi: [50, 60, 30], lui: Some([10, 20, 30]), headshot: false, t: 10, op: Some("Doc".into()) },
             Lieu { kill: false, moi: [70, 80, 30], lui: None, headshot: false, t: 20, op: None },
         ]);
+    }
+
+    #[test]
+    fn duels_par_operateur() {
+        let l = |kill, op: Option<&str>| Lieu { kill, moi: [0; 3], lui: None, headshot: false, t: 0, op: op.map(Into::into) };
+        let m = |lieux| MancheLieux { partie: "a".into(), manche: 1, date_ms: 1, map: "Bank".into(), profil: "x".into(), operateur: "Ash".into(), attaque: None, lieux, faits: None, lu: LU };
+        let d = duels([m(vec![l(true, Some("Doc")), l(false, None)]), m(vec![l(false, Some("Doc")), l(false, Some("Mute"))])].iter());
+        assert_eq!(d.into_iter().collect::<Vec<_>>(), [("Doc".to_string(), (1, 1)), ("Mute".to_string(), (0, 1))]);
     }
 
     #[test]

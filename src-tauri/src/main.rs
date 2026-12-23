@@ -292,6 +292,13 @@ fn r6_bilan(app: AppHandle, profil: String) -> rencontres::BilanCompte {
     etat(&app).rencontres.lock().unwrap().bilan_compte(&profil)
 }
 
+/// Tes duels contre chaque opérateur adverse : nom → (kills, morts)
+#[tauri::command(async)]
+fn r6_duels(app: AppHandle, profil: String) -> std::collections::BTreeMap<String, (u32, u32)> {
+    let profil = profil.to_lowercase();
+    lieux_r6::duels(etat(&app).lieux.lock().unwrap().manches.iter().filter(|m| m.profil == profil))
+}
+
 /// Lieux de tes kills et morts, manche par manche, pour un de tes comptes
 #[tauri::command(async)]
 fn r6_lieux(app: AppHandle, profil: String) -> Vec<lieux_r6::MancheLieux> {
@@ -887,6 +894,7 @@ fn main() {
             r6_points,
             r6_bilan,
             r6_lieux,
+            r6_duels,
             r6_lieux_relire,
             r6_session,
             r6_replays,

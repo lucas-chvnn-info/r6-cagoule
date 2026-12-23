@@ -2166,6 +2166,7 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.27.0': [{ icone: 'courbe', titre: 'Ctrl+X immédiat', texte: 'Le tableau s\'ouvre tout de suite, même avec un énorme historique. Et le coach te dit de quel opérateur te méfier.' }],
   '1.26.0': [{ icone: 'recherche', titre: 'Méfie-toi (Ctrl+X)', texte: 'Le tableau te signale, parmi les opérateurs qu\'ils jouent, celui contre qui tu perds le plus de duels.' }],
   '1.25.0': [{ icone: 'recherche', titre: 'Contre leurs opérateurs', texte: 'Tracker → Opérateurs, tout en bas : tes kills et tes morts contre chaque opérateur adverse, les plus difficiles en premier.' }],
   '1.24.0': [{ icone: 'sauvegarde', titre: 'Ton historique mieux protégé', texte: 'Parties, points, saisons et favoris ont une copie de secours, en cas de coupure de courant ou de fichier abîmé.' }],

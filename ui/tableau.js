@@ -1,6 +1,5 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
 // opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (barre rose).
-import { contreOperateurs } from './tracker.js';
 import { MODES, beteNoire, duel, empreinte, favori, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -56,11 +55,15 @@ function badge(id, saison) {
 
 // Ton historique, relu une fois par partie (il ne change qu'à la fin)
 let histo = { cle: '', parties: [], duels: [] };
+let enChemin = { cle: '' };
 async function chargerHistorique(b) {
   const profil = b?.joueurs.find((j) => j.pseudo === b.moi)?.profil, cle = `${b?.partie}|${profil}`;
   if (!profil || histo.cle === cle) return;
-  const [parties, lieux] = await Promise.all([invoke('r6_historique', { profil }).catch(() => []), invoke('r6_lieux', { profil }).catch(() => [])]);
-  histo = { cle, parties, duels: contreOperateurs(lieux || []) };
+  if (enChemin.cle !== cle) {
+    enChemin = { cle, fini: Promise.all([invoke('r6_historique', { profil }).catch(() => []), invoke('r6_duels', { profil }).catch(() => ({}))]) };
+  }
+  const [parties, duels] = await enChemin.fini;
+  histo = { cle, parties, duels: Object.entries(duels || {}).map(([nom, [kills, morts]]) => ({ nom, kills, morts, n: kills + morts, taux: kills / (kills + morts) })) };
 }
 
 function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = false, lobby = null }) {
@@ -306,7 +309,9 @@ let dernier = '';
 async function afficher() {
   const r = await invoke('degats_manches').catch(() => null);
   if (!r) return;
-  await chargerHistorique(r.manches?.at(-1) || r.lobby);
+  // Un gros historique ne retarde pas le tableau : au-delà de 0,15 s, il s'ajoute après coup
+  const lu = chargerHistorique(r.manches?.at(-1) || r.lobby).then(() => true);
+  if (!(await Promise.race([lu, new Promise((f) => setTimeout(f, 150))]))) lu.then(afficher);
   // Rien de neuf : on ne redessine pas (la fiche ouverte clignoterait)
   const cle = empreinte([r, histo.cle]);
   if (cle === dernier) return;

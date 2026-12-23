@@ -1,6 +1,7 @@
 // Coach R6 : quelques conseils tirés de tes propres parties. Calcul pur, prudent avec les petits nombres :
 // une map jouée 3 fois ne donne jamais un conseil.
 import { regrouper } from './chaleur3d.js';
+import { contreOperateurs } from './tracker.js';
 
 const PAUSE_MS = 2 * 36e5, LONGUE = 5, SUITE_MIN = 8, ECART = 0.12;
 
@@ -56,6 +57,9 @@ export function conseils(bilan, manches = [], parties = []) {
     const base = total.k / total.m, note = (o) => (o.kills + 6 * base) / (o.morts + 6), o = ops.reduce((a, b) => (note(b) > note(a) ? b : a));
     if (note(o) >= base * 1.12) out.push({ genre: 'operateur', titre: `Prends ${o.nom} plus souvent`, detail: `KD ${(o.kills / Math.max(1, o.morts)).toFixed(2)} sur ${s(o.manches, 'manche')}`, operateur: o.nom });
   }
+  // L'opérateur adverse contre qui tu perds nettement tes duels
+  const noire = contreOperateurs(manches, 6).filter((x) => x.morts - x.kills >= 4).sort((x, y) => x.taux - y.taux || y.n - x.n)[0];
+  if (noire) out.push({ genre: 'duel', titre: `Méfie-toi de ${noire.nom}`, detail: `${s(noire.kills, 'kill')} pour ${s(noire.morts, 'mort')}`, operateur: noire.nom });
   const a = bilan?.attaque, d = bilan?.defense;
   if (a?.connues >= CAMP_MIN && d?.connues >= CAMP_MIN) {
     const x = (100 * a.gagnees) / a.connues, y = (100 * d.gagnees) / d.connues;

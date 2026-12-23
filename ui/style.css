@@ -1233,7 +1233,7 @@ main { isolation: isolate; }
 .r6-coach { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; } .r6-coach[hidden] { display: none; }
 .coach-conseil { --c: var(--accent-clair); display: flex; align-items: center; gap: 14px; padding: 14px 16px; text-align: left; border-radius: 12px; border: 1px solid var(--bordure); background: linear-gradient(120deg, color-mix(in srgb, var(--c) 13%, #212327), #212327 60%); animation: apparition .4s calc(var(--i) * 70ms) ease both; }
 button.coach-conseil:hover:not(:disabled) { border-color: var(--c); box-shadow: none; }
-.coach-conseil.ban, .coach-conseil.mort { --c: #ff5c6c; } .coach-conseil.map { --c: #3ddc84; } .coach-conseil.camp, .coach-conseil.pause { --c: var(--orange); }
+.coach-conseil.ban, .coach-conseil.mort, .coach-conseil.duel { --c: #ff5c6c; } .coach-conseil.map { --c: #3ddc84; } .coach-conseil.camp, .coach-conseil.pause { --c: var(--orange); }
 .coach-icone { width: 30px; height: 30px; flex: none; fill: none; stroke: var(--c); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .coach-conseil img { width: 34px; height: 34px; flex: none; }
 .coach-conseil strong { display: block; font-size: 14.5px; } .coach-conseil small { color: var(--discret); font-weight: 400; }
 @media (prefers-reduced-motion: reduce) { .coach-conseil { animation: none; } }

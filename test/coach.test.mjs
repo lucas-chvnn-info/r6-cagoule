@@ -48,3 +48,10 @@ test('coach : session trop longue', () => {
   assert.equal(c.titre, 'Arrête-toi après 4 parties');
   assert.equal(conseils(null, [], soirs(6, 'vvvvdvd'))[0].genre, 'pause');
 });
+
+test('coach : opérateur adverse à craindre, seulement avec assez de duels perdus', async () => {
+  const { conseils } = await import('../ui/coach.js');
+  const m = (kills, morts) => [{ map: 'Bank', lieux: [...Array(kills).fill({ kill: true, op: 'Mute', moi: [0, 0, 0] }), ...Array.from({ length: morts }, (_, i) => ({ kill: false, op: 'Mute', moi: [i * 900, i * 900, 0] }))] }];
+  assert.deepEqual(conseils(null, m(1, 6)).filter((c) => c.genre === 'duel').map((c) => [c.titre, c.detail]), [['Méfie-toi de Mute', '1 kill pour 6 morts']]);
+  assert.equal(conseils(null, m(3, 5)).some((c) => c.genre === 'duel'), false);
+});
