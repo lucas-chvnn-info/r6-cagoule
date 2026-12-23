@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { duel, empreinte, favori, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
+import { coupFatal, duel, empreinte, favori, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
 
 const m = (manche, attaque, nous, eux, ops = []) => ({ mode: 'flex', manche, attaque, nous, eux, moi: 'moi', joueurs: [{ pseudo: 'moi', equipe: 1, operateur: 'Ash' }, ...ops.map((operateur, i) => ({ pseudo: 'e' + i, equipe: 0, operateur }))] });
 
@@ -95,4 +95,10 @@ test('petit compte : petit niveau, gros KD et assez de duels', () => {
   assert.equal(petitCompte({ niveau: 60, kills: 20, morts: 5 }), false);
   assert.equal(petitCompte({ niveau: 0, kills: 160, morts: 100 }), false);
   assert.equal(petitCompte(null), false);
+});
+
+test('coup fatal : le dernier si le fil des kills ne dit rien, aucun si personne n\'est mort', () => {
+  const a = { victime: 'x', final: true, certitude: 'visée' }, b = { victime: 'x', final: true, certitude: 'suite' };
+  assert.equal(coupFatal({ coups: [a, b, { victime: 'x', degats: 3 }] }, 'x'), b);
+  assert.equal(coupFatal({ coups: [{ victime: 'x', degats: 3 }] }, 'x'), undefined);
 });

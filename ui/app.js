@@ -2157,6 +2157,7 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.22.0': [{ icone: 'courbe', titre: 'Fin de manche plus juste', texte: '« TUÉ » ne s\'affiche plus quand un pote a achevé l\'adversaire, et la fenêtre reste sur la page que tu regardes.' }],
   '1.21.0': [{ icone: 'duo', titre: 'Tes duels', texte: 'Tableau Ctrl+X : ouvre ta propre ligne pour voir ton bilan contre chaque adversaire.' }],
   '1.20.0': [{ icone: 'recherche', titre: 'Un truc ne marche pas ?', texte: 'Réglages, Copier le diagnostic : l\'app note ses erreurs, tu n\'as plus qu\'à coller.' }],
   '1.19.0': [{ icone: 'recherche', titre: 'Les adversaires repérés dès le début', texte: 'Tableau Ctrl+X : « À surveiller » avant la première manche, et « Smurf ? » pour un petit niveau avec un gros KD. Il faut le suivi activé.' }],

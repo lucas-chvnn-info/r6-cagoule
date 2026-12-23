@@ -85,7 +85,7 @@ export function premiersKills(manches) {
 }
 
 /** Coup qui a tué ce joueur dans la manche : celui du fil des kills, sinon le dernier (être mis à terre puis achevé fait deux coups à 0) */
-function coupFatal(m, victime) {
+export function coupFatal(m, victime) {
   const l = (m.coups || []).filter((c) => c.final && c.victime === victime);
   return l.find((c) => c.certitude === 'feed') || l.at(-1);
 }

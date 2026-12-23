@@ -1,5 +1,7 @@
 // Fenêtre de fin de manche (R6) : 1 résumé, 2 zones touchées sur chaque ennemi, 3 dégâts donnés et reçus.
 // Les pages défilent seules ; un clic sur 1, 2 ou 3 arrête le défilement et garde la fenêtre ouverte.
+import { coupFatal } from './tableau-calculs.js';
+
 const { invoke } = window.__TAURI__.core;
 const esc = escOp;
 const DEFILEMENT = 6500;
@@ -46,12 +48,12 @@ function rendre(b) {
       const d = duel(c.victime);
       d.sortant += c.degats; c.balles.forEach((x, i) => (d.nS[i] += x));
       [c.tete, c.corps, c.membres].forEach((x, i) => (d.dS[i] += x));
-      if (c.final) d.tue = true;
+      if (c === coupFatal(b, c.victime)) d.tue = true;
     } else if (c.victime === moi.pseudo && c.tireur) {
       const d = duel(c.tireur);
       d.entrant += c.degats; c.balles.forEach((x, i) => (d.nE[i] += x));
       [c.tete, c.corps, c.membres].forEach((x, i) => (d.dE[i] += x));
-      if (c.final) d.tueur = true;
+      if (c === coupFatal(b, moi.pseudo)) d.tueur = true;
     }
   }
   const lignesDuels = Object.entries(duels).sort((x, y) => y[1].sortant - x[1].sortant || y[1].entrant - x[1].entrant).map(([n, d]) => {
@@ -102,10 +104,15 @@ function dessiner() {
   montrer(page);
 }
 
+let montree = '';
 async function afficher() {
-  const r = await invoke('degats_manches');
-  manches = r.manches || [];
-  if (!manches.length) return;
+  const r = await invoke('degats_manches').catch(() => null);
+  if (!r?.manches?.length) return;
+  // « degats » arrive aussi quand des rangs sont reçus : la même manche ne repart pas de la page 1
+  const d = r.manches.at(-1), cle = `${d.partie}|${d.manche}`;
+  if (cle === montree) return;
+  montree = cle;
+  manches = r.manches;
   indice = manches.length - 1;
   page = 1;
   dessiner();
