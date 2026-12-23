@@ -14,11 +14,17 @@ export function rangPour(s, mode, connus = false) {
 /** Partie classée finie : 4 manches gagnées, ou 5 après 3 – 3 */
 const finie = (b) => Math.max(b.nous, b.eux) >= (b.manche > 6 ? 5 : 4);
 
+/** Modes joués en 4 manches gagnantes, trois par camp : hors d'eux (partie rapide, perso, évènement), la suite n'est pas prévisible */
+const REGLES = new Set(['flex', 'solo_duo', 'classee', 'normale']);
+
+/** Résultat d'une partie finie : true gagnée, false perdue, null si elle continue ou si le mode a d'autres règles */
+export const resultat = (b) => (b && REGLES.has(b.mode) && finie(b) ? b.nous > b.eux : null);
+
 /** Manche suivante : { manche, attaque } ; attaque null si on ne peut pas le savoir (première prolongation). null si la partie est finie.
  *  Trois manches par camp, puis on change à chaque prolongation. */
 export function prochaine(manches) {
   const b = manches.at(-1);
-  if (!b || finie(b)) return null;
+  if (!b || !REGLES.has(b.mode) || finie(b)) return null;
   const n = b.manche, meme = n < 3 || (n > 3 && n < 6);
   return { manche: n + 1, attaque: b.attaque == null || n === 6 ? null : meme ? b.attaque : !b.attaque };
 }
@@ -66,4 +72,33 @@ export function premiersKills(manches) {
   }
   const [un, deux] = [...premiers].sort((a, b) => b[1] - a[1]);
   return { nous, eux, proie: un && un[1] >= 2 && un[1] > (deux?.[1] || 0) ? { pseudo: un[0], fois: un[1] } : null };
+}
+
+/** Coup qui a tué ce joueur dans la manche : celui du fil des kills, sinon le dernier (être mis à terre puis achevé fait deux coups à 0) */
+function coupFatal(m, victime) {
+  const l = (m.coups || []).filter((c) => c.final && c.victime === victime);
+  return l.find((c) => c.certitude === 'feed') || l.at(-1);
+}
+
+/** Toi contre un adversaire dans cette partie, d'après les coups lus : { kills, morts, donnes, recus } */
+export function duel(manches, pseudo) {
+  const r = { kills: 0, morts: 0, donnes: 0, recus: 0 };
+  for (const m of manches) {
+    for (const c of m.coups || []) {
+      if (c.tireur === m.moi && c.victime === pseudo) r.donnes += c.degats;
+      else if (c.tireur === pseudo && c.victime === m.moi) r.recus += c.degats;
+    }
+    if (coupFatal(m, pseudo)?.tireur === m.moi) r.kills++;
+    if (coupFatal(m, m.moi)?.tireur === pseudo) r.morts++;
+  }
+  return r;
+}
+
+/** Chaque manche d'un joueur : [{ manche, operateur, kills, mort, degats, gagnee }] ; `gagnee` de son point de vue */
+export function sesManches(manches, pseudo) {
+  return manches.flatMap((m) => {
+    const j = m.joueurs.find((x) => x.pseudo === pseudo), moi = m.joueurs.find((x) => x.pseudo === m.moi);
+    if (!j) return [];
+    return [{ manche: m.manche, operateur: j.operateur, kills: j.kills, mort: j.mort, degats: j.inflige, gagnee: m.gagnee == null || !moi ? null : j.equipe === moi.equipe ? m.gagnee : !m.gagnee }];
+  });
 }

@@ -2155,6 +2155,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.15.0': [
+    { icone: 'duo', titre: 'Ton duel avec chaque adversaire', texte: 'Tableau Ctrl+X, ↑ ↓ puis Entrée : kills et dégâts entre vous, et ses opérateurs manche par manche.' },
+    { icone: 'courbe', titre: 'Qui t\'a tué', texte: 'Une marque sur l\'adversaire qui t\'a eu au moins 2 fois, et le résultat quand la partie est finie.' },
+  ],
   '1.14.0': [{ icone: 'courbe', titre: 'Les clips de chaque partie', texte: 'Tracker → Historique : ouvre une partie, ses clips sont dessous.' }],
   '1.13.0': [{ icone: 'courbe', titre: 'Premiers kills', texte: 'Dans le tableau Ctrl+X : qui ouvre les manches, et l\'adversaire qui tombe souvent en premier.' }],
   '1.12.0': [

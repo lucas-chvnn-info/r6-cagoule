@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { leursOperateurs, menace, premiersKills, prochaine, rangPour, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
+import { duel, leursOperateurs, menace, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
 
-const m = (manche, attaque, nous, eux, ops = []) => ({ manche, attaque, nous, eux, moi: 'moi', joueurs: [{ pseudo: 'moi', equipe: 1, operateur: 'Ash' }, ...ops.map((operateur, i) => ({ pseudo: 'e' + i, equipe: 0, operateur }))] });
+const m = (manche, attaque, nous, eux, ops = []) => ({ mode: 'flex', manche, attaque, nous, eux, moi: 'moi', joueurs: [{ pseudo: 'moi', equipe: 1, operateur: 'Ash' }, ...ops.map((operateur, i) => ({ pseudo: 'e' + i, equipe: 0, operateur }))] });
 
 test('manche suivante : trois par camp, puis alternance en prolongation', () => {
   assert.deepEqual(prochaine([m(1, true, 1, 0)]), { manche: 2, attaque: true });
@@ -50,4 +50,29 @@ test('premiers kills : la plus ancienne mort de la manche, et la proie si elle s
   assert.deepEqual(premiersKills([f([90, 'moi'], [40, 'a']), f([10, 'a']), f([5, 'moi'], [9, 'b']), f()]), { nous: 2, eux: 1, proie: { pseudo: 'a', fois: 2 } });
   assert.equal(premiersKills([f([1, 'a']), f([1, 'a']), f([1, 'b']), f([1, 'b'])]).proie, null);
   assert.deepEqual(premiersKills([]), { nous: 0, eux: 0, proie: null });
+});
+
+test('partie rapide ou mode inconnu : ni manche suivante ni résultat annoncés', () => {
+  for (const mode of ['rapide', 'perso', null]) {
+    assert.equal(prochaine([{ ...m(1, true, 1, 0), mode }]), null);
+    assert.equal(resultat({ ...m(4, true, 4, 0), mode }), null);
+  }
+});
+test('résultat : 4 manches, 5 après 3 – 3', () => {
+  assert.equal(resultat(m(5, false, 4, 1)), true);
+  assert.equal(resultat(m(7, false, 3, 4)), null);
+  assert.equal(resultat(m(8, false, 3, 5)), false);
+});
+test('duel : seulement les coups entre toi et lui', () => {
+  const coups = [{ tireur: 'moi', victime: 'e0', degats: 60 }, { tireur: 'moi', victime: 'e0', degats: 40, final: true }, { tireur: 'e0', victime: 'moi', degats: 70 }, { tireur: 'e1', victime: 'moi', degats: 30, final: true }, { tireur: null, victime: 'moi', degats: 9 }];
+  assert.deepEqual(duel([{ ...m(1, true, 1, 0), coups }, m(2, true, 1, 1)], 'e0'), { kills: 1, morts: 0, donnes: 100, recus: 70 });
+});
+test('ses manches : gagnées de son côté, absent ignoré', () => {
+  const a = { ...m(1, true, 1, 0, ['Doc']), gagnee: true }, b = m(2, true, 1, 1, []);
+  Object.assign(a.joueurs[1], { kills: 2, mort: true, inflige: 150 });
+  assert.deepEqual(sesManches([a, b], 'e0'), [{ manche: 1, operateur: 'Doc', kills: 2, mort: true, degats: 150, gagnee: false }]);
+});
+test('duel : mis à terre puis achevé, un seul kill, à celui du fil des kills', () => {
+  const coups = [{ tireur: 'moi', victime: 'e0', degats: 90, final: true, certitude: 'feed' }, { tireur: 'ami', victime: 'e0', degats: 20, final: true, certitude: 'visée' }, { tireur: 'e0', victime: 'moi', degats: 80, final: true, certitude: 'visée' }, { tireur: 'e1', victime: 'moi', degats: 20, final: true, certitude: 'feed' }];
+  assert.deepEqual(duel([{ ...m(1, true, 1, 0), coups }], 'e0'), { kills: 1, morts: 0, donnes: 90, recus: 80 });
 });

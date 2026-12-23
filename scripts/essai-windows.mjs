@@ -48,6 +48,12 @@ try {
   await t.screenshot({ path: `${sortie}/00-tableau.png` });
   mesures.tableau = await t.evaluate(() => ({ taille: [innerWidth, innerHeight], mode: document.querySelector('.mode')?.textContent, soins: document.querySelectorAll('.soin').length, deborde: document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.joueur')].some((x) => x.scrollWidth > x.clientWidth + 1) }));
   if (mesures.tableau.mode !== 'Classée solo/duo') erreurs.push('tableau : mode de jeu absent');
+  // Fiche d'un adversaire : ses manches s'affichent
+  await t.evaluate(() => document.querySelector('.joueur[data-pseudo="Essai_6"]').click());
+  await pause(700);
+  await t.screenshot({ path: `${sortie}/00-tableau-fiche.png` });
+  mesures.fiche = await t.evaluate(() => document.querySelectorAll('#fiche:not([hidden]) .ses-manches > div').length);
+  if (mesures.fiche !== 2) erreurs.push('tableau : fiche du joueur incomplète');
 
   // Tauri enlève « index.html » de l'adresse
   const p = await jusqua('Fenêtre principale', async () => (await nav.pages()).find((x) => /^https?:\/\/tauri\.localhost\/(index\.html)?([?#]|$)/.test(x.url())));

@@ -1,6 +1,6 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
 // opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (barre rose).
-import { MODES, leursOperateurs, menace, premiersKills, prochaine, rangPour, tesMeilleurs, toiSur } from './tableau-calculs.js';
+import { MODES, duel, leursOperateurs, menace, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
 
 const { invoke } = window.__TAURI__.core;
 const esc = escOp;
@@ -103,7 +103,8 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   // Marques posées sur la ligne d'un adversaire : le plus dangereux, et celui qui tombe souvent en premier
   const danger = b.debut ? null : menace(b.joueurs.filter((j) => j.equipe !== (b.joueurs.find((x) => x.pseudo === b.moi)?.equipe ?? 0)), cumul);
   const ouverture = b.debut ? null : premiersKills(manches);
-  const marques = (j) => `${danger?.pseudo === j.pseudo ? '<em class="marque rouge">À surveiller</em>' : ''}${ouverture?.proie?.pseudo === j.pseudo ? `<em class="marque verte" title="Premier mort de la manche ${ouverture.proie.fois} fois">1er mort ×${ouverture.proie.fois}</em>` : ''}`;
+  const tueur = (j) => (b.debut || j.equipe === monEquipe ? 0 : duel(manches, j.pseudo).morts);
+  const marques = (j) => `${tueur(j) >= 2 ? `<em class="marque rouge" title="${tueur(j)} fois dans cette partie">T'a tué ×${tueur(j)}</em>` : ''}${danger?.pseudo === j.pseudo ? '<em class="marque rouge">À surveiller</em>' : ''}${ouverture?.proie?.pseudo === j.pseudo ? `<em class="marque verte" title="Premier mort de la manche ${ouverture.proie.fois} fois">1er mort ×${ouverture.proie.fois}</em>` : ''}`;
   const sousLigne = (j) => {
     const r = rencontres[j.pseudo];
     if (!r || j.pseudo === b.moi) return j.pseudo === b.moi ? '<small>Toi</small>' : '';
@@ -165,6 +166,8 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
 
   // Ce qui aide pour la manche suivante
   const suite = b.debut ? null : prochaine(manches), infos = [];
+  const fin = b.debut ? null : resultat(b);
+  if (fin != null) infos.push(`<div><small>Partie finie</small><b class="${fin ? 'gagne' : 'perdu'}">${fin ? 'Victoire' : 'Défaite'} ${b.nous} – ${b.eux}</b></div>`);
   if (suite) infos.push(`<div><small>Manche ${suite.manche}</small><b>${suite.attaque == null ? 'prolongation' : suite.attaque ? 'tu attaques' : 'tu défends'}</b></div>`);
   const prises = suite && suite.attaque != null ? leursOperateurs(manches, suite.attaque).slice(0, 6) : [];
   if (prises.length) infos.push(`<div><small>${suite.attaque ? 'Leurs défenseurs' : 'Leurs attaquants'}</small>${prises.map((o) => `${icone(o.nom)}<small>×${o.fois}</small>`).join('')}</div>`);
@@ -188,7 +191,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
       : ' Tracker désactivé : rangs masqués (à activer dans les réglages).'}</div>`;
   cadre.classList.toggle('sans-ubi', !ubiOk);
   cadre.insertAdjacentHTML('beforeend', '<aside id="fiche" class="fiche" hidden></aside>');
-  etat = { b, rencontres, ubisoft, ubiOk, cumul };
+  etat = { b, manches, rencontres, ubisoft, ubiOk, cumul };
   marquer();
 }
 
@@ -214,6 +217,15 @@ function deplacer(pas) {
   marquer();
 }
 
+// Cette partie, pour la fiche : ton duel avec lui (adversaire), puis ce qu'il a joué à chaque manche
+function detailMatch(j) {
+  const { b, manches } = etat, moi = b.joueurs.find((x) => x.pseudo === b.moi), l = sesManches(manches, j.pseudo);
+  if (!l.length) return '';
+  const d = moi && moi.equipe !== j.equipe ? duel(manches, j.pseudo) : null;
+  return `${d && d.donnes + d.recus ? `<h4>Votre duel</h4><div class="duel"><b>${d.kills} – ${d.morts}</b><small>kills</small><b>${d.donnes} – ${d.recus}</b><small>dégâts</small></div>` : ''}
+    <h4>Ses manches</h4><div class="ses-manches">${l.map((m) => `<div class="${m.gagnee == null ? '' : m.gagnee ? 'g' : 'p'}" title="Manche ${m.manche} : ${m.kills} kill${m.kills > 1 ? 's' : ''}, ${m.degats} dégâts${m.mort ? ', mort' : ''}">${icone(m.operateur)}<b>${m.kills}</b><small>${m.manche}</small></div>`).join('')}</div>`;
+}
+
 async function ouvrirFiche(pseudo) {
   const fiche = document.getElementById('fiche');
   if (!fiche || !etat) return;
@@ -222,9 +234,8 @@ async function ouvrirFiche(pseudo) {
   ficheOuverte = true;
   const s = etat.ubisoft[pseudo];
   const r = etat.rencontres[pseudo];
-  const c = etat.cumul[pseudo];
   const parts = s ? s.victoires + s.defaites + s.abandons : 0;
-  const tuile = (t, v, d = '') => `<div class="tuile"><small>${t}</small><b>${v}</b>${d ? `<small>${d}</small>` : ''}</div>`;
+  const tuile = (t, v, d = '') => `<div class="tuile"><small>${t}${d ? ` · ${d}` : ''}</small><b>${v}</b></div>`;
   const rang = (id) => `<span class="fiche-rang">${logoRang(id, s?.saison ?? 0, 20)}${id ? nomRang(id) : '–'}</span>`;
   fiche.hidden = false;
   fiche.innerHTML = `
@@ -232,14 +243,15 @@ async function ouvrirFiche(pseudo) {
       <small>${s?.niveau ? `Niveau ${s.niveau}` : ''}${r && (r.contre || r.avec) ? `${s?.niveau ? ' · ' : ''}Contre ${r.contre}× · Avec ${r.avec}×` : `${s?.niveau ? ' · ' : ''}Jamais croisé`}</small></div></div>
     ${s ? `<div class="tuiles">${tuile('Rang', rang(s.rang), s.rang ? `${s.points} points` : '')}${tuile('Pic saison', rang(s.pic_saison))}${s.flex ? tuile('En flex', rang(s.flex.rang), s.flex.rang ? `${s.flex.points} points` : '') : s.solo_duo ? tuile('En solo/duo', rang(s.solo_duo.rang), s.solo_duo.rang ? `${s.solo_duo.points} points` : '') : ''}
       ${tuile('Pic', rang(Math.max(s.pic_general, s.pic_saison)))}${tuile('KD saison', s.morts ? (s.kills / s.morts).toFixed(2) : '–')}
-      ${tuile('Victoires', parts ? Math.round((100 * s.victoires) / parts) + ' %' : '–', `${parts} parties`)}${tuile('Cette partie', `${c.k} / ${c.d} / ${c.a}`, `${c.donnes} dégâts`)}</div>`
+      ${tuile('Victoires', parts ? Math.round((100 * s.victoires) / parts) + ' %' : '–', `${parts} parties`)}</div>`
       : `<p class="discret">${etat.ubiOk ? 'Stats Ubisoft en chemin…' : 'Tracker désactivé dans R6 Cagoule.'}</p>`}
+    ${detailMatch(j)}
     <h4>Vos parties</h4><div id="fiche-parties" class="discret">…</div>
     <small class="fiche-aide">↑ ↓ pour changer de joueur · Entrée pour fermer</small>`;
   const parties = j.profil ? await invoke('r6_parties', { profil: j.profil }).catch(() => []) : [];
   const zone = document.getElementById('fiche-parties');
   if (!zone || choisi !== pseudo) return;
-  const passees = parties.filter((p) => p.partie !== etat.b.partie).slice(0, 6);
+  const passees = parties.filter((p) => p.partie !== etat.b.partie).slice(0, etat.manches.length ? 4 : 6);
   zone.innerHTML = passees.length
     ? passees.map((p) => {
       const lui = p.joueurs.find((x) => x.profil === j.profil.toLowerCase());
