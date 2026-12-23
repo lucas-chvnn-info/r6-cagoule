@@ -29,6 +29,9 @@ pub struct PartieVue {
     pub joueurs: Vec<JoueurVu>,
     #[serde(default)]
     pub map: Option<String>,
+    /// Mode de jeu (Manche::mode) ; absent des parties notées avant la 1.9
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
     /// Ton résultat (parties vues depuis la version 0.30 : les anciennes relues n'ont que les joueurs)
     #[serde(default)]
     pub resultat: Option<Resultat>,
@@ -116,7 +119,7 @@ impl Rencontres {
         let pos = match self.parties.iter().position(|p| p.partie == partie) {
             Some(i) => i,
             None => {
-                self.parties.push(PartieVue { partie: partie.into(), date_ms, moi: mien, moi_pseudo: moi.pseudo.clone(), joueurs: vec![], map: m.map.clone(), resultat: None });
+                self.parties.push(PartieVue { partie: partie.into(), date_ms, moi: mien, moi_pseudo: moi.pseudo.clone(), joueurs: vec![], map: m.map.clone(), mode: m.mode().map(String::from), resultat: None });
                 if self.parties.len() > MAX_PARTIES {
                     self.parties.sort_by_key(|p| p.date_ms);
                     self.parties.drain(..self.parties.len() - MAX_PARTIES);
@@ -128,6 +131,10 @@ impl Rencontres {
         let mut change = p.joueurs.is_empty();
         if p.map.is_none() && m.map.is_some() {
             p.map = m.map.clone();
+            change = true;
+        }
+        if p.mode.is_none() && m.mode().is_some() {
+            p.mode = m.mode().map(String::from);
             change = true;
         }
         for j in joueurs {
@@ -477,6 +484,7 @@ mod tests {
             moi_pseudo: moi.to_uppercase(),
             joueurs: joueurs.iter().map(|(p, a)| JoueurVu { profil: (*p).into(), pseudo: p.to_uppercase(), avec: *a }).collect(),
             map: None,
+            mode: None,
             resultat: None,
         }
     }

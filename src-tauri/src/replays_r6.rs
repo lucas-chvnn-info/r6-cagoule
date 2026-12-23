@@ -248,9 +248,29 @@ pub struct Manche {
     pub scores: [u32; 2],
     /// Équipe (numéro de l'en-tête) du joueur qui enregistre
     pub mon_equipe_entete: Option<u8>,
+    /// « matchtype » et « playlistcategory » de l'en-tête : disent le mode de jeu (voir `mode`)
+    pub type_partie: u32,
+    pub liste: u64,
 }
 
 impl Manche {
+    /// Mode de jeu. Depuis Y11S4 il y a deux classements : d'après 39 parties de décembre 2026, les groupes de 3 à 5
+    /// sont toujours en (2, LISTE_FLEX) et (22, LISTE_DUO) n'a que des duos. Les deux autres mélanges (file complétée
+    /// par l'autre classement ?) restent « classee » : rien ne dit lequel des deux compte.
+    pub fn mode(&self) -> Option<&'static str> {
+        const LISTE_FLEX: u64 = 245225348570;
+        const LISTE_DUO: u64 = 459529061869;
+        match (self.type_partie, self.liste) {
+            (2, LISTE_FLEX) if self.version.starts_with("Y11S4") || self.code >= 10_050_000 => Some("flex"),
+            (22, LISTE_DUO) => Some("solo_duo"),
+            (2 | 22, _) => Some("classee"),
+            (1, _) => Some("rapide"),
+            (8 | 9, _) => Some("normale"),
+            (3 | 4, _) => Some("perso"),
+            _ => None,
+        }
+    }
+
     /// Kills du joueur qui enregistre, dans l'ordre
     pub fn mes_kills(&self) -> Vec<&Kill> {
         let Some(moi) = &self.moi else { return vec![] };
@@ -456,6 +476,8 @@ fn lire_interne(fichier: &[u8], limite: usize) -> Result<(Manche, Vec<u8>), Stri
         scores_avant: [0; 2],
         scores: [0; 2],
         mon_equipe_entete: None,
+        type_partie: prop("matchtype").and_then(|v| v.parse().ok()).unwrap_or(0),
+        liste: prop("playlistcategory").and_then(|v| v.parse().ok()).unwrap_or(0),
     };
     let nombre = |k: &str| prop(k).and_then(|v| v.parse::<u32>().ok());
     manche.scores = [nombre("teamscore0").unwrap_or(0), nombre("teamscore1").unwrap_or(0)];
@@ -835,7 +857,21 @@ mod tests {
             scores_avant: [0; 2],
             scores: [0; 2],
             mon_equipe_entete: None,
+            type_partie: 2,
+            liste: 245225348570,
         }
+    }
+
+    #[test]
+    fn modes_de_jeu() {
+        let mode = |version: &str, code, type_partie, liste| Manche { version: version.into(), code, type_partie, liste, ..manche(&[], 0, 0) }.mode();
+        assert_eq!(mode("Y11S4_Alpha05", 10_079_330, 2, 245225348570), Some("flex"));
+        assert_eq!(mode("Y11S4_Alpha05", 10_079_330, 22, 459529061869), Some("solo_duo"));
+        // Mélanges, et saison d'avant les deux classements : classée, sans deviner
+        assert_eq!(mode("Y11S4_Alpha05", 10_079_330, 2, 459529061869), Some("classee"));
+        assert_eq!(mode("Y11S4_Alpha05", 10_079_330, 22, 245225348570), Some("classee"));
+        assert_eq!(mode("Y11S3_Alpha04", 10_030_685, 2, 245225348570), Some("classee"));
+        assert_eq!((mode("", 0, 1, 0), mode("", 0, 77, 0)), (Some("rapide"), None));
     }
 
     #[test]

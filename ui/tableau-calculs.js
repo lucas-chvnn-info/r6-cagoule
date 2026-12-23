@@ -1,0 +1,35 @@
+// Calculs du tableau en jeu (Ctrl+X). Rien d'affiché ici.
+
+export const MODES = { flex: 'Classée flex', solo_duo: 'Classée solo/duo', classee: 'Classée', rapide: 'Partie rapide', normale: 'Non classée', perso: 'Partie perso' };
+
+/** Rang à montrer selon le mode : celui du solo/duo dans une partie solo/duo, s'il est connu ; sinon celui de la flex */
+export const rangPour = (s, mode) => (s && mode === 'solo_duo' && s.solo_duo ? { ...s, ...s.solo_duo } : s);
+
+/** Partie classée finie : 4 manches gagnées, ou 5 après 3 – 3 */
+const finie = (b) => Math.max(b.nous, b.eux) >= (b.manche > 6 ? 5 : 4);
+
+/** Manche suivante : { manche, attaque } ; attaque null si on ne peut pas le savoir (première prolongation). null si la partie est finie.
+ *  Trois manches par camp, puis on change à chaque prolongation. */
+export function prochaine(manches) {
+  const b = manches.at(-1);
+  if (!b || finie(b)) return null;
+  const n = b.manche, meme = n < 3 || (n > 3 && n < 6);
+  return { manche: n + 1, attaque: b.attaque == null || n === 6 ? null : meme ? b.attaque : !b.attaque };
+}
+
+/** Opérateurs que l'adversaire a joués quand tu attaquais (`attaque` vrai : leurs défenseurs) : [{ nom, fois }], les plus joués d'abord */
+export function leursOperateurs(manches, attaque) {
+  const o = new Map();
+  for (const m of manches) {
+    const moi = m.joueurs.find((j) => j.pseudo === m.moi);
+    if (!moi || m.attaque !== attaque) continue;
+    for (const j of m.joueurs) if (j.equipe !== moi.equipe && j.operateur) o.set(j.operateur, (o.get(j.operateur) || 0) + 1);
+  }
+  return [...o].map(([nom, fois]) => ({ nom, fois })).sort((a, b) => b.fois - a.fois || a.nom.localeCompare(b.nom));
+}
+
+/** L'adversaire qui vous fait le plus mal : nettement devant (2 kills de plus que le suivant), sinon personne */
+export function menace(ennemis, cumul) {
+  const l = ennemis.map((j) => ({ pseudo: j.pseudo, kills: cumul[j.pseudo]?.k || 0 })).sort((a, b) => b.kills - a.kills);
+  return l[0]?.kills >= 3 && l[0].kills >= (l[1]?.kills || 0) + 2 ? l[0] : null;
+}

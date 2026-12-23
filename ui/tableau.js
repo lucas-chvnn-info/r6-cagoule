@@ -1,5 +1,7 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
 // opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (barre rose).
+import { MODES, leursOperateurs, menace, prochaine, rangPour } from './tableau-calculs.js';
+
 const { invoke } = window.__TAURI__.core;
 const esc = escOp;
 
@@ -51,7 +53,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   if (!manches.length && lobby) {
     manches = [];
     lobby = {
-      partie: lobby.partie, map: lobby.map, moi: lobby.moi, manche: 0, nous: 0, eux: 0, debut: true,
+      partie: lobby.partie, mode: lobby.mode, map: lobby.map, moi: lobby.moi, manche: 0, nous: 0, eux: 0, debut: true,
       joueurs: lobby.joueurs.map((j) => ({ ...j, kills: 0, mort: false, assists: 0, kills_tete: 0, inflige: 0, recu: 0, partie: null })),
     };
   }
@@ -63,6 +65,9 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
     return;
   }
   const b = lobby || manches[manches.length - 1];
+  // Rangs du classement joué : flex ou solo/duo. En solo/duo sans ce rang-là, celui de la flex est montré, et c'est dit
+  const enFlex = b.mode === 'solo_duo' && !Object.values(ubisoft).some((s) => s?.solo_duo);
+  ubisoft = Object.fromEntries(Object.entries(ubisoft).map(([p, s]) => [p, rangPour(s, b.mode)]));
   const moi = b.joueurs.find((j) => j.pseudo === b.moi);
   const monEquipe = moi ? moi.equipe : 0;
 
@@ -70,8 +75,8 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   const cumul = {};
   for (const m of manches) {
     for (const j of m.joueurs) {
-      const c = (cumul[j.pseudo] ||= { k: 0, d: 0, a: 0, hs: 0, donnes: 0, recus: 0, ops: {} });
-      c.k += j.kills; c.d += j.mort ? 1 : 0; c.a += j.assists; c.hs += j.kills_tete; c.donnes += j.inflige; c.recus += j.recu;
+      const c = (cumul[j.pseudo] ||= { k: 0, d: 0, a: 0, hs: 0, donnes: 0, recus: 0, soins: 0, ops: {} });
+      c.k += j.kills; c.d += j.mort ? 1 : 0; c.a += j.assists; c.hs += j.kills_tete; c.donnes += j.inflige; c.recus += j.recu; c.soins += j.soins || 0;
       if (j.operateur) c.ops[j.operateur] = (c.ops[j.operateur] || 0) + 1;
     }
   }
@@ -107,7 +112,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
       ${v(c.score)}
       <div class="v kda">${c.k}<span>/</span>${c.d}<span>/</span>${c.a}</div>
       <div class="v${c.k ? '' : ' zero'}">${c.k ? Math.round((100 * c.hs) / c.k) + ' %' : '–'}</div>
-      ${v(c.donnes)}${ubiOk ? colonnesUbi(j) : v(c.recus, 'recu')}
+      <div class="v${c.donnes ? '' : ' zero'}">${c.donnes}${c.soins ? `<em class="soin" title="PV rendus à son équipe avec Doc">+${c.soins} PV</em>` : ''}</div>${ubiOk ? colonnesUbi(j) : v(c.recus, 'recu')}
       <div class="ops">${ops}</div></div>`;
   };
   // Stats Ubisoft : « … » en attente, « ? » sans réponse (nom caché…)
@@ -127,7 +132,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   const ordre = (x, y) => (groupes[y.pseudo]?.id ?? -1) - (groupes[x.pseudo]?.id ?? -1) || (cumul[y.pseudo].score ?? cumul[y.pseudo].k) - (cumul[x.pseudo].score ?? cumul[x.pseudo].k);
   const equipe = (e, classe, chiffre) => `<div class="equipe ${classe}"><div class="chiffre">${chiffre}</div><div>
     <div class="colonnes"><i></i><i></i><span class="g">Joueur</span><span>Score</span><span>K / D / A</span><span>HS %</span><span>Dégâts</span>${ubiOk
-      ? '<span class="c">Rang</span><span class="c">Pic saison</span><span class="c">Pic</span><span>Niveau</span><span>KD</span><span>Vict.</span>'
+      ? `<span class="c">${enFlex ? 'Rg flex' : 'Rang'}</span><span class="c">Pic saison</span><span class="c">Pic</span><span>Niveau</span><span>KD</span><span>Vict.</span>`
       : '<span>Reçus</span>'}<span>${ubiOk ? 'Ops' : 'Opérateurs'}</span></div>
     ${b.joueurs.filter((j) => j.equipe === e).sort(ordre).map(ligne).join('')}</div></div>`;
 
@@ -141,9 +146,18 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
     <div class="a">Kills<b>${total(monEquipe, 'k')}</b></div><div class="b">Kills<b>${total(1 - monEquipe, 'k')}</b></div>
     <div class="a">Dégâts<b>${total(monEquipe, 'donnes')}</b></div><div class="b">Dégâts<b>${total(1 - monEquipe, 'donnes')}</b></div>${niveaux}</div>`;
 
-  cadre.innerHTML = `${haut(`${esc(b.map || '')} · ${b.debut ? 'Début de partie' : `Manche ${b.manche}`}`)}
+  // Ce qui aide pour la manche suivante
+  const suite = b.debut ? null : prochaine(manches), eux2 = b.joueurs.filter((j) => j.equipe !== monEquipe), danger = b.debut ? null : menace(eux2, cumul), infos = [];
+  if (suite) infos.push(`<div><small>Manche ${suite.manche}</small><b>${suite.attaque == null ? 'prolongation' : suite.attaque ? 'tu attaques' : 'tu défends'}</b></div>`);
+  const prises = suite && suite.attaque != null ? leursOperateurs(manches, suite.attaque).slice(0, 6) : [];
+  if (prises.length) infos.push(`<div><small>${suite.attaque ? 'Leurs défenseurs' : 'Leurs attaquants'}</small>${prises.map((o) => `${icone(o.nom)}<small>×${o.fois}</small>`).join('')}</div>`);
+  if (danger) infos.push(`<div><small>À surveiller</small><b class="menace">${esc(danger.pseudo)}</b><small>${danger.kills} kills</small></div>`);
+  const mode = MODES[b.mode] ? `<span class="mode">${MODES[b.mode]}</span>` : '';
+
+  cadre.innerHTML = `${haut(`${mode}${esc(b.map || '')} · ${b.debut ? 'Début de partie' : `Manche ${b.manche}`}`)}
     ${equipe(monEquipe, 'nous', b.nous)}
     <div class="milieu"><div class="manches">${chips}</div>${totaux}</div>
+    ${infos.length ? `<div class="infos">${infos.join('')}</div>` : ''}
     ${equipe(1 - monEquipe, 'eux', b.eux)}
     <div class="pied">D'après les replays de la partie : mis à jour à chaque fin de manche.${ubiOk
       ? ' Rang, KD et victoires : saison en cours (Ubisoft). Pic : meilleur rang vu par R6 Cagoule.'

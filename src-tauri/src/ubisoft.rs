@@ -43,6 +43,22 @@ pub struct StatsUbi {
     /// Saison Ubisoft du rang (28 et plus : classement actuel ; avant : ancien système)
     #[serde(default)]
     pub saison: u32,
+    /// Classement solo/duo (depuis Y11S4, en plus de la flex) ; absent tant que la source ne le donne pas
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub solo_duo: Option<RangFile>,
+}
+
+/// Rang et chiffres d'un des deux classements
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct RangFile {
+    pub rang: u32,
+    pub points: u32,
+    pub pic_saison: u32,
+    pub kills: u32,
+    pub morts: u32,
+    pub victoires: u32,
+    pub defaites: u32,
+    pub abandons: u32,
 }
 
 struct Session {
@@ -379,6 +395,7 @@ pub fn lire_rangs(v: &Value, out: &mut HashMap<String, StatsUbi>) {
                 abandons: n("/season_statistics/match_outcomes/abandons"),
                 classe: tableau == "ranked",
                 saison: n("/profile/season_id"),
+                solo_duo: None,
             };
             if tableau == "ranked" {
                 out.insert(id, s);

@@ -2154,6 +2154,11 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.9.0': [
+    { icone: 'courbe', titre: 'Le tableau Ctrl+X te prépare', texte: 'Ton prochain camp, les opérateurs que les adversaires jouent de ce côté, et le joueur à surveiller.' },
+    { icone: 'duo', titre: 'Flex ou solo/duo', texte: 'Le tableau reconnaît les deux classements.' },
+    { icone: 'courbe', titre: 'Le nouveau Doc', texte: 'Les PV que Doc rend à son équipe sont comptés, en vert sous les dégâts.' },
+  ],
   '1.8.0': [
     { icone: 'courbe', titre: 'Ton prochain rang', texte: "Combien de points il te manque, et environ combien de victoires d'après tes gains habituels." },
     { icone: 'duo', titre: 'Ensemble ou face à face', texte: "Ouvre un joueur dans le tracker pour voir votre bilan ensemble et l'un contre l'autre." },

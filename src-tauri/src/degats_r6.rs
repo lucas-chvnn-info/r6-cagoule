@@ -49,6 +49,8 @@ pub struct JoueurDegats {
     /// Compteurs du jeu depuis le début de la partie, à la fin de cette manche : score, kills, assists
     pub partie: Option<Compteurs>,
     pub mort: bool,
+    /// PV rendus à son équipe (Doc seulement : ses patchs soignent à distance)
+    pub soins: u32,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, Default, PartialEq)]
@@ -156,6 +158,8 @@ fn zones(d: u32, base: Option<f32>, final_: bool, tete: bool) -> ([u32; 3], [u32
 
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct Bilan {
+    /// Mode de jeu : « flex », « solo_duo », « classee », « rapide »… (Manche::mode)
+    pub mode: Option<&'static str>,
     /// Partie (dossier du match dans « MatchReplay ») : les manches d'une même partie vont ensemble
     pub partie: String,
     pub map: Option<String>,
@@ -176,6 +180,9 @@ pub struct Bilan {
     pub horloge: Vec<(u32, u32)>,
     /// Gadgets d'opérateurs posés ou lancés pendant la manche
     pub gadgets: Vec<GadgetVu>,
+    /// PV regagnés par chaque équipe, quel que soit le soigneur (contrôle de `soins`)
+    #[serde(skip)]
+    pub rendus: [u32; 2],
 }
 
 
@@ -351,6 +358,7 @@ pub fn ecoule_a(horloge: &[(u32, u32)], tick: u32) -> Option<f64> {
 /// Joueurs d'une partie avant la fin de la première manche (replay en cours d'écriture)
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct Lobby {
+    pub mode: Option<&'static str>,
     pub partie: String,
     pub map: Option<String>,
     pub moi: Option<String>,
@@ -403,7 +411,7 @@ pub fn lobby(donnees: &[u8], m: &crate::replays_r6::Manche, partie: &str) -> Opt
             }
         })
         .collect();
-    Some(Lobby { partie: partie.into(), map: m.map.clone(), moi: m.moi.clone(), joueurs })
+    Some(Lobby { mode: m.mode(), partie: partie.into(), map: m.map.clone(), moi: m.moi.clone(), joueurs })
 }
 
 fn u16_a(b: &[u8], p: usize) -> Option<u16> {
@@ -758,12 +766,17 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
     let mut prec: HashMap<u32, u32> = HashMap::new();
     let mut mort_t: HashMap<String, u32> = HashMap::new();
     let mut coups: Vec<(u32, Coup)> = Vec::new();
+    let mut rendus = [0u32; 2];
     for (t, obj, v) in maj {
         let v = if v == MORT { 0 } else { v };
         let Some(vi) = acteurs.iter().position(|a| a.pv_obj == Some(obj)) else { continue };
         let victime = &acteurs[vi];
         let Some(avant) = prec.insert(obj, v).or(victime.pv_depart) else { continue };
         if v >= avant {
+            // PV regagnés en jeu (0 → plein : remise à neuf entre deux phases, pas un soin)
+            if avant > 0 && t >= f.tick(debut_evenements).unwrap_or(0) {
+                rendus[victime.equipe as usize & 1] += v - avant;
+            }
             continue;
         }
         let kill = feed.iter().find(|x| x.2 == victime.pseudo && x.0 + 5 >= t && x.0 < t + 400);
@@ -847,9 +860,13 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
             }
         }
     }
+    // Les soins vont à Doc, sauf si une Thunderbird soigne aussi la même équipe : on ne saurait plus qui a soigné
+    let operateur_de = |n: &str| m.joueurs.iter().find(|j| j.pseudo == n).and_then(|j| j.operateur.as_deref());
+    let soigneurs = |e: u8| acteurs.iter().filter(|a| a.equipe == e && matches!(operateur_de(&a.pseudo), Some("Doc" | "Thunderbird"))).count();
     let joueurs = acteurs
         .iter()
         .map(|a| JoueurDegats {
+            soins: if operateur_de(&a.pseudo) == Some("Doc") && soigneurs(a.equipe) == 1 { rendus[a.equipe as usize & 1] } else { 0 },
             pseudo: a.pseudo.clone(),
             profil: m.joueurs.iter().find(|j| j.pseudo == a.pseudo).map(|j| j.profil.clone()).unwrap_or_default(),
             lien: a.lien,
@@ -876,7 +893,7 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
     let horloge = horloge(&f);
     let corps: HashMap<String, u32> = acteurs.iter().filter_map(|a| Some((a.pseudo.clone(), a.corps?))).collect();
     let gadgets = gadgets(&f, &tr, m, &corps);
-    Some(Bilan { partie: String::new(), map: m.map.clone(), manche: m.manche, moi: m.moi.clone(), nous, eux, gagnee, attaque, joueurs, coups, feed, horloge, gadgets })
+    Some(Bilan { mode: m.mode(), partie: String::new(), map: m.map.clone(), manche: m.manche, moi: m.moi.clone(), nous, eux, gagnee, attaque, joueurs, coups, feed, horloge, gadgets, rendus })
 }
 
 /// Mètres → décimètres
