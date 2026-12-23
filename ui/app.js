@@ -2156,6 +2156,7 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.19.0': [{ icone: 'recherche', titre: 'Les adversaires repérés dès le début', texte: 'Tableau Ctrl+X : « À surveiller » avant la première manche, et « Smurf ? » pour un petit niveau avec un gros KD. Il faut le suivi activé.' }],
   '1.18.0': [
     { icone: 'courbe', titre: 'Les points de chaque partie', texte: 'Tracker → Historique : +23 ou −18 à côté du score, quand l\'app peut le savoir avec certitude.' },
     { icone: 'duo', titre: 'Ton rang solo/duo à l\'accueil', texte: 'Juste sous ton rang flex.' },

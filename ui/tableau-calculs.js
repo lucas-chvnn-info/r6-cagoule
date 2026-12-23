@@ -46,6 +46,16 @@ export function menace(ennemis, cumul) {
   return l[0]?.kills >= 3 && l[0].kills >= (l[1]?.kills || 0) + 2 ? l[0] : null;
 }
 
+const kdSaison = (s) => (s && s.kills + s.morts >= 100 ? ratio(s.kills, s.morts) : null);
+/** Avant la première manche : l'adversaire au KD de saison nettement au-dessus (1,3 au moins, 0,15 de plus que le suivant), sinon personne */
+export function favori(ennemis, ubisoft) {
+  const l = ennemis.map((j) => ({ pseudo: j.pseudo, kd: kdSaison(ubisoft[j.pseudo]) })).filter((x) => x.kd != null).sort((a, b) => b.kd - a.kd);
+  return l[0]?.kd >= 1.3 && l[0].kd >= (l[1]?.kd || 0) + 0.15 ? l[0] : null;
+}
+
+/** Petit niveau et gros KD : peut-être le deuxième compte d'un bon joueur. Un indice, pas une preuve. */
+export const petitCompte = (s) => !!s?.niveau && s.niveau < 100 && kdSaison(s) >= 1.4;
+
 /** Toi sur cette map, d'après ton historique (sans la partie en cours) : { gagnees, perdues }, null si jamais jouée */
 export function toiSur(parties, map, enCours) {
   const l = parties.filter((p) => p.map === map && p.partie !== enCours && p.resultat && p.resultat.nous !== p.resultat.eux), gagnees = l.filter((p) => p.resultat.nous > p.resultat.eux).length;

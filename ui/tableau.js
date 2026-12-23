@@ -1,6 +1,6 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
 // opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (barre rose).
-import { MODES, duel, empreinte, leursOperateurs, menace, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
+import { MODES, duel, empreinte, favori, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
 
 const { invoke } = window.__TAURI__.core;
 const esc = escOp;
@@ -101,10 +101,11 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
 
   const groupes = groupesDe(b, rencontres);
   // Marques posées sur la ligne d'un adversaire : le plus dangereux, et celui qui tombe souvent en premier
-  const danger = b.debut ? null : menace(b.joueurs.filter((j) => j.equipe !== (b.joueurs.find((x) => x.pseudo === b.moi)?.equipe ?? 0)), cumul);
+  const danger = b.debut ? favori(b.joueurs.filter((j) => j.equipe !== monEquipe), ubisoft) : menace(b.joueurs.filter((j) => j.equipe !== (b.joueurs.find((x) => x.pseudo === b.moi)?.equipe ?? 0)), cumul);
   const ouverture = b.debut ? null : premiersKills(manches);
   const tueur = (j) => (b.debut || j.equipe === monEquipe ? 0 : duel(manches, j.pseudo).morts);
-  const marques = (j) => `${tueur(j) >= 2 ? `<em class="marque rouge" title="${tueur(j)} fois dans cette partie">T'a tué ×${tueur(j)}</em>` : ''}${danger?.pseudo === j.pseudo ? '<em class="marque rouge">À surveiller</em>' : ''}${ouverture?.proie?.pseudo === j.pseudo ? `<em class="marque verte" title="Premier mort de la manche ${ouverture.proie.fois} fois">1er mort ×${ouverture.proie.fois}</em>` : ''}`;
+  const petit = (j) => j.equipe !== monEquipe && petitCompte(ubisoft[j.pseudo]);
+  const marques = (j) => `${petit(j) ? '<em class="marque jaune" title="Petit niveau et gros KD : peut-être un second compte">Smurf ?</em>' : ''}${tueur(j) >= 2 ? `<em class="marque rouge" title="${tueur(j)} fois dans cette partie">T'a tué ×${tueur(j)}</em>` : ''}${danger?.pseudo === j.pseudo ? '<em class="marque rouge">À surveiller</em>' : ''}${ouverture?.proie?.pseudo === j.pseudo ? `<em class="marque verte" title="Premier mort de la manche ${ouverture.proie.fois} fois">1er mort ×${ouverture.proie.fois}</em>` : ''}`;
   const sousLigne = (j) => {
     const r = rencontres[j.pseudo];
     if (!r || j.pseudo === b.moi) return j.pseudo === b.moi ? '<small>Toi</small>' : '';
@@ -160,9 +161,9 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   const [nous, eux] = [monEquipe, 1 - monEquipe].map((e) => niveauEquipe(b.joueurs.filter((j) => j.equipe === e), ubiOk ? ubisoft : {}));
   const paire = (nom, f) => `<div class="a">${nom}<b>${f(nous)}</b></div><div class="b">${nom}<b>${f(eux)}</b></div>`;
   const niveaux = (nous.rang && eux.rang ? paire('Rang moyen', (n) => logoRang(n.rang, n.saison, 20)) : '') + (nous.kd != null && eux.kd != null ? paire('KD moyen', (n) => n.kd.toFixed(2)) : '');
-  const totaux = `<div class="totaux">
+  const totaux = `<div class="totaux">${b.debut ? '' : `
     <div class="a">Kills<b>${total(monEquipe, 'k')}</b></div><div class="b">Kills<b>${total(1 - monEquipe, 'k')}</b></div>
-    <div class="a">Dégâts<b>${total(monEquipe, 'donnes')}</b></div><div class="b">Dégâts<b>${total(1 - monEquipe, 'donnes')}</b></div>${niveaux}</div>`;
+    <div class="a">Dégâts<b>${total(monEquipe, 'donnes')}</b></div><div class="b">Dégâts<b>${total(1 - monEquipe, 'donnes')}</b></div>`}${niveaux}</div>`;
 
   // Ce qui aide pour la manche suivante
   const suite = b.debut ? null : prochaine(manches), infos = [];
@@ -183,7 +184,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
 
   cadre.innerHTML = `${haut(`${mode}${esc(b.map || '')} · ${b.debut ? 'Début de partie' : `Manche ${b.manche}`}`)}
     ${equipe(monEquipe, 'nous', b.nous)}
-    <div class="milieu"><div class="manches">${chips}</div>${totaux}</div>
+    ${b.debut && !niveaux ? '' : `<div class="milieu"><div class="manches">${chips}</div>${totaux}</div>`}
     ${infos.length ? `<div class="infos">${infos.join('')}</div>` : ''}
     ${equipe(1 - monEquipe, 'eux', b.eux)}
     <div class="pied">D'après les replays de la partie : mis à jour à chaque fin de manche.${ubiOk

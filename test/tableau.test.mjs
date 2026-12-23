@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { duel, empreinte, leursOperateurs, menace, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
+import { duel, empreinte, favori, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
 
 const m = (manche, attaque, nous, eux, ops = []) => ({ mode: 'flex', manche, attaque, nous, eux, moi: 'moi', joueurs: [{ pseudo: 'moi', equipe: 1, operateur: 'Ash' }, ...ops.map((operateur, i) => ({ pseudo: 'e' + i, equipe: 0, operateur }))] });
 
@@ -80,4 +80,19 @@ test("empreinte : l'ordre des clés ne compte pas, celui des listes oui", () => 
   assert.equal(empreinte({ a: 1, b: { c: 2, d: null } }), empreinte({ b: { d: null, c: 2 }, a: 1 }));
   assert.notEqual(empreinte([1, 2]), empreinte([2, 1]));
   assert.notEqual(empreinte({ a: null }), empreinte({}));
+});
+
+test('début de partie : le KD de saison désigne un adversaire seulement s\'il se détache', () => {
+  const e = ['a', 'b', 'c'].map((pseudo) => ({ pseudo })), st = (kills, morts) => ({ kills, morts });
+  assert.equal(favori(e, { a: st(150, 100), b: st(120, 100), c: st(30, 2) }).pseudo, 'a');
+  assert.equal(favori(e, { a: st(150, 100), b: st(140, 100) }), null);
+  assert.equal(favori(e, { a: st(120, 100), b: null }), null);
+  assert.equal(favori(e, {}), null);
+});
+test('petit compte : petit niveau, gros KD et assez de duels', () => {
+  assert.equal(petitCompte({ niveau: 60, kills: 160, morts: 100 }), true);
+  assert.equal(petitCompte({ niveau: 160, kills: 160, morts: 100 }), false);
+  assert.equal(petitCompte({ niveau: 60, kills: 20, morts: 5 }), false);
+  assert.equal(petitCompte({ niveau: 0, kills: 160, morts: 100 }), false);
+  assert.equal(petitCompte(null), false);
 });
