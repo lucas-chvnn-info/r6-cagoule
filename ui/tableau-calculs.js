@@ -52,3 +52,18 @@ export function tesMeilleurs(parties, map, attaque) {
   const note = (o) => (o.kills + 4 * base) / (o.morts + 4);
   return grouper(camp.filter((m) => m.map === map), (m) => m.op).filter((o) => o.manches >= 3).sort((a, b) => note(b) - note(a)).slice(0, 3).map((o) => ({ nom: o.nom, kd: ratio(o.kills, o.morts), manches: o.manches }));
 }
+
+/** Première mort de chaque manche : { nous, eux } = premiers kills de chaque équipe, { proie } = l'adversaire tombé en premier
+ *  au moins 2 fois, et plus souvent que les autres : { pseudo, fois }, sinon null */
+export function premiersKills(manches) {
+  let nous = 0, eux = 0;
+  const premiers = new Map();
+  for (const m of manches) {
+    const moi = m.joueurs.find((j) => j.pseudo === m.moi), mort = [...(m.feed || [])].sort((a, b) => a[0] - b[0])[0]?.[1], lui = m.joueurs.find((j) => j.pseudo === mort);
+    if (!moi || !lui) continue;
+    if (lui.equipe === moi.equipe) eux++;
+    else { nous++; premiers.set(mort, (premiers.get(mort) || 0) + 1); }
+  }
+  const [un, deux] = [...premiers].sort((a, b) => b[1] - a[1]);
+  return { nous, eux, proie: un && un[1] >= 2 && un[1] > (deux?.[1] || 0) ? { pseudo: un[0], fois: un[1] } : null };
+}

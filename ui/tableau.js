@@ -1,6 +1,6 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
 // opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (barre rose).
-import { MODES, leursOperateurs, menace, prochaine, rangPour, tesMeilleurs, toiSur } from './tableau-calculs.js';
+import { MODES, leursOperateurs, menace, premiersKills, prochaine, rangPour, tesMeilleurs, toiSur } from './tableau-calculs.js';
 
 const { invoke } = window.__TAURI__.core;
 const esc = escOp;
@@ -100,6 +100,10 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   }
 
   const groupes = groupesDe(b, rencontres);
+  // Marques posées sur la ligne d'un adversaire : le plus dangereux, et celui qui tombe souvent en premier
+  const danger = b.debut ? null : menace(b.joueurs.filter((j) => j.equipe !== (b.joueurs.find((x) => x.pseudo === b.moi)?.equipe ?? 0)), cumul);
+  const ouverture = b.debut ? null : premiersKills(manches);
+  const marques = (j) => `${danger?.pseudo === j.pseudo ? '<em class="marque rouge">À surveiller</em>' : ''}${ouverture?.proie?.pseudo === j.pseudo ? `<em class="marque verte" title="Premier mort de la manche ${ouverture.proie.fois} fois">1er mort ×${ouverture.proie.fois}</em>` : ''}`;
   const sousLigne = (j) => {
     const r = rencontres[j.pseudo];
     if (!r || j.pseudo === b.moi) return j.pseudo === b.moi ? '<small>Toi</small>' : '';
@@ -121,7 +125,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
     const v = (x, cl = '') => `<div class="v ${cl}${x ? '' : ' zero'}">${x ?? '–'}</div>`;
     const cliquable = ubisoft[j.pseudo] !== null && j.pseudo !== b.moi;
     return `<div class="joueur${j.pseudo === b.moi ? ' toi' : ''}${cliquable ? ' cliquable' : ''}" data-pseudo="${esc(j.pseudo)}">${barre}${icone(j.operateur)}
-      <div class="nom"><b>${esc(j.pseudo)}</b>${sousLigne(j)}</div>
+      <div class="nom"><b class="ligne-nom"><span>${esc(j.pseudo)}</span>${marques(j)}</b>${sousLigne(j)}</div>
       ${v(c.score)}
       <div class="v kda">${c.k}<span>/</span>${c.d}<span>/</span>${c.a}</div>
       <div class="v${c.k ? '' : ' zero'}">${c.k ? Math.round((100 * c.hs) / c.k) + ' %' : '–'}</div>
@@ -160,11 +164,11 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
     <div class="a">Dégâts<b>${total(monEquipe, 'donnes')}</b></div><div class="b">Dégâts<b>${total(1 - monEquipe, 'donnes')}</b></div>${niveaux}</div>`;
 
   // Ce qui aide pour la manche suivante
-  const suite = b.debut ? null : prochaine(manches), eux2 = b.joueurs.filter((j) => j.equipe !== monEquipe), danger = b.debut ? null : menace(eux2, cumul), infos = [];
+  const suite = b.debut ? null : prochaine(manches), infos = [];
   if (suite) infos.push(`<div><small>Manche ${suite.manche}</small><b>${suite.attaque == null ? 'prolongation' : suite.attaque ? 'tu attaques' : 'tu défends'}</b></div>`);
   const prises = suite && suite.attaque != null ? leursOperateurs(manches, suite.attaque).slice(0, 6) : [];
   if (prises.length) infos.push(`<div><small>${suite.attaque ? 'Leurs défenseurs' : 'Leurs attaquants'}</small>${prises.map((o) => `${icone(o.nom)}<small>×${o.fois}</small>`).join('')}</div>`);
-  if (danger) infos.push(`<div><small>À surveiller</small><b class="menace">${esc(danger.pseudo)}</b><small>${danger.kills} kills</small></div>`);
+  if (ouverture && ouverture.nous + ouverture.eux >= 2) infos.push(`<div title="Qui prend le premier kill des manches : vous – eux"><small>Premiers kills</small><b>${ouverture.nous} – ${ouverture.eux}</b></div>`);
   // Toi sur cette map ; en début de partie, tes meilleurs opérateurs des deux camps, puis ceux du camp qui arrive
   const bilanMap = toiSur(histo.parties, b.map, b.partie), camps = b.debut ? [true, false] : suite && suite.attaque != null ? [suite.attaque] : [];
   if (bilanMap && b.debut) infos.push(`<div><small>Toi ici</small><b>${bilanMap.gagnees} – ${bilanMap.perdues}</b></div>`);

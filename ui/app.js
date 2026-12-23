@@ -2155,6 +2155,7 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.13.0': [{ icone: 'courbe', titre: 'Premiers kills', texte: 'Dans le tableau Ctrl+X : qui ouvre les manches, et l\'adversaire qui tombe souvent en premier.' }],
   '1.12.0': [
     { icone: 'duo', titre: 'Flex et solo/duo séparés', texte: 'Dans le tracker, choisis un classement : points, KD, maps, opérateurs et historique suivent.' },
     { icone: 'courbe', titre: 'Tes deux rangs', texte: 'Ton rang solo/duo à côté du rang flex, et dans le tableau Ctrl+X celui du classement joué.' },

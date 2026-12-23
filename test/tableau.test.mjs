@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { leursOperateurs, menace, prochaine, rangPour, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
+import { leursOperateurs, menace, premiersKills, prochaine, rangPour, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
 
 const m = (manche, attaque, nous, eux, ops = []) => ({ manche, attaque, nous, eux, moi: 'moi', joueurs: [{ pseudo: 'moi', equipe: 1, operateur: 'Ash' }, ...ops.map((operateur, i) => ({ pseudo: 'e' + i, equipe: 0, operateur }))] });
 
@@ -43,4 +43,11 @@ test('tes meilleurs opérateurs : bon camp, bonne map, au moins 3 manches', () =
   const l = [partie('a', 'Bank', 4, 1, [d('Ash', 2, true), d('Ash', 2, true), d('Ash', 1, false), d('Ace', 0, true), d('Ace', 1, true), d('Ace', 0, true), d('Fuze', 5, false), d('Doc', 3, false, false)]), partie('b', 'Villa', 4, 1, [d('Fuze', 5, false), d('Fuze', 5, false)])];
   assert.deepEqual(tesMeilleurs(l, 'Bank', true), [{ nom: 'Ash', kd: 2.5, manches: 3 }, { nom: 'Ace', kd: 1 / 3, manches: 3 }]);
   assert.deepEqual(tesMeilleurs([], 'Bank', true), []);
+});
+
+test('premiers kills : la plus ancienne mort de la manche, et la proie si elle se détache', () => {
+  const joueurs = [{ pseudo: 'moi', equipe: 1 }, { pseudo: 'a', equipe: 0 }, { pseudo: 'b', equipe: 0 }], f = (...feed) => ({ moi: 'moi', joueurs, feed });
+  assert.deepEqual(premiersKills([f([90, 'moi'], [40, 'a']), f([10, 'a']), f([5, 'moi'], [9, 'b']), f()]), { nous: 2, eux: 1, proie: { pseudo: 'a', fois: 2 } });
+  assert.equal(premiersKills([f([1, 'a']), f([1, 'a']), f([1, 'b']), f([1, 'b'])]).proie, null);
+  assert.deepEqual(premiersKills([]), { nous: 0, eux: 0, proie: null });
 });
