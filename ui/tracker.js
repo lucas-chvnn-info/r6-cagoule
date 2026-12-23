@@ -161,6 +161,26 @@ export const duMode = (parties, mode) => (mode ? parties.filter((p) => p.mode ==
 /** Points d'un classement : ceux du solo/duo, sinon ceux de la flex */
 export const pointsDuMode = (points, mode) => points.filter((p) => !!p.solo === (mode === 'solo_duo'));
 
+/** Une manche dure au moins ça : sert à savoir si une partie était finie à un moment donné */
+const MANCHE_MS = 3 * 6e4;
+/** Points gagnés ou perdus à chaque partie classée : Map partie → écart. Ubisoft ne le donne pas : c'est l'écart entre deux relevés,
+ *  gardé seulement s'il n'y a qu'une partie possible entre les deux et que le signe va avec le résultat. */
+export function gains(parties, points) {
+  const out = new Map(), finies = parties.filter((p) => ['flex', 'solo_duo', 'classee'].includes(p.mode) || !p.mode)
+    .map((p) => ({ p, fin: p.date_ms + Math.max(0, (p.resultat ? p.resultat.nous + p.resultat.eux : 1) - 1) * MANCHE_MS }));
+  for (const mode of ['flex', 'solo_duo']) {
+    const l = pointsDuMode(points, mode).sort((a, b) => a.ms - b.ms);
+    for (let i = 1; i < l.length; i++) {
+      const [a, b] = [l[i - 1], l[i]];
+      if (a.saison !== b.saison) continue;
+      const entre = finies.filter((x) => x.fin > a.ms && x.fin <= b.ms && (x.p.mode === mode || !['flex', 'solo_duo'].includes(x.p.mode)));
+      const ecart = b.points - a.points, p = entre[0]?.p;
+      if (entre.length === 1 && p.mode === mode && ecart && connue(p.resultat) && gagnee(p.resultat) === ecart > 0) out.set(p.partie, ecart);
+    }
+  }
+  return out;
+}
+
 /** Même forme que r6_bilan (moteur), mais pour n'importe quelle liste de parties */
 export function bilanDe(parties) {
   const ligne = (nom) => ({ nom, jouees: 0, connues: 0, gagnees: 0, kills: 0, morts: 0, manches: 0 });

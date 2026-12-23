@@ -130,3 +130,19 @@ test('dégâts et soins : seulement les manches où ils sont notés', async () =
   const t = total([{ kills: 1, mort: true, degats: 120, soins: 60 }, { kills: 0, mort: true, degats: 0 }, { kills: 2, mort: false }]);
   assert.deepEqual([t.manches, t.suivies, t.degats, t.soins], [3, 2, 120, 60]);
 });
+
+test('points par partie : seulement quand une seule partie explique le changement', async () => {
+  const { gains } = await import('../ui/tracker.js');
+  const min = 6e4, p = (partie, debut, nous, eux, mode = 'flex') => ({ partie, mode, date_ms: debut * min, resultat: { nous, eux } });
+  const x = (ms, points, solo = false) => ({ ms: ms * min, saison: 43, points, solo });
+  const parties = [p('a', 10, 4, 0), p('duo', 12, 0, 4, 'solo_duo'), p('b', 40, 1, 4), p('c', 70, 4, 2), p('d', 100, 4, 1), p('e', 130, 4, 3), p('f', 170, 4, 1)];
+  // a : relevé au début de b, avant sa fin ; b ; c et d ensemble : rien ; e : signe contraire, rien
+  const g = gains(parties, [x(0, 3000), x(42, 3025), x(69, 3005), x(120, 3050), x(160, 3030), x(5, 2000, true), x(60, 1980, true)]);
+  assert.deepEqual([...g].sort(), [['a', 25], ['b', -20], ['duo', -20]]);
+});
+test('points par partie : un mode incertain au milieu, ou une autre saison, et rien n\'est dit', async () => {
+  const { gains } = await import('../ui/tracker.js');
+  const a = { partie: 'a', mode: 'flex', date_ms: 10, resultat: { nous: 1, eux: 0 } }, b = { partie: 'b', mode: 'classee', date_ms: 20, resultat: { nous: 1, eux: 0 } };
+  assert.equal(gains([a, b], [{ ms: 0, saison: 1, points: 1 }, { ms: 30, saison: 1, points: 9 }]).size, 0);
+  assert.equal(gains([a], [{ ms: 0, saison: 1, points: 1 }, { ms: 30, saison: 2, points: 9 }]).size, 0);
+});

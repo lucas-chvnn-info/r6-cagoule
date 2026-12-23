@@ -3,7 +3,7 @@ import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
 import { creerVue3d, chargerPlan, slug } from './vue3d.js';
 import { ouvrirRevoir } from './revoir3d.js';
-import { clipsDe, duMode, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
+import { clipsDe, duMode, gains, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
 import { MODES } from './tableau-calculs.js';
 import { calendrierHtml, cartesMaps, comparaison, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
@@ -330,7 +330,8 @@ function afficherRang() {
       <svg viewBox="-14 -14 148 148" aria-hidden="true"><circle cx="60" cy="60" r="70" class="hud-graduations"/><path d="M60 -4 A64 64 0 0 1 124 60 M60 124 A64 64 0 0 1 -4 60" class="hud-arcs"/><circle cx="60" cy="60" r="52" class="ac-fond"/><circle cx="60" cy="60" r="52" class="ac-valeur" pathLength="100" stroke-dasharray="${Math.round(part * 100)} 100"/></svg>
       ${logoRang(s?.rang || 0, s?.saison || 0, 78)}</button>
     <strong class="ac-rang-nom">${s ? nomRang(s.rang, s.saison) : esc(c.pseudo)}</strong>
-    <span class="discret">${s ? `${s.rang ? `${s.points} points · ` : ''}${esc(c.pseudo)}` : accueil.statsLe ? 'Stats indisponibles pour l\'instant' : 'Chargement des stats…'}</span>
+    <span class="discret">${s ? `${s.rang ? `${s.points} points${s.solo_duo?.rang ? ' en flex' : ''} · ` : ''}${esc(c.pseudo)}` : accueil.statsLe ? 'Stats indisponibles pour l\'instant' : 'Chargement des stats…'}</span>
+    ${s?.solo_duo?.rang ? `<span class="ac-duo" title="Rang solo/duo · ${s.solo_duo.points} points">${logoRang(s.solo_duo.rang, s.saison, 22)}${nomRang(s.solo_duo.rang, s.saison)} en solo/duo</span>` : ''}
     ${s ? `<div class="ac-trio"><div><b>${s.morts ? (s.kills / s.morts).toFixed(2) : '–'}</b><small>KD</small></div><div><b>${parts ? Math.round((100 * s.victoires) / parts) : '–'}<i>%</i></b><small>victoires</small></div><div><b>${parts}</b><small>parties</small></div></div>` : ''}`;
 }
 $('#ac-rang').addEventListener('click', (e) => {
@@ -2155,6 +2156,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.18.0': [
+    { icone: 'courbe', titre: 'Les points de chaque partie', texte: 'Tracker → Historique : +23 ou −18 à côté du score, quand l\'app peut le savoir avec certitude.' },
+    { icone: 'duo', titre: 'Ton rang solo/duo à l\'accueil', texte: 'Juste sous ton rang flex.' },
+  ],
   '1.17.0': [{ icone: 'courbe', titre: 'Dégâts et soins par manche', texte: 'Tracker → Opérateurs et Maps : tes dégâts moyens, et les PV que tu rends avec Doc. Ça se remplit à partir de maintenant.' }],
   '1.16.0': [
     { icone: 'courbe', titre: 'Flex et solo/duo côte à côte', texte: 'Tracker → Résumé : tes victoires, ton KD et tes kills dans chaque classement.' },
@@ -2582,6 +2587,7 @@ async function afficherHistorique(c, demande) {
   const replays = new Set(await invoke('r6_replays').catch(() => []));
   if (tk.ouverte && !clipsListe.length) tk.clipsTous = await invoke('clips_liste').then(avecImages).catch(() => []);
   if (demande !== r6.demande) return;
+  const ecarts = c.moi ? gains(tk.toutes, tk.points || []) : new Map(), points = (p) => { const e = ecarts.get(p.partie); return e ? ` <small class="tk-gain ${e > 0 ? 'plus' : 'moins'}" title="Points classés">${e > 0 ? '+' : '−'}${Math.abs(e)}</small>` : ''; };
   const bouton3d = (p) => (replays.has(p.partie) ? `<button class="petit r6-3d" data-revoir="${esc(p.partie)}" data-titre="${esc(`${p.map || 'Rainbow Six'} · ${datePartieR6(p.date_ms)}`)}" title="Revoir cette partie en 3D"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>3D</button>` : '<span></span>');
   const ligne = (p) => {
     const r = p.resultat;
@@ -2594,7 +2600,7 @@ async function afficherHistorique(c, demande) {
       const complet = r && !r.partiel;
       const ouverte = p.partie === tk.ouverte;
       return `<div class="r6-partie ${issue}" data-detail="${esc(p.partie)}" title="Voir le détail"><button class="tk-ouvrir" aria-expanded="${ouverte}" aria-label="Détail de la partie">${date}</button>${carte}
-        <b>${r ? `${r.nous} – ${r.eux}` : ''}</b><span>${complet ? `${r.kills} / ${r.morts} / ${r.assists}` : ''}</span>
+        <b>${r ? `${r.nous} – ${r.eux}` : ''}${points(p)}</b><span>${complet ? `${r.kills} / ${r.morts} / ${r.assists}` : ''}</span>
         <span>${complet ? r.degats + ' dégâts' : ''}</span><span class="r6-ops">${ops}</span>${bouton3d(p)}</div>${ouverte ? `<div class="tk-detail">${detailPartie(p)}${clipsHtml(p)}</div>` : ''}`;
     }
     const lui = p.joueurs.find((j) => j.profil === c.profil.toLowerCase());

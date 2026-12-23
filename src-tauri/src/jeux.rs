@@ -143,6 +143,19 @@ pub fn rafraichir_ubisoft(app: &AppHandle, joueurs: Vec<(String, String)>) {
     });
 }
 
+/// Après le jeu : un dernier relevé de tes points, sinon ceux de la dernière partie ne seraient vus qu'à la prochaine.
+/// Un peu plus de 4 min après, pour que tes stats gardées en cache soient périmées.
+fn relever_points(app: &AppHandle) {
+    let app = app.clone();
+    let _ = thread::Builder::new().name("points".into()).spawn(move || {
+        thread::sleep(Duration::from_secs(250));
+        let compte = app.state::<Arc<Etat>>().rencontres.lock().unwrap().comptes().into_iter().next();
+        if let Some(c) = compte {
+            rafraichir_ubisoft(&app, vec![(c.profil, c.pseudo)]);
+        }
+    });
+}
+
 #[derive(Serialize, Clone)]
 pub struct InfoJeu {
     pub nom: String,
@@ -206,7 +219,11 @@ fn verifier(app: &AppHandle) -> bool {
     match pid_en_cours {
         Some(pid) => {
             if !procs.iter().any(|p| p.pid == pid) {
+                let r6 = etat.session.lock().unwrap().as_ref().is_some_and(|s| est_exe_r6(&s.exe));
                 terminer(app, &etat);
+                if r6 {
+                    relever_points(app);
+                }
                 return false;
             }
             lancer_clips_si_besoin(app, &etat, pid);
