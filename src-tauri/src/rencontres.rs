@@ -119,7 +119,7 @@ impl Rencontres {
         let pos = match self.parties.iter().position(|p| p.partie == partie) {
             Some(i) => i,
             None => {
-                self.parties.push(PartieVue { partie: partie.into(), date_ms, moi: mien, moi_pseudo: moi.pseudo.clone(), joueurs: vec![], map: m.map.clone(), mode: m.mode().map(String::from), resultat: None });
+                self.parties.push(PartieVue { partie: partie.into(), date_ms, moi: mien, moi_pseudo: moi.pseudo.clone(), joueurs: vec![], map: m.map.clone(), mode: None, resultat: None });
                 if self.parties.len() > MAX_PARTIES {
                     self.parties.sort_by_key(|p| p.date_ms);
                     self.parties.drain(..self.parties.len() - MAX_PARTIES);
@@ -133,8 +133,9 @@ impl Rencontres {
             p.map = m.map.clone();
             change = true;
         }
-        if p.mode.is_none() && m.mode().is_some() {
-            p.mode = m.mode().map(String::from);
+        // « autre » : mode lu mais inconnu, pour ne pas relire le replay à chaque fois
+        if p.mode.is_none() {
+            p.mode = Some(m.mode().unwrap_or("autre").into());
             change = true;
         }
         for j in joueurs {
@@ -439,8 +440,8 @@ impl Rencontres {
     }
 }
 
-/// Parties des dossiers « MatchReplay » à relire : pas encore dans l'historique, ou sans résultat.
-/// (dossier du match, premier replay, dernier replay, date, déjà connue)
+/// Parties des dossiers « MatchReplay » à relire : pas encore dans l'historique, ou sans résultat, ou sans mode de jeu.
+/// (dossier du match, premier replay, dernier replay, date, joueurs et mode déjà connus)
 pub fn parties_a_relire(dossiers: &[PathBuf], connues: &Rencontres) -> Vec<(String, PathBuf, PathBuf, u64, bool)> {
     let mut out = Vec::new();
     for d in dossiers {
@@ -448,7 +449,9 @@ pub fn parties_a_relire(dossiers: &[PathBuf], connues: &Rencontres) -> Vec<(Stri
         for partie in liste.flatten().filter(|e| e.path().is_dir()) {
             let nom = partie.file_name().to_string_lossy().to_string();
             let connue = connues.parties.iter().find(|p| p.partie == nom);
-            if connue.is_some_and(|p| p.resultat.is_some()) {
+            // Le mode de jeu manque aux parties notées avant la 1.9 : relues une fois si le replay est encore là
+            let complete = connue.is_some_and(|p| p.mode.is_some());
+            if complete && connue.is_some_and(|p| p.resultat.is_some()) {
                 continue;
             }
             let Ok(fichiers) = std::fs::read_dir(partie.path()) else { continue };
@@ -465,7 +468,7 @@ pub fn parties_a_relire(dossiers: &[PathBuf], connues: &Rencontres) -> Vec<(Stri
                 .ok()
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .map_or(0, |d| d.as_millis() as u64);
-            out.push((nom, premier, dernier, date, connue.is_some()));
+            out.push((nom, premier, dernier, date, complete));
         }
     }
     out.sort_by_key(|x| x.3);

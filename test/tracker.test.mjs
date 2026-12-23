@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bilanDe, classement, comparer, courbePoints, dansPeriode, fiche, manchesJouees, parMoment, progression, records, series, joueEn, calendrier, rivaux, face, prochainRang } from '../ui/tracker.js';
+import { duMode, pointsDuMode, bilanDe, classement, comparer, courbePoints, dansPeriode, fiche, manchesJouees, parMoment, progression, records, series, joueEn, calendrier, rivaux, face, prochainRang } from '../ui/tracker.js';
 
 const p = (quand, nous, eux, kills = 5, morts = 5, plus = {}) => ({ partie: quand, date_ms: new Date(quand).getTime(), map: 'Bank', resultat: { manches: nous + eux, nous, eux, kills, morts, degats: kills * 100, ...plus } });
 const jours = (n, f) => Array.from({ length: n }, (_, i) => f(`2026-12-${String(i + 1).padStart(2, '0')}T20:00`, i));
@@ -94,4 +94,11 @@ test('prochain rang : points manquants, victoires estimées sur les gains habitu
 test('face à un joueur : ensemble et contre, sans tenir compte de la casse du profil', () => {
   const x = (avec, nous, eux) => ({ joueurs: [{ profil: 'abc', avec }], resultat: nous == null ? null : { nous, eux } });
   assert.deepEqual(face([x(true, 4, 1), x(true, 1, 4), x(false, 4, 2), x(false, null), { joueurs: [] }], 'ABC'), { avec: { parties: 2, jouees: 2, gagnees: 1 }, contre: { parties: 2, jouees: 1, gagnees: 1 } });
+});
+
+test('classement : parties et points de la flex et du solo/duo séparés', () => {
+  const l = [{ mode: 'flex' }, { mode: 'solo_duo' }, { mode: 'classee' }, {}];
+  assert.deepEqual([duMode(l, '').length, duMode(l, 'flex').length, duMode(l, 'solo_duo').length], [4, 1, 1]);
+  const pts = [{ points: 1 }, { points: 2, solo: true }];
+  assert.deepEqual([pointsDuMode(pts, '')[0].points, pointsDuMode(pts, 'solo_duo')[0].points], [1, 2]);
 });

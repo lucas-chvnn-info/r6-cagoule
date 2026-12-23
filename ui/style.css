@@ -1428,3 +1428,5 @@ button.tk-op:hover:not(:disabled) { background: var(--fond); box-shadow: none; }
 .tk-rival { display: grid; grid-template-columns: 1fr 90px 90px; align-items: center; gap: 12px; width: 100%; padding: 7px 10px; text-align: left; border: 0; border-radius: 8px; background: none; box-shadow: none; font-weight: 400; } .tk-rival:hover:not(:disabled) { background: var(--fond); box-shadow: none; }
 .tk-rival strong, .tk-rival small { display: block; } .tk-rival small { color: var(--discret); } .tk-rival > b, .tk-rival > span:last-child { text-align: right; font-variant-numeric: tabular-nums; } .tk-rival .plus { color: var(--vert); } .tk-rival .moins { color: var(--rouge); }
 .tk-faits > :last-child:nth-child(odd) { grid-column: 1 / -1; } .tk-face { margin-top: 14px; }
+
+.tk-filtres { display: flex; flex-wrap: wrap; gap: 8px 18px; } .tk-filtres[hidden] { display: none; }

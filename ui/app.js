@@ -3,7 +3,8 @@ import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
 import { creerVue3d, chargerPlan, slug } from './vue3d.js';
 import { ouvrirRevoir } from './revoir3d.js';
-import { bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
+import { duMode, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
+import { MODES } from './tableau-calculs.js';
 import { calendrierHtml, cartesMaps, comparaison, detailPartie, dessinerCourbe, faceHtml, faitsMarquants, ficheHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
 import { aRevoir, filtrer, issue as issuePartie } from './parties.js';
@@ -2154,6 +2155,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.12.0': [
+    { icone: 'duo', titre: 'Flex et solo/duo séparés', texte: 'Dans le tracker, choisis un classement : points, KD, maps, opérateurs et historique suivent.' },
+    { icone: 'courbe', titre: 'Tes deux rangs', texte: 'Ton rang solo/duo à côté du rang flex, et dans le tableau Ctrl+X celui du classement joué.' },
+  ],
   '1.10.0': [{ icone: 'courbe', titre: 'Tes meilleurs opérateurs, en pleine partie', texte: 'Dans le tableau Ctrl+X : ton bilan sur la map et tes 3 meilleurs opérateurs pour le camp qui arrive.' }],
   '1.9.0': [
     { icone: 'courbe', titre: 'Le tableau Ctrl+X te prépare', texte: 'Ton prochain camp, les opérateurs que les adversaires jouent de ce côté, et le joueur à surveiller.' },
@@ -2369,7 +2374,7 @@ async function afficherProfilR6() {
       ${tuile('Pic de la saison', rang(s.pic_saison))}
       ${tuile('Pic', rang(Math.max(s.pic_general, s.pic_saison)), 'Meilleur rang vu par R6 Cagoule')}
       ${tuile('KD', s.morts ? (s.kills / s.morts).toFixed(2) : '–', `${s.kills} kills · ${s.morts} morts`)}
-      ${tuile('Victoires', parts ? Math.round((100 * s.victoires) / parts) + ' %' : '–', `${parts} partie${parts > 1 ? 's' : ''} ${s.classe ? 'classées' : 'rapides'}`)}
+      ${tuile('Victoires', parts ? Math.round((100 * s.victoires) / parts) + ' %' : '–', `${parts} partie${parts > 1 ? 's' : ''} ${s.classe ? (s.solo_duo ? 'en flex' : 'classées') : 'rapides'}`)}
     </div>` : ''}
     ${note ? `<p class="discret r6-note">${esc(note)}</p>` : ''}`;
   // Un autre joueur : votre bilan, puis ses chiffres face aux tiens
@@ -2400,12 +2405,12 @@ async function afficherProfilR6() {
   }
   if (c.moi && s) {
     tk.points = await invoke('r6_points', { profil: c.profil }).catch(() => tk.points);
-    if (demande === r6.demande) afficherProgres();
+    if (demande === r6.demande) appliquerPeriode();
   }
 }
 
 /* ---------- Tracker : onglets, progression, fiches, historique ---------- */
-const tk = { onglet: 'resume', mesure: '', camp: '', jours: '', toutes: [], parties: [], points: [], manches: [], lieux: [], map: '', op: '', tri: 'manches', vues: 20, ouverte: '' };
+const tk = { onglet: 'resume', mesure: '', camp: '', jours: '', mode: '', toutes: [], parties: [], points: [], manches: [], lieux: [], map: '', op: '', tri: 'manches', vues: 20, ouverte: '' };
 const TK_SECTIONS = ['progres', 'coach', 'impact', 'temps', 'calendrier', 'saisons', 'maps', 'chaleur', 'operateurs', 'historique', 'potes', 'duos', 'rivaux'];
 function viderTracker() {
   r6.demande++;
@@ -2418,7 +2423,7 @@ function choisirOngletTracker(nom) {
   const moi = !!r6.choisi?.moi;
   tk.onglet = nom;
   $('#r6-barre-onglets').hidden = !moi;
-  $('#tk-periode').hidden = nom === 'joueurs';
+  $('.tk-filtres').hidden = nom === 'joueurs';
   document.querySelectorAll('#r6-onglets [data-tk]').forEach((b) => { b.classList.toggle('actif', b.dataset.tk === nom); b.setAttribute('aria-selected', b.dataset.tk === nom); });
   document.querySelectorAll('[data-tk-panneau]').forEach((p) => (p.hidden = moi ? p.dataset.tkPanneau !== nom : !['resume', 'parties'].includes(p.dataset.tkPanneau)));
   if (!moi || nom !== 'maps') fermerChaleur();
@@ -2437,7 +2442,12 @@ $('#r6-onglets').addEventListener('click', (e) => {
 /** Toutes les vues du tracker se recalculent sur la période choisie */
 function appliquerPeriode() {
   const c = r6.choisi, moi = !!c?.moi;
-  tk.parties = moi ? dansPeriode(tk.toutes, tk.jours) : tk.toutes;
+  // Choix du classement : seulement si tu as des parties dans les deux
+  const deux = moi && ['flex', 'solo_duo'].every((x) => tk.toutes.some((p) => p.mode === x)) || (moi && tk.points.some((p) => p.solo));
+  if (!deux) tk.mode = '';
+  $('#tk-mode').hidden = !deux;
+  document.querySelectorAll('#tk-mode button').forEach((b) => { b.classList.toggle('actif', b.dataset.mode === tk.mode); b.setAttribute('aria-pressed', b.dataset.mode === tk.mode); });
+  tk.parties = moi ? duMode(dansPeriode(tk.toutes, tk.jours), tk.mode) : tk.toutes;
   tk.manches = moi ? manchesJouees(tk.parties) : [];
   document.querySelectorAll('#tk-periode button').forEach((b) => { b.classList.toggle('actif', b.dataset.jours === tk.jours); b.setAttribute('aria-pressed', b.dataset.jours === tk.jours); });
   // Calendrier et rivaux : toujours sur tout l'historique
@@ -2454,7 +2464,7 @@ function appliquerPeriode() {
 }
 function lieuxDePeriode() {
   const dedans = new Set(tk.parties.map((p) => p.partie));
-  chaleur.manches = tk.jours ? tk.lieux.filter((m) => dedans.has(m.partie)) : tk.lieux;
+  chaleur.manches = tk.jours || tk.mode ? tk.lieux.filter((m) => dedans.has(m.partie)) : tk.lieux;
 }
 $('#tk-periode').addEventListener('click', (e) => {
   const b = e.target.closest('[data-jours]');
@@ -2465,19 +2475,29 @@ $('#tk-periode').addEventListener('click', (e) => {
   montrerChaleur(true);
 });
 
+$('#tk-mode').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-mode]');
+  if (!b || b.dataset.mode === tk.mode) return;
+  tk.mode = b.dataset.mode;
+  tk.vues = 20;
+  appliquerPeriode();
+  montrerChaleur(true);
+});
+
 function afficherProgres() {
-  const zone = $('#r6-progres'), c = r6.choisi?.moi ? courbePoints(dansPeriode(tk.points.map((p) => ({ ...p, date_ms: p.ms })), tk.jours)) : null, l = r6.choisi?.moi ? progression(tk.parties) : [];
+  const points = pointsDuMode(tk.points, tk.mode);
+  const zone = $('#r6-progres'), c = r6.choisi?.moi ? courbePoints(dansPeriode(points.map((p) => ({ ...p, date_ms: p.ms })), tk.jours)) : null, l = r6.choisi?.moi ? progression(tk.parties) : [];
   const possibles = { points: !!c && c.points.length > 1, kd: l.length > 1, victoires: l.length > 1 };
   zone.hidden = !Object.values(possibles).some(Boolean);
   verifierVide();
   if (zone.hidden) return;
   const m = possibles[tk.mesure] ? tk.mesure : Object.keys(possibles).find((x) => possibles[x]);
-  $('#tk-mesures').querySelectorAll('button').forEach((b) => { b.disabled = !possibles[b.dataset.mesure]; b.classList.toggle('actif', b.dataset.mesure === m); b.setAttribute('aria-pressed', b.dataset.mesure === m); b.title = b.disabled ? 'La courbe se remplit au fil de tes parties classées' : b.dataset.mesure === 'points' ? 'Tes points classés de la saison' : 'Moyenne de tes 10 dernières parties, à chaque partie'; });
+  $('#tk-mesures').querySelectorAll('button').forEach((b) => { b.disabled = !possibles[b.dataset.mesure]; b.classList.toggle('actif', b.dataset.mesure === m); b.setAttribute('aria-pressed', b.dataset.mesure === m); b.title = b.disabled ? 'La courbe se remplit au fil de tes parties classées' : b.dataset.mesure === 'points' ? 'Tes points de la saison en ' + (tk.mode === 'solo_duo' ? 'solo/duo' : 'flex') : 'Moyenne de tes 10 dernières parties, à chaque partie'; });
   $('#tk-rang').innerHTML = m === 'points' ? rangCourbe(c) : '';
   if (m === 'points') dessinerCourbe($('#tk-courbe'), pointsRang(c), { nom: 'Points classés', format: (v) => String(Math.round(v)) });
   else if (m === 'kd') dessinerCourbe($('#tk-courbe'), pointsProgres(l, 'kd'), { nom: 'KD', format: (v) => v.toFixed(2), repere: 1 });
   else dessinerCourbe($('#tk-courbe'), pointsProgres(l, 'victoires'), { nom: 'Victoires', format: (v) => `${Math.round(v)} %`, repere: 50 });
-  $('#tk-faits').innerHTML = faitsMarquants({ series: series(tk.parties), records: records(tk.parties), moments: parMoment(tk.parties), prochain: prochainRang(tk.points) });
+  $('#tk-faits').innerHTML = faitsMarquants({ series: series(tk.parties), records: records(tk.parties), moments: parMoment(tk.parties), prochain: prochainRang(points) });
 }
 $('#tk-mesures').addEventListener('click', (e) => {
   const b = e.target.closest('[data-mesure]');
@@ -2540,7 +2560,7 @@ async function afficherHistorique(c, demande) {
   const ligne = (p) => {
     const r = p.resultat;
     const date = `<span class="discret">${datePartieR6(p.date_ms)}</span>`;
-    const carte = `<span>${esc(p.map || '—')}</span>`;
+    const carte = `<span>${esc(p.map || '—')}${MODES[p.mode] ? ` <small class="discret">${MODES[p.mode]}</small>` : ''}</span>`;
     if (c.moi) {
       const issue = !r ? '' : r.nous > r.eux ? 'gagnee' : r.nous < r.eux ? 'perdue' : '';
       const ops = r ? [...new Set(r.operateurs.filter(Boolean))].slice(0, 3).map((o) => icone(o)).join('') : '';

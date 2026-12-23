@@ -474,6 +474,9 @@ pub struct Points {
     pub saison: u32,
     pub rang: u32,
     pub points: u32,
+    /// Classement solo/duo (sinon la flex, ou le seul classement d'avant)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub solo: bool,
 }
 
 const MAX_POINTS: usize = 3000;
@@ -489,15 +492,20 @@ pub fn noter_points(dossier: &Path, miens: &[String], stats: &HashMap<String, St
     let _seul = ECRITURE.lock().unwrap();
     let mut tous = lire_points(dossier);
     let mut change = false;
-    for (id, s) in stats.iter().filter(|(id, s)| s.classe && s.rang > 0 && miens.contains(id)) {
-        let l = tous.entry(id.clone()).or_default();
-        if l.last().is_some_and(|d| (d.saison, d.points, d.rang) == (s.saison, s.points, s.rang)) {
-            continue;
+    for (id, s) in stats.iter().filter(|(id, _)| miens.contains(id)) {
+        let flex = Some((s.rang, s.points, false)).filter(|_| s.classe);
+        let solo = s.solo_duo.as_ref().map(|d| (d.rang, d.points, true));
+        for (rang, points, solo) in [flex, solo].into_iter().flatten().filter(|x| x.0 > 0) {
+            let l = tous.entry(id.clone()).or_default();
+            let p = Points { ms, saison: s.saison, rang, points, solo };
+            if l.iter().rev().find(|d| d.solo == solo).is_some_and(|d| Points { ms, ..d.clone() } == p) {
+                continue;
+            }
+            l.push(p);
+            let trop = l.len().saturating_sub(MAX_POINTS);
+            l.drain(..trop);
+            change = true;
         }
-        l.push(Points { ms, saison: s.saison, rang: s.rang, points: s.points });
-        let trop = l.len().saturating_sub(MAX_POINTS);
-        l.drain(..trop);
-        change = true;
     }
     if change {
         if let Ok(t) = serde_json::to_string(&tous) {
@@ -533,6 +541,12 @@ mod tests {
         noter(StatsUbi { classe: false, ..s(900, 5) }, 5);
         assert_eq!(points(&d, "MOI").iter().map(|p| (p.ms, p.points)).collect::<Vec<_>>(), vec![(1, 3000), (3, 3040)]);
         assert!(points(&d, "autre").is_empty(), "seulement tes comptes");
+        // Solo/duo : noté à part, sans renoter la flex qui n'a pas bougé
+        let duo = |points: u32| StatsUbi { solo_duo: Some(RangFile { rang: 18, points, ..Default::default() }), ..s(3040, 21) };
+        noter(duo(2700), 6);
+        noter(duo(2700), 7);
+        noter(duo(2725), 8);
+        assert_eq!(points(&d, "moi")[2..].iter().map(|p| (p.ms, p.points, p.solo)).collect::<Vec<_>>(), vec![(6, 2700, true), (8, 2725, true)]);
         std::fs::remove_dir_all(&d).unwrap();
     }
 

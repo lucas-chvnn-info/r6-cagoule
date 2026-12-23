@@ -153,6 +153,12 @@ export function fiche(manches, cle, nom) {
 /** Parties des derniers jours : '7', '30', ou '' pour toutes */
 export const dansPeriode = (parties, jours, maintenant = Date.now()) => (jours ? parties.filter((p) => p.date_ms >= maintenant - Number(jours) * 864e5) : parties);
 
+/** Parties d'un classement : 'flex', 'solo_duo', ou '' pour toutes. Les parties dont on ne sait pas le classement ne sont que dans « toutes ». */
+export const duMode = (parties, mode) => (mode ? parties.filter((p) => p.mode === mode) : parties);
+
+/** Points d'un classement : ceux du solo/duo, sinon ceux de la flex */
+export const pointsDuMode = (points, mode) => points.filter((p) => !!p.solo === (mode === 'solo_duo'));
+
 /** Même forme que r6_bilan (moteur), mais pour n'importe quelle liste de parties */
 export function bilanDe(parties) {
   const ligne = (nom) => ({ nom, jouees: 0, connues: 0, gagnees: 0, kills: 0, morts: 0, manches: 0 });
