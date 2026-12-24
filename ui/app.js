@@ -2264,6 +2264,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.62.0': [
+    { icone: 'recherche', titre: 'Dégâts du gaz et du feu', texte: 'Ils comptent enfin pour Smoke, Tachanka ou Capitão, et plus pour celui qui te regardait.' },
+    { icone: 'cube', titre: 'Coastline à ciel ouvert', texte: 'La cour centrale n’a plus de plafond : on voit le ciel d’en bas, et le sol d’en haut.' },
+  ],
   '1.61.0': [
     { icone: 'cube', titre: 'Gaz, feu et essaims en 3D', texte: 'Smoke, Tachanka, Capitão et Grim : l’effet apparaît quand il s’est déclenché, dure le bon temps et s’arrête aux murs.' },
     { icone: 'recherche', titre: 'Tirs attribués de façon stable', texte: 'Dans quelques manches, une arme pouvait changer de joueur d’une lecture à l’autre.' },

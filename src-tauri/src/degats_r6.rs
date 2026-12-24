@@ -94,7 +94,7 @@ pub struct Coup {
     pub tireur: Option<String>,
     pub victime: String,
     pub degats: u32,
-    /// « feed » (coup final), « visée », « suite » ou « inconnu »
+    /// « feed » (coup final), « effet » (gaz, flammes), « visée », « suite » ou « inconnu »
     pub certitude: &'static str,
     /// Coup final (la victime est tombée à 0)
     #[serde(rename = "final")]
@@ -1053,6 +1053,11 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
         }
     }
 
+    let horloge = horloge(&f);
+    let corps: HashMap<String, u32> = acteurs.iter().filter_map(|a| Some((a.pseudo.clone(), a.corps?))).collect();
+    let gadgets = gadgets(&f, &tr, m, &corps);
+    let effets = effets(&f, &tr, &horloge, &gadgets);
+
     // Attribution de chaque perte de PV
     let vide: Vec<Point> = Vec::new();
     let points = |a: &Acteur| a.corps.and_then(|o| tr.get(&o)).map(|t| &t.points).unwrap_or(&vide);
@@ -1074,6 +1079,8 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
         }
         let kill = feed.iter().find(|x| x.2 == victime.pseudo && x.0 + 5 >= t && x.0 < t + 400);
         let tueur_feed = kill.map(|x| x.1.clone());
+        // Dans un nuage de gaz ou des flammes, une perte de la bonne valeur vient de là
+        let effet = etat(points(victime), t).zip(ecoule_precis(&horloge, t)).and_then(|(c, s)| effets.iter().find(|e| e.blesse(avant - v, &c, s)));
         // Ennemis vivants (ou morts depuis moins de 20 ticks) qui visaient la victime : (score, écart latéral, pseudo)
         let mut cands: Vec<(f32, f32, &str)> = Vec::new();
         if let Some(cible) = etat(points(victime), t) {
@@ -1098,6 +1105,9 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
         let alignes: Vec<_> = cands.iter().filter(|c| c.1 <= 1.0).collect();
         let (tireur, certitude) = if v == 0 && tueur_feed.is_some() {
             (tueur_feed.clone(), "feed")
+        } else if let Some(e) = effet {
+            // Sur un coéquipier ou sur soi : personne
+            (e.joueur.clone().filter(|j| acteurs.iter().any(|a| &a.pseudo == j && a.equipe != victime.equipe)), "effet")
         } else if nette {
             (Some(cands[0].2.to_string()), "visée")
         } else if let Some(k) = tueur_feed.as_ref().filter(|k| cands.iter().any(|c| c.2 == k.as_str() && c.0 <= 3.0 * SEUIL)) {
@@ -1125,7 +1135,7 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
 
     // Zones touchées : la tête vient du killfeed (coup final), le corps et les membres du rapport au dégât de base
     let cle = |pseudo: &str| format!("{pseudo}|{}", m.joueurs.iter().find(|j| j.pseudo == pseudo).map_or(0, |j| j.operateur_id));
-    for c in coups.iter().filter(|c| !c.final_ && c.degats > 3) {
+    for c in coups.iter().filter(|c| !c.final_ && c.degats > 3 && c.certitude != "effet") {
         if let Some(t) = &c.tireur {
             let h = historique.entry(cle(t)).or_default();
             h.push(c.degats);
@@ -1135,6 +1145,10 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
         }
     }
     for c in coups.iter_mut() {
+        if c.certitude == "effet" {
+            c.corps = c.degats;
+            continue;
+        }
         let base = c.tireur.as_deref().and_then(|t| historique.get(&cle(t))).and_then(|h| degat_de_base(h));
         let tete = m.kills.iter().any(|k| k.victime == c.victime && k.headshot && Some(&k.tueur) == c.tireur.as_ref());
         let ([t, co, me], n) = zones(c.degats, base, c.final_, tete);
@@ -1183,9 +1197,6 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
     };
     let attaque = m.mon_operateur().and_then(|j| crate::replays_r6::OPERATEURS.iter().find(|o| o.0 == j.operateur_id)).and_then(|o| o.2);
     let feed = feed.iter().map(|(t, _, v)| (*t, v.clone())).collect();
-    let horloge = horloge(&f);
-    let corps: HashMap<String, u32> = acteurs.iter().filter_map(|a| Some((a.pseudo.clone(), a.corps?))).collect();
-    let gadgets = gadgets(&f, &tr, m, &corps);
     Some(Bilan { ma_mort: None, mode: m.mode(), partie: String::new(), map: m.map.clone(), manche: m.manche, moi: m.moi.clone(), nous, eux, gagnee, attaque, joueurs, coups, feed, horloge, gadgets, rendus })
 }
 
@@ -1237,6 +1248,20 @@ pub struct EffetPlace {
     pub ici: [i32; 3],
     /// Volume rempli, arrêté par les murs du jeu : x, y, z par point, en décimètres depuis le centre
     pub points: Vec<i32>,
+}
+
+impl EffetPlace {
+    /// Une perte de `degats` PV, subie en `p` à la seconde `s`, vient-elle de cet effet ? Le gaz enlève 15 ou 5 PV, le feu 14
+    fn blesse(&self, degats: u32, p: &Point, s: f64) -> bool {
+        let (valeurs, rayon): (&[u32], f32) = match self.nom {
+            "Grenade à gaz" => (&[15, 5], 3.6),
+            "Shumikha" => (&[14], 2.6),
+            "Carreau asphyxiant" => (&[14], 3.2),
+            _ => return false,
+        };
+        let c = self.ici.map(|x| x as f32 / 10.0);
+        valeurs.contains(&degats) && (self.t..=self.fin + 1.0).contains(&s) && (p.x - c[0]).hypot(p.y - c[1]) < rayon && (p.z - c[2]).abs() < 2.0
+    }
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -1555,6 +1580,16 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn degats_d_un_effet() {
+        let e = EffetPlace { nom: "Grenade à gaz", t: 100.0, fin: 112.5, joueur: None, ici: [100, 50, 10], points: vec![] };
+        let p = |x: f32, z: f32| Point { tick: 0, x, y: 5.0, z, cap: 0.0, q: 0, n: 0 };
+        assert!(e.blesse(15, &p(12.0, 1.0), 101.0) && e.blesse(5, &p(12.0, 1.0), 113.0));
+        // Autre valeur, trop loin, étage du dessus, trop tôt
+        assert!(!e.blesse(14, &p(12.0, 1.0), 101.0) && !e.blesse(15, &p(14.0, 1.0), 101.0) && !e.blesse(15, &p(12.0, 4.5), 101.0) && !e.blesse(15, &p(12.0, 1.0), 99.0));
+        assert!(!EffetPlace { nom: "Ruche Kawan", ..e }.blesse(15, &p(12.0, 1.0), 101.0));
+    }
 
     #[test]
     fn lancers_d_une_grenade() {

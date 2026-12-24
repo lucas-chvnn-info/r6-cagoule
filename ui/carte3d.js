@@ -123,7 +123,8 @@ float bord(){ float d = 9.; for (int i = 0; i < nh; i++) { vec2 e = abs(m.xy - t
 float hz(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
 float grain(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hz(i), hz(i + vec2(1., 0.)), f.x), mix(hz(i + vec2(0., 1.)), hz(i + 1.), f.x), f.y); }
 float mur(vec2 q, float n){ vec2 g = textureLod(plan, q, n).rg; return g.r + g.g; }
-void main(){ float trou = bord(); if (trou < 0. && fond < .5) discard; vec4 c = texture(t, uv); float k = c.a * a; if (k < .02) discard;
+uniform vec4 ciel;
+void main(){ vec2 ec = abs(m.xy - ciel.xy); if (ec.x < ciel.z && ec.y < ciel.w) discard; float trou = bord(); if (trou < 0. && fond < .5) discard; vec4 c = texture(t, uv); float k = c.a * a; if (k < .02) discard;
  vec3 x = clamp(c.rgb + (c.rgb - texture(t, uv, 1.5).rgb) * .3, 0., 1.);
  if (pres > .5) { float w = max(fwidth(m.x), fwidth(m.y));
   // Autour des bâtiments, l'image d'origine est noire : le terrain prend la teinte des alentours, une passerelle ou un toit celle du béton
@@ -203,7 +204,8 @@ const FS_PLAFOND = `#version 300 es
 precision highp float; in vec2 uv; in vec3 m; uniform sampler2D plan; uniform float a; out vec4 o;
 uniform int nh; uniform vec4 trappe[8];
 float bord(){ float d = 9.; for (int i = 0; i < nh; i++) { vec2 e = abs(m.xy - trappe[i].xy) - trappe[i].zw; d = min(d, max(e.x, e.y)); } return d; }
-void main(){ vec4 q = textureLod(plan, uv, 2.); if (q.b * a < .05) discard; vec2 g = m.xy / 1.2, f = abs(fract(g) - .5), w = fwidth(g); vec2 c = floor(g);
+uniform vec4 ciel;
+void main(){ vec2 ec = abs(m.xy - ciel.xy); if (ec.x < ciel.z && ec.y < ciel.w) discard; vec4 q = textureLod(plan, uv, 2.); if (q.b * a < .05) discard; vec2 g = m.xy / 1.2, f = abs(fract(g) - .5), w = fwidth(g); vec2 c = floor(g);
  float trait = max(smoothstep(.485 - w.x, .485 + w.x, f.x), smoothstep(.485 - w.y, .485 + w.y, f.y));
  float n = mod(c.x, 3.) + mod(c.y, 3.) * 3.; vec3 k = vec3(.37, .37, .385) * (.95 + .07 * fract(sin(dot(c, vec2(12.9, 78.2))) * 437.)) * (1. - .3 * trait);
  vec2 d = abs((fract(g / 3.) - .5) * 3.); float lueur = exp(-dot(d, d) * 1.6); k += vec3(.5, .47, .4) * lueur * .55;
@@ -216,7 +218,8 @@ const FS_TOIT = `#version 300 es
 precision highp float; in vec2 uv; in vec3 m; uniform sampler2D plan; uniform float a; out vec4 o;
 float hz(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
 float grain(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hz(i), hz(i + vec2(1., 0.)), f.x), mix(hz(i + vec2(0., 1.)), hz(i + 1.), f.x), f.y); }
-void main(){ vec4 q = textureLod(plan, uv, 2.); float plein = clamp(q.r + q.g + q.b, 0., 1.); if (plein * a < .4) discard;
+uniform vec4 ciel;
+void main(){ vec2 ec = abs(m.xy - ciel.xy); if (ec.x < ciel.z && ec.y < ciel.w) discard; vec4 q = textureLod(plan, uv, 2.); float plein = clamp(q.r + q.g + q.b, 0., 1.); if (plein * a < .4) discard;
  float w = max(fwidth(m.x), fwidth(m.y)), le = m.y / 1.05, f = abs(fract(le) - .5), l = fwidth(le);
  vec3 k = vec3(.2, .205, .22) * (.82 + .3 * grain(m.xy * .35) + .12 * hz(vec2(floor(le), 3.)));
  k *= 1. + (grain(m.xy * 42.) - .5) * .5 * smoothstep(.04, .006, w); k *= 1. - .35 * smoothstep(.47 - l, .49 + l, f) * smoothstep(.3, .05, l);
@@ -372,7 +375,7 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
     reglerTexture();
     const plein = new Uint8Array(l * h);
     for (let i = 0; i < plein.length; i++) plein[i] = masques[0][i] | masques[1][i] | masques[2][i];
-    return { z: n.z / 10, trappes: n.trappes, zone: [x0, y0, L, H], plat: plaine([x0, y0, L, H]), rdc: n.rdc, plein, masques, emprise: bat[0] < bat[2] ? bat : [x0, y0, x0 + L, y0 + H], t: texture(n.img), plan: p, murs: tableau(murs, [[pBloc.a('p'), 4]]), cassables: tableau(cassables, [[pBloc.a('p'), 4]]), fenetres: tableau(fenetres, [[pBloc.a('p'), 4]]), expo: n.expo || 1.1 };
+    return { z: n.z / 10, trappes: n.trappes, ciel: n.ciel, zone: [x0, y0, L, H], plat: plaine([x0, y0, L, H]), rdc: n.rdc, plein, masques, emprise: bat[0] < bat[2] ? bat : [x0, y0, x0 + L, y0 + H], t: texture(n.img), plan: p, murs: tableau(murs, [[pBloc.a('p'), 4]]), cassables: tableau(cassables, [[pBloc.a('p'), 4]]), fenetres: tableau(fenetres, [[pBloc.a('p'), 4]]), expo: n.expo || 1.1 };
   });
   const dehors = { t: texture(plan.exterieur), g: tableau(relief(lisser(plan.terrain), zone), [[pTexture.a('p'), 3]]) };
   const rdc = Math.max(0, niveaux.findIndex((n) => n.rdc));
@@ -389,6 +392,8 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
 
   /** visibles : opacité voulue de chaque niveau (0 à 1) */
   let trappes = [];
+  /** Cour à ciel ouvert (`ciel` du plan : x, y, demi-largeur, demi-hauteur) : ni sol d'étage, ni plafond, ni toit */
+  const ouvrirCiel = (o, n) => gl.uniform4fv(o.u.ciel, n?.ciel || [0, 0, -1, -1]);
   function dessiner(vp, leve, visibles, dedans = null, trous = [], t = 0) {
     const trouer = (o, etage) => {
       const l = trappes.filter((x) => x.etage === etage && x.t <= t).slice(0, MAX_TRAPPES);
@@ -417,6 +422,7 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
     const image = (t, champ, g, dz, a, ici, dehors, expo = 1.1, etage = -1) => {
       plaque(pTexture, champ, g, dz, a, ici);
       trouer(pTexture, etage);
+      ouvrirCiel(pTexture, niveaux[etage]);
       gl.uniform1f(pTexture.u.fond, (visibles[etage - 1] ?? 0) < 0.02 ? 1 : 0); // rien dessous : trou sombre
       gl.uniform1f(pTexture.u.dehors, dehors);
       gl.uniform1f(pTexture.u.expo, expo);
@@ -483,8 +489,8 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
       };
       if (dedans) {
         // Dernier étage, œil au-dessus : le toit, sinon les pièces se verraient comme dans une maison de poupée
-        if (i === dedans.etage && suivant == null && dedans.oeil > z + haut + 0.2) { plaque(pToit, n.plan, n.plat, z + haut + 0.02, 1, n.zone); gl.drawArrays(gl.TRIANGLES, 0, n.plat.n); }
-        else if (i === dedans.etage && dedans.plafond > 0.02) { plaque(pPlafond, n.plan, n.plat, z + haut, dedans.plafond, n.zone); trouer(pPlafond, i + 1); gl.drawArrays(gl.TRIANGLES, 0, n.plat.n); }
+        if (i === dedans.etage && suivant == null && dedans.oeil > z + haut + 0.2) { plaque(pToit, n.plan, n.plat, z + haut + 0.02, 1, n.zone); ouvrirCiel(pToit, n); gl.drawArrays(gl.TRIANGLES, 0, n.plat.n); }
+        else if (i === dedans.etage && dedans.plafond > 0.02) { plaque(pPlafond, n.plan, n.plat, z + haut, dedans.plafond, n.zone); trouer(pPlafond, i + 1); ouvrirCiel(pPlafond, niveaux[i + 1] || n); gl.drawArrays(gl.TRIANGLES, 0, n.plat.n); }
       } else {
         dessus(HAUTEUR_MUR, [1, 0, 0, 0], MUR[1], 1, grands);
         dessus(HAUTEUR_MUR, [0, 1, 0, 0], CASSABLE[1], 1, grands);
