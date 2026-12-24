@@ -66,3 +66,15 @@ test('maps 3D : murs, murs cassables et fenêtres séparés, sans la légende d\
     }
   }
 });
+test('maps 3D : chaque étage a sa zone, proche de celle du plan', () => {
+  for (const f of readdirSync(dossier).filter((x) => x.endsWith('.json'))) {
+    const c = JSON.parse(readFileSync(new URL(f, dossier)));
+    c.niveaux.forEach((n, i) => {
+      assert.equal(n.zone?.length, 4, `${f} étage ${i}`);
+      const ech = c.zone[2] / n.zone[2];
+      assert.ok(ech > 0.88 && ech < 1.12, `${f} étage ${i} : échelle ${ech}`);
+      assert.ok(Math.abs(n.zone[2] / n.zone[3] - c.l / c.h) < 0.01, `${f} étage ${i} : proportions`);
+      if (i) assert.ok(n.zone[2] < c.niveaux[i - 1].zone[2] * 1.03, `${f} : un étage plus haut paraît plus grand`);
+    });
+  }
+});

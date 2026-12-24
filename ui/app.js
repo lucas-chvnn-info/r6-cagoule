@@ -2258,6 +2258,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.35.0': [
+    { icone: 'cube', titre: 'Chacun à sa place', texte: 'Les 14 maps 3D sont recalées étage par étage : fini les joueurs dans les murs ou dans la mauvaise pièce.' },
+    { icone: 'recherche', titre: 'Les portes manquantes', texte: 'Plus de 270 portes bouchées sur les plans sont ouvertes, et un mur traversé pendant la manche s’ouvre aussi.' },
+  ],
   '1.34.0': [
     { icone: 'cube', titre: 'Les murs s’ouvrent', texte: 'En 3D, un mur cassable s’ouvre quand sa charge explose, et tu vois à travers.' },
     { icone: 'courbe', titre: 'Tes duels', texte: 'Dans le tracker : d’où viennent les tirs qui te tuent, et tes duels gagnés selon la distance.' },

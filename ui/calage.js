@@ -3,9 +3,9 @@
 
 /** Étendue des murs, tous étages confondus : [x min, y min, x max, y max] en mètres */
 function etendue(plan, decoder) {
-  const [x0, y0, L, H] = plan.zone, b = [Infinity, Infinity, -Infinity, -Infinity];
+  const b = [Infinity, Infinity, -Infinity, -Infinity];
   for (const n of plan.niveaux) {
-    const m = decoder(n.murs, plan.l * plan.h);
+    const [x0, y0, L, H] = n.zone || plan.zone, m = decoder(n.murs, plan.l * plan.h);
     for (let i = 0; i < m.length; i++) if (m[i]) {
       const x = x0 + ((i % plan.l) / plan.l) * L, y = y0 + H - (Math.floor(i / plan.l) / plan.h) * H;
       if (x < b[0]) b[0] = x;

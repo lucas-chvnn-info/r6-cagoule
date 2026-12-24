@@ -1,6 +1,8 @@
 // Décor des maps dans la vue 3D : vrais sols vus du dessus, murs en relief, terrain extérieur avec ses hauteurs.
 // Données : cartes/<map>.json (v3) et cartes/<map>-<n>.avif (0 = extérieur, 1… = étages du bas vers le haut), -mini.webp pour les vignettes.
 
+import { traversees } from './passages.js';
+
 export const HAUTEUR_MUR = 1.5;
 
 /** Flou léger : donne des bords nets et lisses une fois seuillé à 0,5 (sol et murs suivent le même contour) */
@@ -132,15 +134,15 @@ in vec4 p; uniform mat4 vp; uniform vec4 zone; uniform vec2 cases; uniform float
 void main(){ k = p.z; s = p.w; uv = p.xy / cases; m = vec2(zone.x + uv.x * zone.z, zone.y + zone.w - uv.y * zone.w); gl_Position = vp * vec4(m, z + p.z * h, 1.); }`;
 // Côté d'un mur : plâtre (ou planches) éclairé par la pièce qu'il borde, plus sombre au pied
 const FS_BLOC = `#version 300 es
-precision highp float; in float k; in float s; in vec2 uv; in vec2 m; uniform sampler2D t; uniform sampler2D plan; uniform vec4 zone; uniform vec3 c; uniform float a; uniform float bois; uniform float expo; uniform float pret; uniform vec2 voie; uniform float pres; uniform float haut; uniform vec4 trou[12]; uniform vec2 axe[12]; uniform int nt; out vec4 o;
+precision highp float; in float k; in float s; in vec2 uv; in vec2 m; uniform sampler2D t; uniform sampler2D plan; uniform vec4 zone; uniform vec3 c; uniform float a; uniform float bois; uniform float expo; uniform float pret; uniform vec2 voie; uniform float pres; uniform float haut; uniform vec4 trou[24]; uniform vec3 axe[24]; uniform int nt; out vec4 o;
 float hz(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
 float grain(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hz(i), hz(i + vec2(1., 0.)), f.x), mix(hz(i + vec2(0., 1.)), hz(i + 1.), f.x), f.y); }
 void main(){ float brule = 0.;
  for (int i = 0; i < nt; i++) {
   // Mur ouvert par une charge : bord déchiqueté et noirci
-  vec2 e = m - trou[i].xy; float long_ = dot(e, axe[i]), y = k * haut; if (abs(dot(e, vec2(-axe[i].y, axe[i].x))) > .4) continue;
-  float bord = max(abs(long_) - trou[i].z, y - trou[i].w) + (grain(vec2(long_, y) * 6.) - .5) * .1 + (grain(vec2(long_, y) * 23.) - .5) * .07;
-  if (bord < 0.) discard; brule = max(brule, 1. - smoothstep(0., .3, bord));
+  vec2 e = m - trou[i].xy; float long_ = dot(e, axe[i].xy), y = k * haut; if (abs(dot(e, vec2(-axe[i].y, axe[i].x))) > .4) continue;
+  float bord = max(abs(long_) - trou[i].z, y - trou[i].w) + axe[i].z * ((grain(vec2(long_, y) * 6.) - .5) * .1 + (grain(vec2(long_, y) * 23.) - .5) * .07);
+  if (bord < 0.) discard; brule = max(brule, axe[i].z * (1. - smoothstep(0., .3, bord)));
  }
  vec2 px = 1. / vec2(textureSize(plan, 0)) * 2.;
  vec2 g = vec2(dot(textureLod(plan, uv + vec2(px.x, 0.), 1.).rg - textureLod(plan, uv - vec2(px.x, 0.), 1.).rg, voie), dot(textureLod(plan, uv + vec2(0., px.y), 1.).rg - textureLod(plan, uv - vec2(0., px.y), 1.).rg, voie));
@@ -167,8 +169,8 @@ void main(){ float brule = 0.;
  o = vec4(matiere * lumiere * mix(.8, 1.12, s) * mix(.62, 1.05, smoothstep(0., .85, k)), a); }`;
 // Dessus des murs : découpé dans le plan flouté, donc lisse même en biais ; arête un peu plus claire
 const FS_DESSUS = `#version 300 es
-precision highp float; in vec2 uv; in vec3 m; uniform sampler2D plan; uniform vec4 voie; uniform vec3 c; uniform float a; uniform vec4 trou[12]; uniform vec2 axe[12]; uniform int nt; out vec4 o;
-void main(){ for (int i = 0; i < nt; i++) { vec2 e = m.xy - trou[i].xy; if (abs(dot(e, vec2(-axe[i].y, axe[i].x))) < .4 && abs(dot(e, axe[i])) < trou[i].z) discard; }
+precision highp float; in vec2 uv; in vec3 m; uniform sampler2D plan; uniform vec4 voie; uniform vec3 c; uniform float a; uniform vec4 trou[24]; uniform vec3 axe[24]; uniform int nt; out vec4 o;
+void main(){ for (int i = 0; i < nt; i++) { vec2 e = m.xy - trou[i].xy; if (abs(dot(e, vec2(-axe[i].y, axe[i].x))) < .4 && abs(dot(e, axe[i].xy)) < trou[i].z) discard; }
  float v = dot(texture(plan, uv), voie), w = clamp(fwidth(v), .02, .5), k = smoothstep(.5 - w, .5 + w, v) * a; if (k < .05) discard; float bord = 1. - smoothstep(.55, .95, v); o = vec4(c * (.9 + .14 * bord), k); }`;
 
 // Plafond : dalles, et un néon toutes les trois dalles
@@ -207,9 +209,7 @@ const BRECHES = {
   'Charge exothermique': [1.15, 2.15, 5], 'S.E.L.M.A.': [0.7, 2, 4], 'X-KAIROS': [0.65, 1.9, 3], 'Charge de brèche lourde': [0.95, 2.15, 5], 'Charge de brèche M120': [0.9, 2.05, 1.6],
   'Charge de brèche': [0.6, 2.1, 3], 'Lance explosive LV': [0.6, 1.9, 2.5], 'Grenade à impact': [0.55, 1.9, 0.5],
 };
-export const MAX_TROUS = 12;
-/** Murs ouverts pendant la manche : une charge posée à moins de 70 cm d'un mur cassable, jamais ailleurs.
- *  niveaux : [{ z, cassables }] (cases de 0 ou 1). Renvoie [{ t, etage, x, y, demi, haut, dx, dy }], le mur suivant (dx, dy). */
+export const MAX_TROUS = 24;
 /** Hauteur du sol au-dessus de l'étage près d'un point (pièces surélevées) : celle des joueurs qui y passent */
 function solAutour(joueurs, x, y, z) {
   const l = [];
@@ -219,26 +219,43 @@ function solAutour(joueurs, x, y, z) {
   }
   return l.length ? Math.max(0, l.sort((a, b) => a - b)[l.length >> 1]) : 0;
 }
-export function trousDe(gadgets, niveaux, { zone: [x0, y0, L, H], l, h }, joueurs = []) {
-  const out = [], r = Math.ceil((1.2 / L) * l), m = L / l;
-  for (const g of gadgets) {
-    const b = BRECHES[g.nom];
-    if (!b || !g.fin || !(g.fin[0] || g.fin[1])) continue;
-    const x = g.fin[0] / 10, y = g.fin[1] / 10, z = g.fin[2] / 10, etage = niveaux.reduce((e, n, i) => (z >= n.z - 0.6 ? i : e), 0), masque = niveaux[etage].cassables;
+/** Murs ouverts pendant la manche : une charge posée à moins de 70 cm d'un mur cassable, jamais ailleurs.
+ *  niveaux : [{ z, cassables }] (cases de 0 ou 1). Renvoie [{ t, etage, x, y, demi, haut, dx, dy }], le mur suivant (dx, dy). */
+export function trousDe(gadgets, niveaux, { zone, l, h }, joueurs = [], morts = []) {
+  const out = [];
+  /** Mur du masque le plus proche d'un point : [x, y, dx, dy, distance], collé au mur et dans son sens */
+  const murPres = (etage, quoi, x, y) => {
+    const masque = niveaux[etage][quoi], [x0, y0, L, H] = niveaux[etage].zone || zone, r = Math.ceil((1.2 / L) * l), m = L / l;
     const i0 = ((x - x0) / L) * l, j0 = ((y0 + H - y) / H) * h, cases = [];
     for (let j = Math.floor(j0 - r); j <= j0 + r; j++) for (let i = Math.floor(i0 - r); i <= i0 + r; i++) if (i >= 0 && j >= 0 && i < l && j < h && masque[j * l + i]) cases.push([x0 + (i + 0.5) * m, y0 + H - (j + 0.5) * m]);
-    const loin = (c) => Math.hypot(c[0] - x, c[1] - y), pres = cases.length && cases.reduce((a, c) => (loin(c) < loin(a) ? c : a));
-    if (!pres || loin(pres) > 0.7) continue;
+    if (!cases.length) return null;
+    const loin = (c) => Math.hypot(c[0] - x, c[1] - y), pres = cases.reduce((a, c) => (loin(c) < loin(a) ? c : a));
     // Sens du mur : axe principal des cases autour du point touché
     const ici = cases.filter((c) => Math.hypot(c[0] - pres[0], c[1] - pres[1]) < 0.75), cx = ici.reduce((s, c) => s + c[0], 0) / ici.length, cy = ici.reduce((s, c) => s + c[1], 0) / ici.length;
     let xx = 0, yy = 0, xy = 0;
     for (const c of ici) { const a = c[0] - cx, d = c[1] - cy; xx += a * a; yy += d * d; xy += a * d; }
     const a = 0.5 * Math.atan2(2 * xy, xx - yy), dx = Math.cos(a), dy = Math.sin(a), le = (x - cx) * dx + (y - cy) * dy;
-    const px = cx + le * dx, py = cy + le * dy;
+    return [cx + le * dx, cy + le * dy, dx, dy, loin(pres)];
+  };
+  for (const g of gadgets) {
+    const b = BRECHES[g.nom];
+    if (!b || !g.fin || !(g.fin[0] || g.fin[1])) continue;
+    const z = g.fin[2] / 10, etage = niveaux.reduce((e, n, i) => (z >= n.z - 0.6 ? i : e), 0), mur = murPres(etage, 'cassables', g.fin[0] / 10, g.fin[1] / 10);
+    if (!mur || mur[4] > 0.7) continue;
+    const [px, py, dx, dy] = mur;
     // Deux charges au même endroit : un seul trou, le plus tôt et le plus large
     const deja = out.find((t) => t.etage === etage && Math.hypot(t.x - px, t.y - py) < 0.5);
     if (deja) { deja.t = Math.min(deja.t, g.t + b[2]); deja.demi = Math.max(deja.demi, b[0]); continue; }
-    out.push({ t: g.t + b[2], etage, x: px, y: py, demi: b[0], haut: b[1] + solAutour(joueurs, px, py, niveaux[etage].z), dx, dy });
+    out.push({ t: g.t + b[2], etage, x: px, y: py, demi: b[0], haut: b[1] + solAutour(joueurs, px, py, niveaux[etage].z), dx, dy, brut: 1 });
+  }
+  // Un joueur passe à travers : porte absente du plan (ouverte depuis toujours) ou mur cassable ouvert autrement
+  for (const v of niveaux[0]?.murs ? traversees(joueurs, morts, niveaux, { zone, l, h }) : []) {
+    const t = v.souple ? v.t - 0.4 : -1, deja = out.find((o) => o.etage === v.etage && Math.abs((v.x - o.x) * o.dx + (v.y - o.y) * o.dy) < o.demi - 0.15 && Math.abs((v.x - o.x) * o.dy - (v.y - o.y) * o.dx) < 0.5);
+    if (deja) { deja.t = Math.min(deja.t, t); continue; }
+    // Le mur est en travers du chemin : dans un angle, seul le sens du joueur est sûr
+    let [px, py, dx, dy] = murPres(v.etage, v.souple ? 'cassables' : 'murs', v.x, v.y) ?? [v.x, v.y, -v.vy, v.vx];
+    if (Math.abs(dx * v.vx + dy * v.vy) > 0.8) [px, py, dx, dy] = [v.x, v.y, -v.vy, v.vx];
+    out.push({ t, etage: v.etage, x: px, y: py, demi: v.souple ? 0.6 : 0.5, haut: 2.1 + solAutour(joueurs, px, py, niveaux[v.etage].z), dx, dy, brut: v.souple ? 1 : 0 });
   }
   return out.sort((a, b) => a.t - b.t);
 }
@@ -276,10 +293,11 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
     };
     return t;
   };
-  const [x0, y0, L, H] = zone;
-  const plat = tableau(new Float32Array([x0, y0, 0, x0 + L, y0, 0, x0 + L, y0 + H, 0, x0, y0, 0, x0 + L, y0 + H, 0, x0, y0 + H, 0]), [[pTexture.a('p'), 3]]);
+  const plaine = ([x0, y0, L, H]) => tableau(new Float32Array([x0, y0, 0, x0 + L, y0, 0, x0 + L, y0 + H, 0, x0, y0, 0, x0 + L, y0 + H, 0, x0, y0 + H, 0]), [[pTexture.a('p'), 3]]);
   const premier = plan.niveaux.findIndex((n) => n.rdc);
   const niveaux = plan.niveaux.map((n, rang) => {
+    // Chaque étage a sa zone : les images sont en perspective, plus un étage est haut, plus il y paraît grand
+    const [x0, y0, L, H] = n.zone || zone;
     const masques = [n.murs, n.cassables, n.fenetres || ''].map((texte) => decoder(texte, l * h)), champs = masques.map((m) => adoucir(m, l, h)), dedans = rang < premier ? () => true : interieur(masques[0].map((v, i) => v | masques[1][i] | masques[2][i]), l, h);
     // Étendue de l'étage (mètres) : sert à cadrer la caméra
     const bat = [Infinity, Infinity, -Infinity, -Infinity];
@@ -294,7 +312,7 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
     reglerTexture();
     const plein = new Uint8Array(l * h);
     for (let i = 0; i < plein.length; i++) plein[i] = masques[0][i] | masques[1][i] | masques[2][i];
-    return { z: n.z / 10, rdc: n.rdc, plein, souple: masques[1], emprise: bat[0] < bat[2] ? bat : [x0, y0, x0 + L, y0 + H], t: texture(n.img), plan: p, murs: tableau(murs, [[pBloc.a('p'), 4]]), cassables: tableau(cassables, [[pBloc.a('p'), 4]]), fenetres: tableau(fenetres, [[pBloc.a('p'), 4]]), expo: n.expo || 1.1 };
+    return { z: n.z / 10, zone: [x0, y0, L, H], plat: plaine([x0, y0, L, H]), rdc: n.rdc, plein, masques, emprise: bat[0] < bat[2] ? bat : [x0, y0, x0 + L, y0 + H], t: texture(n.img), plan: p, murs: tableau(murs, [[pBloc.a('p'), 4]]), cassables: tableau(cassables, [[pBloc.a('p'), 4]]), fenetres: tableau(fenetres, [[pBloc.a('p'), 4]]), expo: n.expo || 1.1 };
   });
   const dehors = { t: texture(plan.exterieur), g: tableau(relief(lisser(plan.terrain), zone), [[pTexture.a('p'), 3]]) };
   const rdc = Math.max(0, niveaux.findIndex((n) => n.rdc));
@@ -306,12 +324,12 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
       gl.uniform1i(o.u.nt, liste.length);
       if (!liste.length) return;
       gl.uniform4fv(o.u['trou[0]'] ?? o.u.trou, liste.flatMap((t) => [t.x, t.y, t.demi, t.haut]));
-      gl.uniform2fv(o.u['axe[0]'] ?? o.u.axe, liste.flatMap((t) => [t.dx, t.dy]));
+      gl.uniform3fv(o.u['axe[0]'] ?? o.u.axe, liste.flatMap((t) => [t.dx, t.dy, t.brut]));
     };
-    const plaque = (o, champ, g, dz, a) => {
+    const plaque = (o, champ, g, dz, a, ici) => {
       gl.useProgram(o.p);
       gl.uniformMatrix4fv(o.u.vp, false, vp);
-      gl.uniform4fv(o.u.zone, zone);
+      gl.uniform4fv(o.u.zone, ici);
       gl.uniform1f(o.u.dz, dz);
       gl.uniform1f(o.u.a, a);
       gl.uniform1i(o.u.plan, 1);
@@ -320,8 +338,8 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
       gl.activeTexture(gl.TEXTURE0);
       gl.bindVertexArray(g.v);
     };
-    const image = (t, champ, g, dz, a, dehors, expo = 1.1) => {
-      plaque(pTexture, champ, g, dz, a);
+    const image = (t, champ, g, dz, a, ici, dehors, expo = 1.1) => {
+      plaque(pTexture, champ, g, dz, a, ici);
       gl.uniform1f(pTexture.u.dehors, dehors);
       gl.uniform1f(pTexture.u.expo, expo);
       gl.uniform1f(pTexture.u.pret, t.pret);
@@ -334,7 +352,7 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
     if (dehors.t.pret) {
       const n = niveaux[rdc];
       gl.depthMask(true);
-      image(dehors.t, n.plan, dehors.g, leve(n.z) - n.z - 0.2, 0.65 + 0.35 * visibles[rdc], 1);
+      image(dehors.t, n.plan, dehors.g, leve(n.z) - n.z - 0.2, 0.65 + 0.35 * visibles[rdc], n.zone, 1);
       gl.clear(gl.DEPTH_BUFFER_BIT);
     }
     niveaux.forEach((n, i) => {
@@ -344,10 +362,10 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
       const suivant = niveaux[i + 1]?.z, haut = dedans ? Math.min(4.2, Math.max(2.5, suivant != null ? suivant - n.z : 3)) : HAUTEUR_MUR, appui = dedans ? 0.95 : APPUI, linteau = dedans ? 2.15 : HAUTEUR_MUR;
       n.t.charger?.();
       gl.depthMask(a > 0.6);
-      image(n.t, n.plan, plat, z, a, 0, n.expo);
+      image(n.t, n.plan, n.plat, z, a, n.zone, 0, n.expo);
       gl.useProgram(pBloc.p);
       gl.uniformMatrix4fv(pBloc.u.vp, false, vp);
-      gl.uniform4fv(pBloc.u.zone, zone);
+      gl.uniform4fv(pBloc.u.zone, n.zone);
       gl.uniform2f(pBloc.u.cases, l, h);
       gl.uniform1i(pBloc.u.plan, 1);
       gl.uniform1f(pBloc.u.expo, n.expo);
@@ -365,24 +383,24 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
         gl.bindVertexArray(g.v);
         gl.drawArrays(gl.TRIANGLES, 0, g.n);
       };
-      cote(n.murs, MUR[0], [1, 0], 0, 0, haut, 1);
       const ouverts = trous.filter((t) => t.etage === i).slice(0, MAX_TROUS);
       percer(pBloc, ouverts);
+      cote(n.murs, MUR[0], [1, 0], 0, 0, haut, 1);
       cote(n.cassables, CASSABLE[0], [0, 1], 1, 0, haut, 1);
       percer(pBloc, []);
       cote(n.fenetres, MUR[0], [0, 0], 0, 0, appui, 1);
       if (dedans) cote(n.fenetres, MUR[0], [0, 0], 0, linteau, haut, 1);
       const dessus = (hauteur, voie, couleur, opacite, perces = []) => {
-        plaque(pDessus, n.plan, plat, z + hauteur, a * opacite);
+        plaque(pDessus, n.plan, n.plat, z + hauteur, a * opacite, n.zone);
         percer(pDessus, perces);
         gl.uniform4fv(pDessus.u.voie, voie);
         gl.uniform3fv(pDessus.u.c, couleur);
-        gl.drawArrays(gl.TRIANGLES, 0, plat.n);
+        gl.drawArrays(gl.TRIANGLES, 0, n.plat.n);
       };
       if (dedans) {
-        if (i === dedans.etage && dedans.plafond > 0.02) { plaque(pPlafond, n.plan, plat, z + haut, dedans.plafond); gl.drawArrays(gl.TRIANGLES, 0, plat.n); }
+        if (i === dedans.etage && dedans.plafond > 0.02) { plaque(pPlafond, n.plan, n.plat, z + haut, dedans.plafond, n.zone); gl.drawArrays(gl.TRIANGLES, 0, n.plat.n); }
       } else {
-        dessus(HAUTEUR_MUR, [1, 0, 0, 0], MUR[1], 1);
+        dessus(HAUTEUR_MUR, [1, 0, 0, 0], MUR[1], 1, ouverts);
         dessus(HAUTEUR_MUR, [0, 1, 0, 0], CASSABLE[1], 1, ouverts);
       }
       if (!n.fenetres.n) return;
@@ -397,10 +415,19 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
   }
   /** Place de l'œil à l'étage i, à au moins 28 cm des murs (mètres) ; un écart de plus de 90 cm n'est pas suivi */
   const place = (x, y, i) => {
+    const [x0, y0, L, H] = niveaux[i].zone;
     const [a, b] = degager(niveaux[i].plein, l, h, ((x - x0) / L) * l, ((y0 + H - y) / H) * h, (0.28 / L) * l), X = x0 + (a / l) * L, Y = y0 + H - (b / h) * H;
     return Math.hypot(X - x, Y - y) < 0.9 ? [X, Y] : [x, y];
   };
-  /** Murs que les gadgets de la manche vont ouvrir */
-  const trous = (gadgets, joueurs) => trousDe(gadgets, niveaux.map((n) => ({ z: n.z, cassables: n.souple })), plan, joueurs);
+  /** Portes et murs ouverts de la manche ; l'œil peut ensuite y passer */
+  const trous = (vue) => {
+    const l1 = trousDe(vue.gadgets || [], niveaux.map((n) => ({ z: n.z, zone: n.zone, murs: n.masques[0], cassables: n.masques[1], fenetres: n.masques[2] })), plan, vue.joueurs, vue.morts);
+    for (const t of l1) for (let u = -t.demi; u <= t.demi; u += 0.06) for (let v = -0.4; v <= 0.4; v += 0.06) {
+      const [x0, y0, L, H] = niveaux[t.etage].zone;
+      const i = Math.floor(((t.x + u * t.dx - v * t.dy - x0) / L) * l), j = Math.floor(((y0 + H - t.y - u * t.dy - v * t.dx) / H) * h);
+      if (i >= 0 && j >= 0 && i < l && j < h) niveaux[t.etage].plein[j * l + i] = 0;
+    }
+    return l1;
+  };
   return { place, trous, niveaux: niveaux.map((n) => n.z), rdc, emprises: niveaux.map((n) => n.emprise), dessiner, detruire() { vivant = false; } };
 }
