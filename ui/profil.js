@@ -47,10 +47,10 @@ const tuile = (titre, valeur, detail = '', aide = '') => `<div class="r6-tuile"$
 
 function carteRang(titre, r, saison, file, actif, choix) {
   const p = r.points % 100, max = r.rang >= (saison >= 42 ? 40 : 36), pic = r.pic_saison;
-  const dedans = `<span class="pr-logo">${logoPlace(r, saison, 74)}</span><span class="pr-texte"><small>${titre}</small>
+  const dedans = `<span class="pr-logo">${logoPlace(r, saison, 88)}</span><span class="pr-texte"><small>${titre}</small>
     <span class="pr-points">${r.rang && r.points ? `<b>${r.points}</b> points` : `${parties(r)} partie${s(parties(r))}`}</span>
     ${r.rang && r.points ? `<i class="pr-jauge" title="${max ? 'Rang le plus haut' : `Encore ${100 - p} points pour la division suivante`}"><i style="width:${max ? 100 : p}%"></i></i>` : ''}
-    ${pic ? `<span class="pr-pic">Pic ${logoRang(pic, saison, 22)}${r.details?.pic_points ? ` · ${r.details.pic_points}` : ''}</span>` : ''}</span>`;
+    ${pic ? `<span class="pr-pic">Pic ${logoRang(pic, saison, 32)}${r.details?.pic_points ? ` · ${r.details.pic_points}` : ''}</span>` : ''}</span>`;
   return choix ? `<button class="pr-rang${actif ? ' actif' : ''}" data-file="${file}" aria-pressed="${actif}">${dedans}</button>` : `<div class="pr-rang actif seul">${dedans}</div>`;
 }
 
@@ -77,7 +77,7 @@ export function profilHtml({ pseudo, sousTitre, niveau, liste, choix, enCours, e
 /** Tableau des saisons ; une ligne par classement, un clic ouvre la saison dans le profil */
 export function saisonsHtml(liste, enCours, e) {
   const ligne = (x, r, file) => `<button class="r6-saison" data-saison="${x.saison}" data-file="${file}"><span class="pr-nom"><b>${e(nomSaison(x.saison, x.nom))}</b><small>${codeSaison(x.saison)}${x.solo_duo ? (file === 'flex' ? ' · Flex' : ' · Solo/duo') : ''}${x.saison === enCours ? ' · en cours' : ''}</small></span>
-    <span class="r6-rang">${logoPlace(r, x.saison, 26)}</span><span class="r6-rang">${logoRang(r.pic_saison, x.saison, 26)}</span>
+    <span class="r6-rang">${logoPlace(r, x.saison, 34)}</span><span class="r6-rang">${logoRang(r.pic_saison, x.saison, 34)}</span>
     <span>${r.morts ? (r.kills / r.morts).toFixed(2) : '–'}</span><span>${pct(r.victoires, parties(r))}</span><span>${parties(r)}</span></button>`;
   const legende = (x, r) => `<div class="r6-saison"><span class="pr-nom"><b>${e(nomSaison(x.saison, x.nom))}</b><small>${codeSaison(x.saison)} · Légende</small></span>
     <span class="r6-rang">${texteLegende(r)}</span><span class="r6-rang">${r.details?.pic_points || r.points} points</span>

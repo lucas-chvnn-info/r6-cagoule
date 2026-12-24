@@ -31,7 +31,7 @@ const fleche = (t) => (t == null ? '<span class="sj-tend">–</span>' : Math.abs
 function saisonsFiche(toutes) {
   // Sans les saisons où rien n'est connu
   const h = toutes.filter((y) => y.c.rang || y.c.pic_saison || y.kd != null || parties(y.c) || y.legende);
-  const rang = (c, saison) => `<span class="sj-rang">${c.rang ? logoPlace(c, saison, 22) : '–'}</span>`;
+  const rang = (c, saison) => `<span class="sj-rang">${c.rang ? logoPlace(c, saison, 28) : '–'}</span>`;
   const legende = (l) => `<div class="sj-ligne sous"><span></span><span>${texteLegende(l)}</span><span>${l.details?.pic_points || l.points} points</span><b>${kd(l)?.toFixed(2) ?? '–'}</b><span>${pct(l.victoires, parties(l))}</span><span>${parties(l)}</span></div>`;
   return `<h4>Ses saisons <small>${h.length}</small></h4><div class="sj-saisons"><div class="sj-ligne entete"><span>Saison</span><span>Rang</span><span>Pic</span><span>KD</span><span>Vict.</span><span title="Parties">Part.</span></div>
     ${h.map((y) => { const n = parties(y.c); return `<div class="sj-ligne"><span title="${codeSaison(y.saison)}">${esc(nomSaison(y.saison, y.nom))}</span>${rang(y.c, y.saison)}${rang({ rang: y.c.pic_saison }, y.saison)}<b>${y.kd == null ? '–' : y.kd.toFixed(2)}</b><span>${pct(y.c.victoires, n)}</span><span>${n}</span></div>${y.legende ? legende(y.legende) : ''}`; }).join('')}</div>`;
@@ -39,7 +39,7 @@ function saisonsFiche(toutes) {
 
 function fiche({ j, stats, h, ubiOk, moi, rencontre, passees, partie, armes }) {
   const x = h[0], c = x?.c, d = c?.details, n = c ? parties(c) : 0;
-  const t = (titre, v, sous = '') => `<div class="tuile"><small>${titre}</small><b>${v}</b>${sous ? `<small>${sous}</small>` : ''}</div>`;
+  const t = (titre, v, sous = '') => `<div class="tuile"${sous ? ` title="${sous}"` : ''}><small>${titre}</small><b>${v}</b></div>`;
   const vu = rencontre && (rencontre.contre || rencontre.avec) ? `Contre ${rencontre.contre}× · Avec ${rencontre.avec}×` : moi ? 'Toi' : 'Jamais croisé';
   const deja = (passees || []).filter((p) => p.partie !== partie).slice(0, 2);
   const matchs = deja.map((p) => {
@@ -48,9 +48,9 @@ function fiche({ j, stats, h, ubiOk, moi, rencontre, passees, partie, armes }) {
     return `<div class="fiche-partie ${g}"><span>${new Date(p.date_ms).toLocaleDateString('fr-CH', { day: 'numeric', month: 'short' })}</span><span>${esc(p.map || '—')}</span>${milieu}<span>${r ? `${r.nous} – ${r.eux}` : ''}</span></div>`;
   }).join('');
   const ici = armes.length ? `<h4>Cette partie</h4><div class="sj-armes">${armes.slice(0, 2).map((a) => `${icone(a.operateur)}<span>${esc(a.arme || a.operateur)}</span><small>${a.fois} manche${s(a.fois)}</small><b>${a.kills} kill${s(a.kills)}</b><small title="Dégâts par manche">${Math.round(a.degats / a.fois)} dég.</small>`).join('')}</div>` : '';
-  return `<div class="fiche-tete">${c?.rang ? logoPlace(c, x.saison, 46) : icone(j.operateur)}<div><h3>${esc(j.pseudo)}</h3><small>${x?.legende ? `${texteLegende(x.legende)} · ` : ''}${stats?.niveau ? `Niveau ${stats.niveau} · ` : ''}${vu}</small></div></div>
-    ${c ? `<div class="tuiles trois">${t('Points', c.rang && c.points ? c.points : '–', c.details?.pic_points ? `pic ${c.details.pic_points}` : '')}${t('KD', x.kd == null ? '–' : x.kd.toFixed(2), `${c.kills} – ${c.morts}`)}${t('Victoires', pct(c.victoires, n), `${n} partie${s(n)}`)}
-      ${d ? `${t('Headshots', pct(d.headshots, c.kills))}${t('Premier sang', pct(d.premiers_sangs, d.premiers_sangs + d.premieres_morts))}${t('Clutchs', d.clutchs, `${pct(d.clutchs, d.clutchs + d.clutchs_perdus)} réussis`)}` : ''}</div>
+  return `<div class="fiche-tete">${c?.rang ? logoPlace(c, x.saison, 58) : icone(j.operateur)}<div><h3>${esc(j.pseudo)}</h3><small>${x?.legende ? `${texteLegende(x.legende)} · ` : ''}${stats?.niveau ? `Niveau ${stats.niveau} · ` : ''}${vu}</small></div></div>
+    ${c ? `<div class="tuiles trois">${t('Points', c.rang && c.points ? c.points : '–', c.details?.pic_points ? `pic ${c.details.pic_points}` : '')}${t('KD', x.kd == null ? '–' : x.kd.toFixed(2), `${c.kills} kills, ${c.morts} morts`)}${t('Vict.', pct(c.victoires, n), `${n} partie${s(n)}`)}
+      ${d ? `${t('HS', pct(d.headshots, c.kills))}${t('1er sang', pct(d.premiers_sangs, d.premiers_sangs + d.premieres_morts))}${t('Clutchs', d.clutchs, `${pct(d.clutchs, d.clutchs + d.clutchs_perdus)} réussis`)}` : ''}</div>
       ${ici}${saisonsFiche(h)}`
       : `<p class="discret">${!ubiOk ? 'Tracker désactivé : à activer dans les réglages.' : stats === undefined ? 'Stats en chemin…' : 'Aucune stat pour ce joueur.'}</p>${ici}`}
     ${matchs ? `<h4>${moi ? 'Tes dernières parties' : 'Vos parties'}</h4>${matchs}` : ''}`;
@@ -65,7 +65,7 @@ export function suiviHtml({ joueurs, moi, monEquipe, mode, stats, saisons, ubiOk
   const ligne = (j) => {
     const l = h[j.pseudo], x = l[0], c = x?.c, attente = stats[j.pseudo] === undefined && ubiOk ? '…' : '–', pic = Math.max(0, ...l.filter((y) => y.saison >= 28 && y.saison < 42).map((y) => y.c.pic_saison)), recent = l.find((y) => y.saison >= 42 && y.c.pic_saison);
     return `<div class="suivi${j.pseudo === moi ? ' toi' : ''}${j.pseudo === choisi ? ' choisi' : ''}" data-pseudo="${esc(j.pseudo)}">${icone(j.operateur)}<b class="sj-nom">${esc(j.pseudo)}${armes[j.pseudo]?.[0]?.arme ? `<small title="Son arme dans cette partie">${esc(armes[j.pseudo][0].arme)}</small>` : ''}</b>
-      <span class="rang${x && x.saison < enCours ? ' vieux' : ''}"${x ? ` title="${esc(nomSaison(x.saison, x.nom))}"` : ''}>${c?.rang ? logoPlace(c, x.saison, 22) + texteLegende(x.legende) : attente}</span><span class="rang">${recent ? logoRang(recent.c.pic_saison, recent.saison, 20) : pic ? logoRang(pic, 28, 20) : attente}</span>
+      <span class="rang${x && x.saison < enCours ? ' vieux' : ''}"${x ? ` title="${esc(nomSaison(x.saison, x.nom))}"` : ''}>${c?.rang ? logoPlace(c, x.saison, 32) + texteLegende(x.legende) : attente}</span><span class="rang">${recent ? logoRang(recent.c.pic_saison, recent.saison, 32) : pic ? logoRang(pic, 28, 32) : attente}</span>
       ${cols.map((n) => { const y = l.find((z) => z.saison === n); return y?.kd == null ? '<span class="sj-case vide-case">–</span>' : `<span class="sj-case" style="background:rgba(63,130,255,${(0.06 + 0.5 * teinte(y.kd)).toFixed(2)})" title="${esc(nomSaison(n, y.nom))} : ${parties(y.c)} parties">${y.kd.toFixed(2)}</span>`; }).join('')}
       ${fleche(tendance(l))}<span class="v">${c ? pct(c.victoires, parties(c)) : attente}</span></div>`;
   };

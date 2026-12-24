@@ -2215,6 +2215,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.80.0': [
+    { icone: 'recherche', titre: 'Des rangs plus grands', texte: 'Logos de rang agrandis dans le scoreboard, le tracker en jeu et le profil ; numéro des Champions plus discret.' },
+  ],
   '1.79.0': [
     { icone: 'recherche', titre: 'Les Légendes', texte: 'Division Légende : place si elle est connue, points, KD et victoires, saison par saison.' },
     { icone: 'recherche', titre: 'La place des Champions', texte: 'Le numéro d’un Champion est écrit dans son logo, saison par saison. Les rangs se lisent à l’image, leur nom au survol.' },

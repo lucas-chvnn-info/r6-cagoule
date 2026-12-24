@@ -1345,7 +1345,7 @@ button.tk-op:hover:not(:disabled) { background: var(--fond); box-shadow: none; }
 .pr-rangs { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 16px; }
 .pr-rang { display: flex; align-items: center; gap: 18px; padding: 16px 20px; border-radius: 14px; background: var(--fond); border: 1px solid var(--bordure); text-align: left; color: inherit; font-weight: inherit; }
 .pr-rang.actif:not(.seul) { border-color: var(--accent); background: linear-gradient(110deg, rgba(74, 124, 255, .16), var(--fond) 70%); }
-.pr-logo { width: 84px; display: grid; place-items: center; flex: none; } .pr-rang:not(.actif) .pr-logo { opacity: .75; }
+.pr-logo { width: 98px; display: grid; place-items: center; flex: none; } .pr-rang:not(.actif) .pr-logo { opacity: .75; }
 .pr-texte { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; } .pr-texte > small { color: var(--discret); font-size: 13px; } .pr-texte > strong { font-size: 23px; line-height: 1.15; }
 .pr-points { color: var(--discret); font-size: 14px; } .pr-points b { color: var(--texte); font-variant-numeric: tabular-nums; }
 .pr-jauge { display: block; height: 5px; margin: 4px 0; border-radius: 3px; background: #303338; overflow: hidden; } .pr-jauge i { display: block; height: 100%; border-radius: 3px; background: var(--accent-clair); }

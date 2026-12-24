@@ -51,7 +51,7 @@ function niveauEquipe(joueurs, ubisoft) {
 
 // Rang : son logo seul (rangs.js), le nom au survol
 function badge(id, saison, r = null) {
-  return `<span class="rang">${r ? logoPlace(r, saison, 20) + texteLegende(r.legende) : logoRang(id, saison, 18)}</span>`;
+  return `<span class="rang">${r ? logoPlace(r, saison, 29) + texteLegende(r.legende) : logoRang(id, saison, 29)}</span>`;
 }
 
 // Ton historique, relu une fois par partie (il ne change qu'à la fin)
@@ -222,7 +222,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   const total = (e, cle) => b.joueurs.filter((j) => j.equipe === e).reduce((s, j) => s + (cumul[j.pseudo][cle] || 0), 0);
   const [nous, eux] = [monEquipe, 1 - monEquipe].map((e) => niveauEquipe(b.joueurs.filter((j) => j.equipe === e), ubiOk ? ubisoft : {}));
   const paire = (nom, f) => `<div class="a">${nom}<b>${f(nous)}</b></div><div class="b">${nom}<b>${f(eux)}</b></div>`;
-  const niveaux = (nous.rang && eux.rang ? paire('Rang moyen', (n) => logoRang(n.rang, n.saison, 20)) : '') + (nous.kd != null && eux.kd != null ? paire('KD moyen', (n) => n.kd.toFixed(2)) : '');
+  const niveaux = (nous.rang && eux.rang ? paire('Rang moyen', (n) => logoRang(n.rang, n.saison, 24)) : '') + (nous.kd != null && eux.kd != null ? paire('KD moyen', (n) => n.kd.toFixed(2)) : '');
   const totaux = `<div class="totaux">${b.debut ? '' : `
     <div class="a">Kills<b>${total(monEquipe, 'k')}</b></div><div class="b">Kills<b>${total(1 - monEquipe, 'k')}</b></div>
     <div class="a">Dégâts<b>${total(monEquipe, 'donnes')}</b></div><div class="b">Dégâts<b>${total(1 - monEquipe, 'donnes')}</b></div>`}${niveaux}</div>`;
@@ -309,12 +309,12 @@ async function ouvrirFiche(pseudo) {
   const r = etat.rencontres[pseudo];
   const parts = s ? s.victoires + s.defaites + s.abandons : 0;
   const tuile = (t, v, d = '') => `<div class="tuile"><small>${t}${d ? ` · ${d}` : ''}</small><b>${v}</b></div>`;
-  const rang = (id) => `<span class="fiche-rang">${id ? logoRang(id, s?.saison ?? 0, 24) : '–'}</span>`;
+  const rang = (id) => `<span class="fiche-rang">${id ? logoRang(id, s?.saison ?? 0, 30) : '–'}</span>`;
   fiche.hidden = false;
   fiche.innerHTML = `
-    <div class="fiche-tete">${s ? logoPlace(s, s.saison, 46) : icone(j.operateur)}<div><h3>${esc(pseudo)}</h3>
+    <div class="fiche-tete">${s ? logoPlace(s, s.saison, 58) : icone(j.operateur)}<div><h3>${esc(pseudo)}</h3>
       <small>${s?.niveau ? `Niveau ${s.niveau}` : ''}${r && (r.contre || r.avec) ? `${s?.niveau ? ' · ' : ''}Contre ${r.contre}× · Avec ${r.avec}×` : `${s?.niveau ? ' · ' : ''}${pseudo === etat.b.moi ? 'Toi' : 'Jamais croisé'}`}</small></div></div>
-    ${s ? `<div class="tuiles">${tuile('Rang', `<span class="fiche-rang">${logoPlace(s, s.saison, 24)}</span>`, s.rang ? `${s.points} points` : '')}${tuile('Pic saison', rang(s.pic_saison))}${s.flex ? tuile('En flex', rang(s.flex.rang), s.flex.rang ? `${s.flex.points} points` : '') : s.solo_duo ? tuile('En solo/duo', rang(s.solo_duo.rang), s.solo_duo.rang ? `${s.solo_duo.points} points` : '') : ''}
+    ${s ? `<div class="tuiles">${tuile('Rang', `<span class="fiche-rang">${logoPlace(s, s.saison, 30)}</span>`, s.rang ? `${s.points} points` : '')}${tuile('Pic saison', rang(s.pic_saison))}${s.flex ? tuile('En flex', rang(s.flex.rang), s.flex.rang ? `${s.flex.points} points` : '') : s.solo_duo ? tuile('En solo/duo', rang(s.solo_duo.rang), s.solo_duo.rang ? `${s.solo_duo.points} points` : '') : ''}
       ${tuile('Pic', rang(Math.max(s.pic_general, s.pic_saison)))}${tuile('KD saison', s.morts ? (s.kills / s.morts).toFixed(2) : '–')}
       ${tuile('Victoires', parts ? Math.round((100 * s.victoires) / parts) + ' %' : '–', `${parts} parties`)}</div>`
       : `<p class="discret">${etat.ubiOk ? 'Stats Ubisoft en chemin…' : 'Tracker désactivé dans R6 Cagoule.'}</p>`}

@@ -34,7 +34,7 @@ function texteLegende(l) {
 function logoPlace(r, saison, taille = 22) {
   const p = placeChampion(r, saison);
   if (!p) return logoRang(r.rang, saison, taille);
-  const police = Math.max(9, Math.round(taille * (p > 999 ? 0.34 : 0.42)));
+  const police = Math.max(8, Math.round(taille * (p > 999 ? 0.27 : 0.32)));
   return `<span class="logo-place${saison >= SAISON_RANKED_3 ? ' r3' : ''}" title="${nomRang(r.rang, saison)} · n° ${p} du classement">${logoRang(r.rang, saison, taille).replace(/ title="[^"]*"/, '')}<b style="font-size:${police}px">${p}</b></span>`;
 }
 
