@@ -100,18 +100,30 @@ export function resumePartie(vues, max = 14) {
   return l.sort((a, b) => b.poids - a.poids).slice(0, max).sort((a, b) => a.manche - b.manche || a.de - b.de).map(({ poids: _, ...x }) => x);
 }
 
-/** Comment tu es mort, lu dans le replay : distance (m), angle entre ton regard et le tueur juste avant, et si tu as tiré dans les 3 s */
+/** De quel côté est venue la mort : mêmes limites dans le tracker, « Mes morts » et la fenêtre de fin de manche */
+export const coteMort = (angle) => (angle > 110 ? 'dans ton dos' : angle >= 45 ? 'sur ton côté' : 'face à toi');
+
+/** Comment tu es mort, lu dans le replay, avec les mesures de `lieux_r6.rs` : distance (m), angle entre ton regard et le tueur quand
+ *  il te touche pour la première fois (null s'il ne te visait pas : piège, grenade), et tes balles tirées vers lui pendant le duel */
 export function commentMort(vue, m) {
-  const a = vue.joueurs.find((j) => j.pseudo === m.victime), b = vue.joueurs.find((j) => j.pseudo === m.tueur), t = m.t - 0.4;
+  const a = vue.joueurs.find((j) => j.pseudo === m.victime), b = vue.joueurs.find((j) => j.pseudo === m.tueur);
   if (!a?.p?.length || !b?.p?.length) return null;
-  const g = regardLu(a.r, t), p = etatJoueur(a.p, t * 10), q = etatJoueur(b.p, t * 10);
   // Un joueur immobile n'est noté que de loin en loin : sa place reste juste (contrôlé jusqu'à 15 s)
-  if (!p || !q || p.age > 150 || q.age > 150) return null;
-  const w = g ? Math.atan2(q.y - p.y, q.x - p.x) - g.a : null;
+  const place = (j, t) => { const q = etatJoueur(j.p, t * 10); return q && q.age <= 150 ? q : null; };
+  const ecart = (de, vers, t) => {
+    const g = regardLu(de.r, t), p = place(de, t), q = place(vers, t);
+    if (!g || !p || !q) return null;
+    const w = Math.atan2(q.y - p.y, q.x - p.x) - g.a;
+    return (Math.abs(Math.atan2(Math.sin(w), Math.cos(w))) * 180) / Math.PI;
+  };
+  const p = place(a, m.t - 0.2), q = place(b, m.t - 0.2);
+  if (!p || !q) return null;
+  const coups = (vue.coups || []).filter((c) => c.tireur === m.tueur && c.victime === m.victime && c.t <= m.t + 0.1).map((c) => c.t);
+  const premier = (max) => Math.min(...coups.filter((t) => t >= m.t - max)), t = Math.min(m.t, premier(4)) - 0.2, duel = premier(6), vise = ecart(b, a, t);
   return {
     distance: Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) / 10,
-    angle: w == null ? null : (Math.abs(Math.atan2(Math.sin(w), Math.cos(w))) * 180) / Math.PI,
-    riposte: a.f ? a.f.some((x, i) => i % 2 === 0 && x / 100 >= m.t - 3 && x / 100 <= m.t + 0.05) : null,
+    angle: vise != null && vise < 30 ? ecart(a, b, t) : null,
+    balles: a.f?.length && Number.isFinite(duel) ? a.f.filter((x, i) => i % 2 === 0 && x / 100 >= duel - 2 && x / 100 <= m.t + 0.05 && ecart(a, b, x / 100) < 12).length : null,
   };
 }
 
@@ -124,8 +136,8 @@ export function mortsPartie(vues) {
     const tueur = camp(m.tueur) != null && m.tueur !== vue.moi ? m.tueur : null, c = tueur && commentMort(vue, m), d = [];
     if (c) {
       d.push(`${Math.round(c.distance)} m`);
-      if (c.angle != null) d.push(c.angle >= 100 ? 'dans ton dos' : c.angle >= 40 ? 'sur ton côté' : 'face à toi');
-      if (c.riposte != null) d.push(c.riposte ? 'tu as tiré' : 'sans riposte');
+      if (c.angle != null) d.push(coteMort(c.angle));
+      if (c.balles != null) d.push(c.balles ? 'tu as tiré' : 'sans riposte');
     }
     l.push({ manche, de: Math.max(0, m.t - 5), a: m.t + 1.4, yeux: tueur || vue.moi, titre: tueur ? `Tué par ${tueur}` : 'Ta mort', detail: d.join(' · ') });
   }

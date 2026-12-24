@@ -96,7 +96,7 @@ export function phraseMort(b) {
   if (!x) return null;
   const tueur = coupFatal(b, b.moi)?.tireur || null, d = [];
   if (x.distance != null) d.push(`${x.distance} m`);
-  if (x.angle != null) d.push(x.angle >= 100 ? 'dans ton dos' : x.angle >= 40 ? 'sur ton côté' : 'face à toi');
+  if (x.angle != null) d.push(x.angle > 110 ? 'dans ton dos' : x.angle >= 45 ? 'sur ton côté' : 'face à toi'); // comme `coteMort` de moments.js
   if (x.balles === 0) d.push('sans riposte');
   return { tueur, detail: d.join(' · ') };
 }
