@@ -1,6 +1,6 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
 // opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (barre rose).
-import { MODES, beteNoire, duel, empreinte, favori, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
+import { MODES, beteNoire, duel, empreinte, favori, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
 import { suiviHtml } from './suivi-jeu.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -129,7 +129,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   if (vue === 'tracker') {
     const pseudo = b.joueurs.some((j) => j.pseudo === choisi) ? choisi : (moi || b.joueurs[0])?.pseudo, lui = b.joueurs.find((j) => j.pseudo === pseudo);
     cadre.innerHTML = haut(`${MODES[b.mode] ? `<span class="mode">${MODES[b.mode]}</span>` : ''}${esc(b.map || '')}`)
-      + suiviHtml({ joueurs: b.joueurs, moi: b.moi, monEquipe, mode: b.mode, stats: brut, saisons: suivi.saisons, ubiOk, choisi: pseudo, rencontres, passees: pseudo === b.moi ? histo.parties : suivi.parties.get(lui?.profil), partie: b.partie });
+      + suiviHtml({ joueurs: b.joueurs, moi: b.moi, monEquipe, mode: b.mode, stats: brut, saisons: suivi.saisons, ubiOk, choisi: pseudo, armes: Object.fromEntries(b.joueurs.map((j) => [j.pseudo, sesArmes(manches, j.pseudo)])), rencontres, passees: pseudo === b.moi ? histo.parties : suivi.parties.get(lui?.profil), partie: b.partie });
     etat = null;
     chargerSuivi(b, pseudo);
     return;
@@ -158,9 +158,10 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   const petit = (j) => j.equipe !== monEquipe && petitCompte(ubisoft[j.pseudo]);
   const marques = (j) => `${petit(j) ? '<em class="marque jaune" title="Petit niveau et gros KD : peut-être un second compte">Smurf ?</em>' : ''}${tueur(j) >= 2 ? `<em class="marque rouge" title="${tueur(j)} fois dans cette partie">T'a tué ×${tueur(j)}</em>` : ''}${danger?.pseudo === j.pseudo ? '<em class="marque rouge">À surveiller</em>' : ''}${ouverture?.proie?.pseudo === j.pseudo ? `<em class="marque verte" title="Premier mort de la manche ${ouverture.proie.fois} fois">1er mort ×${ouverture.proie.fois}</em>` : ''}`;
   const sousLigne = (j) => {
-    const r = rencontres[j.pseudo];
-    if (!r || j.pseudo === b.moi) return j.pseudo === b.moi ? '<small>Toi</small>' : '';
-    const morceaux = [];
+    // Son arme de la dernière manche, puis ce que tu sais de lui
+    const r = rencontres[j.pseudo], morceaux = j.arme ? [`<span class="arme">${esc(j.arme)}</span>`] : [];
+    if (!r || j.pseudo === b.moi) return j.pseudo === b.moi || morceaux.length ? `<small>${[...morceaux, j.pseudo === b.moi && 'Toi'].filter(Boolean).join(' · ')}</small>` : '';
+    const avant = morceaux.length;
     if (r.contre) morceaux.push(`Contre ${r.contre}×`);
     if (r.avec) morceaux.push(`Avec ${r.avec}×`);
     for (const a of r.autres_comptes) {
@@ -168,7 +169,8 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
       morceaux.push(`${t} sur ${esc(a.pseudo)}`);
     }
     if (j.lien === 3) morceaux.unshift('Ton groupe');
-    return `<small>${morceaux.join(' · ') || 'Jamais croisé'}</small>`;
+    if (morceaux.length === avant) morceaux.push('Jamais croisé');
+    return `<small>${morceaux.join(' · ')}</small>`;
   };
   const ligne = (j) => {
     const c = cumul[j.pseudo];

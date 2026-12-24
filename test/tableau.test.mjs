@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { coupFatal, duel, empreinte, favori, leursOperateurs, menace, petitCompte, phraseMort, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
+import { coupFatal, duel, empreinte, favori, leursOperateurs, menace, petitCompte, phraseMort, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
 
 const m = (manche, attaque, nous, eux, ops = []) => ({ mode: 'flex', manche, attaque, nous, eux, moi: 'moi', joueurs: [{ pseudo: 'moi', equipe: 1, operateur: 'Ash' }, ...ops.map((operateur, i) => ({ pseudo: 'e' + i, equipe: 0, operateur }))] });
 
@@ -119,4 +119,11 @@ test('phrase de ta mort, en fin de manche', () => {
   assert.deepEqual(phraseMort({ ...b, ma_mort: { distance: 3, angle: 10, balles: 6 } }).detail, '3 m · face à toi');
   assert.equal(phraseMort({ ...b, ma_mort: { distance: 3, angle: 10, balles: 0, arme: 'MP5', recharge: true } }).detail, 'MP5 · 3 m · face à toi · tu rechargeais');
   assert.deepEqual(phraseMort({ moi: 'moi', ma_mort: { distance: null, angle: null, balles: null } }), { tueur: null, detail: '' });
+});
+
+test('ses armes dans la partie : la plus prise d’abord', () => {
+  const m = (manche, operateur, arme, kills) => ({ manche, moi: 'x', joueurs: [{ pseudo: 'a', equipe: 0, operateur, arme, kills, inflige: 50 }] });
+  const l = sesArmes([m(1, 'Ash', 'R4-C', 1), m(2, 'Ace', 'AK-12', 3), m(3, 'Ash', 'R4-C', 0), m(4, null, null, 0)], 'a');
+  assert.deepEqual(l, [{ operateur: 'Ash', arme: 'R4-C', fois: 2, kills: 1, degats: 100 }, { operateur: 'Ace', arme: 'AK-12', fois: 1, kills: 3, degats: 50 }]);
+  assert.deepEqual(sesArmes([], 'a'), []);
 });

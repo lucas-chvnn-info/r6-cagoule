@@ -2215,6 +2215,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.75.0': [
+    { icone: 'recherche', titre: 'Les armes en jeu', texte: 'Sous chaque nom du scoreboard et du tracker : l’arme du joueur dans cette partie.' },
+    { icone: 'recherche', titre: 'Cette partie', texte: 'Dans la fiche d’un joueur : ses opérateurs, ses armes, ses kills et ses dégâts par manche.' },
+  ],
   '1.74.0': [
     { icone: 'recherche', titre: 'Toutes les armes reconnues', texte: 'L’arme de chaque joueur est lue dans le replay : la tienne, celle de tes coéquipiers et celle qui t’a tué.' },
     { icone: 'jouer', titre: 'Le détail de tes kills', texte: 'À côté du clip : arme, distance, balles tirées, PV qu’il te restait, et si l’autre rechargeait. Tes anciens clips en profitent aussi.' },

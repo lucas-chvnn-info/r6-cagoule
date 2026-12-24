@@ -133,5 +133,17 @@ export function sesManches(manches, pseudo) {
   });
 }
 
+/** Ce qu'il joue dans cette partie : opérateur et arme, le plus pris d'abord : [{ operateur, arme, fois, kills, degats }] */
+export function sesArmes(manches, pseudo) {
+  const o = new Map();
+  for (const m of sesManches(manches, pseudo)) {
+    if (!m.operateur && !m.arme) continue;
+    const cle = `${m.operateur}|${m.arme || ''}`, x = o.get(cle) || { operateur: m.operateur, arme: m.arme || null, fois: 0, kills: 0, degats: 0 };
+    x.fois++; x.kills += m.kills; x.degats += m.degats;
+    o.set(cle, x);
+  }
+  return [...o.values()].sort((a, b) => b.fois - a.fois || b.kills - a.kills || b.degats - a.degats);
+}
+
 /** Empreinte d'une réponse du moteur : la même si seul l'ordre des clés change (il varie d'un appel à l'autre) */
 export const empreinte = (x) => JSON.stringify(x, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
