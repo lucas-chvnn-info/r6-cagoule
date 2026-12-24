@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ciblesDe, regardAt, regardLu, tangage, viser } from '../ui/yeux.js';
+import { ciblesDe, regardAt, regardLu, tirsRecents, tangage, viser } from '../ui/yeux.js';
 import { etatJoueur } from '../ui/vue3d.js';
 import { degager } from '../ui/carte3d.js';
 import { operateur, armeEnMain, couche } from '../ui/corps3d.js';
@@ -54,4 +54,11 @@ test('regard lu dans le replay : passage par 0°, visée progressive, joueur imm
   assert.ok(Math.abs(regardLu(r, 5).a - 1.658) < 0.001);
   assert.equal(regardLu([], 1), null);
   assert.equal(regardLu(undefined, 1), null);
+});
+
+test('tirs récents : seulement ceux qui viennent de partir', () => {
+  const f = [100, 0, 110, 0, 118, 1, 400, 0];
+  assert.deepEqual(tirsRecents(f, 1.2, 0.13).map((x) => +x.toFixed(2)), [0.02, 0.1]);
+  assert.deepEqual(tirsRecents(f, 0.9, 0.13), []);
+  assert.deepEqual(tirsRecents(undefined, 1, 0.13), []);
 });

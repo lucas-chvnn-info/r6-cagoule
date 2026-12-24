@@ -69,3 +69,13 @@ export function ciblesDe(vue, pseudo, etatJoueur) {
     return a && b ? { t: c.t, dz: (b.z - a.z) / 10 + (c.tete || vue.morts.some((m) => m.victime === c.victime && m.headshot && Math.abs(m.t - c.t) < 0.3) ? 1.6 : 1.25) - OEIL, d: Math.hypot(b.x - a.x, b.y - a.y) / 10, a: Math.atan2(b.y - a.y, b.x - a.x) } : null;
   }).filter(Boolean).sort((a, b) => a.t - b.t);
 }
+
+/** Tirs d'un joueur dans les `duree` secondes avant `t`, du plus récent au plus ancien : leurs âges.
+ *  `f` : suites de 2 nombres (centièmes de seconde, arme), triées */
+export function tirsRecents(f, t, duree) {
+  const c = t * 100, out = [];
+  let a = 0, b = (f?.length || 0) / 2;
+  while (a < b) { const m = (a + b) >> 1; if (f[m * 2] <= c) a = m + 1; else b = m; }
+  for (let i = a - 1; i >= 0 && c - f[i * 2] <= duree * 100; i--) out.push((c - f[i * 2]) / 100);
+  return out;
+}

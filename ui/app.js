@@ -2258,6 +2258,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.44.0': [
+    { icone: 'cube', titre: 'Toutes les balles dans la 3D', texte: 'Chaque tir de la manche est là, même raté : l’éclair du canon, la balle et le mur qu’elle touche.' },
+  ],
   '1.43.0': [
     { icone: 'recherche', titre: 'Ta visée', texte: 'Dans le tracker : où était ta mire juste avant chaque duel, comparée aux autres joueurs, et si ton arme était épaulée.' },
   ],

@@ -6,7 +6,7 @@ import { creerCarte, adoucir, contour } from './carte3d.js';
 import { decorColle } from './calage.js';
 import { operateur, couche, armeEnMain } from './corps3d.js';
 import { vieA } from './vie.js';
-import { regardAt, regardLu, tangage, viser, ciblesDe, OEIL, COUCHE } from './yeux.js';
+import { regardAt, regardLu, tirsRecents, tangage, viser, ciblesDe, OEIL, COUCHE } from './yeux.js';
 
 const escV = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 /** Nom de fichier d'une map dans cartes/ */
@@ -596,6 +596,28 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
         ruban([x - r, y + r, z], [x + r, y - r, z], 0.08, k, k);
       }
     });
+    // Bout du canon du joueur dont on a les yeux : à droite, puis devant l'œil quand il vise
+    const canonYeux = () => { const w = 0.11 * (1 - vueYeux.vise), c = Math.cos(vueYeux.a), q = Math.sin(vueYeux.a); return [oeil[0] + c * 0.9 + q * w, oeil[1] + q * 0.9 - c * w, oeil[2] - 0.13 + 0.05 * vueYeux.vise]; };
+    // Tous les tirs, même ratés : l'éclair au bout du canon et la balle jusqu'au premier mur
+    joueurs.forEach((j, i) => {
+      const s = etats[i], lu = j.f?.length && s?.x != null && !s.mort ? regardLu(j.r, e.t) : null;
+      if (!lu) return;
+      for (const age of tirsRecents(j.f, e.t, vueYeux ? 0.1 : 0.2)) {
+        const k = 1 - age / (vueYeux ? 0.1 : 0.2), moi = vueYeux && i === iYeux, h = Math.cos(lu.p), v = Math.sin(lu.p), [cx, cy] = [Math.cos(lu.a), Math.sin(lu.a)];
+        const z = leve(s.z / 10) + (vueYeux ? OEIL - 0.12 : 1.4) - lu.bas, o = moi ? canonYeux() : [s.x / 10 + cx * 0.55, s.y / 10 + cy * 0.55, z];
+        if (!moi) {
+          const r = (vueYeux ? 0.14 : 0.34) + 0.16 * k, flamme = [1, 0.93, 0.7, k], bord = [1, 0.5, 0.1, 0];
+          for (let n = 0; n < 6; n++) { const u = (n / 6) * 6.2832, w = ((n + 1) / 6) * 6.2832, p = (x) => [o[0] - cy * Math.cos(x) * r, o[1] + cx * Math.cos(x) * r, o[2] + Math.sin(x) * r], q = (x) => [o[0] + Math.cos(x) * r, o[1] + Math.sin(x) * r, o[2]]; for (const g of [p, q]) tri.push(...o, ...flamme, ...g(u), ...bord, ...g(w), ...bord); }
+        }
+        // Une balle qui touche quelqu'un est dessinée plus bas, jusqu'à sa victime
+        if ((vue.coups || []).some((c) => c.tireur === j.pseudo && Math.abs(e.t - age - c.t) < 0.09)) continue;
+        const loin = Math.max(0.6, vraie ? vraie.vision(etageDe(s.z / 10), s.x / 10, s.y / 10, lu.a, 30, percesIci) : 12), fin = Math.min(loin, v < -0.02 ? (o[2] - leve(s.z / 10)) * h / -v : loin), bout = [o[0] + cx * fin, o[1] + cy * fin, o[2] + (v / Math.max(0.2, h)) * fin];
+        ruban(o, bout, vueYeux ? 0.006 : 0.03, [1, 0.88, 0.55, 0.25 * k], [1, 0.92, 0.7, 0.8 * k]);
+        // Étincelle sur le mur : ronde, à peu près de la même taille à l'écran de près et de loin
+        const r = vueYeux ? 0.012 * Math.max(1, Math.hypot(bout[0] - oeil[0], bout[1] - oeil[1])) * (1 + age * 4) : 0.1 + age * 0.6, b = bout.map((x, n) => x - [cx, cy, 0][n] * 0.04);
+        for (let n = 0; n < 8; n++) { const q = (x) => [b[0] - cy * Math.cos(x) * r, b[1] + cx * Math.cos(x) * r, b[2] + Math.sin(x) * r]; tri.push(...b, 1, 0.9, 0.65, k, ...q(n * 0.7854), 1, 0.6, 0.2, 0, ...q((n + 1) * 0.7854), 1, 0.6, 0.2, 0); }
+      }
+    });
     for (const c of vue.coups || []) {
       const age = e.t - c.t;
       if (age < 0 || age > 0.7) continue;
@@ -603,7 +625,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       const s = etats[a], q = etats[b];
       if (!s || !q || s.x == null || q.x == null) continue;
       const k = 1 - age / 0.7, co = COULEURS[joueurs[a].camp], bas = (i, t) => regardLu(joueurs[i].r, t)?.bas || 0;
-      const canon = vueYeux && a === iYeux ? [oeil[0] + Math.cos(vueYeux.a) * 0.9 + Math.sin(vueYeux.a) * 0.11, oeil[1] + Math.sin(vueYeux.a) * 0.9 - Math.cos(vueYeux.a) * 0.11, oeil[2] - 0.13] : [s.x / 10, s.y / 10, leve(s.z / 10) + 1.4 - bas(a, e.t)];
+      const canon = vueYeux && a === iYeux ? canonYeux() : [s.x / 10, s.y / 10, leve(s.z / 10) + 1.4 - bas(a, e.t)];
       const touche = [q.x / 10, q.y / 10, leve(q.z / 10) + (c.tete ? 1.62 : 1.25) - bas(b, c.t)];
       ruban(canon, touche, vueYeux ? 0.014 : 0.05, [...co, k], [...co, k]);
       if (vueYeux) { ruban([canon[0], canon[1], canon[2]], [touche[0], touche[1], touche[2] + 0.03], 0.006, [1, 0.95, 0.8, k], [1, 0.95, 0.8, k]); continue; }
@@ -713,7 +735,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     });
     // L'arme du joueur, par-dessus tout, balancée par ses pas
     if (vueYeux && vueYeux.k < 0.05) {
-      const m = vueYeux.marche, r = (vue.coups || []).reduce((x, c) => (c.tireur === e.yeux && e.t >= c.t && e.t - c.t < 0.16 ? Math.max(x, 1 - (e.t - c.t) / 0.16) : x), 0);
+      const m = vueYeux.marche, r = joueurs[iYeux].f?.length ? 1 - (tirsRecents(joueurs[iYeux].f, e.t, 0.16)[0] ?? 0.16) / 0.16 : (vue.coups || []).reduce((x, c) => (c.tireur === e.yeux && e.t >= c.t && e.t - c.t < 0.16 ? Math.max(x, 1 - (e.t - c.t) / 0.16) : x), 0);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.uniform1f(pObj.u.tenue, 0);
       gl.uniformMatrix4fv(pObj.u.vp, false, mul(perspective(0.95, L / H, 0.02, 5), regarder([0, 0, 0], [1, 0, 0])));

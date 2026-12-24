@@ -1113,6 +1113,8 @@ pub struct Trajet {
     pub r: Vec<i32>,
     /// Vie : 3 nombres par changement (centièmes de seconde, PV, 1 = à terre), le premier point donne les PV de départ
     pub pv: Vec<i32>,
+    /// Tous ses tirs, qu'ils touchent ou non : 2 nombres par tir (centièmes de seconde, arme : 0 principale, 1 secondaire)
+    pub f: Vec<i32>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -1160,7 +1162,130 @@ pub struct Vue {
 }
 
 /// À augmenter quand la vue change : les manches gardées dans une version d'avant sont relues si le replay est encore là
-pub const VERSION_VUE: u8 = 5;
+pub const VERSION_VUE: u8 = 6;
+
+/// Munitions totales d'une arme (chargeur et réserve) : une de moins par tir
+const MUNITIONS: [u8; 4] = [0x40, 0x0A, 0xC8, 0x29];
+
+/// Armes d'un joueur, principale puis secondaire : ticks des tirs de chacune
+struct Armes {
+    tirs: Vec<Vec<u32>>,
+}
+
+/// Toutes les armes du replay, regroupées par porteur : la secondaire est rangée juste derrière la principale
+fn armes(f: &Flux) -> Vec<Armes> {
+    let b = f.b;
+    let debut = f.sections.get(1).map_or(f.debut, |s| s.0);
+    // Objet → (place de sa première mention, munitions, ticks des tirs)
+    let mut objets: HashMap<u32, (usize, u32, Vec<u32>)> = HashMap::new();
+    for (i, obj) in enregistrements(b, debut, b.len()) {
+        let Some(t) = f.tick(i) else { continue };
+        for (champ, v) in champs_objet(b, i) {
+            if champ != MUNITIONS {
+                continue;
+            }
+            let o = objets.entry(obj).or_insert((i, v, vec![]));
+            // Plus de 3 d'un coup : ce n'est pas un tir (arme changée, munitions rendues)
+            if v < o.1 && o.1 - v <= 3 {
+                o.2.extend(std::iter::repeat_n(t, (o.1 - v) as usize));
+            }
+            o.1 = v;
+        }
+    }
+    let mut l: Vec<(usize, Vec<u32>)> = objets.into_values().map(|o| (o.0, o.2)).collect();
+    l.sort_by_key(|x| x.0);
+    let (mut out, mut avant): (Vec<Armes>, usize) = (vec![], 0);
+    for (place, tirs) in l {
+        match out.last_mut() {
+            Some(a) if place - avant < 400 && a.tirs.len() < 2 => a.tirs.push(tirs),
+            _ => out.push(Armes { tirs: vec![tirs] }),
+        }
+        avant = place;
+    }
+    out.retain(|a| a.tirs.iter().any(|t| !t.is_empty()));
+    out
+}
+
+/// Ce qui relie un groupe d'armes à un joueur : `true` s'il visait à cet instant, et ses coups qui ont porté
+struct Porteur<'a> {
+    points: &'a [Point],
+    mort: Option<u32>,
+    coups: Vec<u32>,
+}
+
+/// Le coup est noté au moment du tir, à un paquet près, parfois un peu avant lui
+fn explique(tirs: &[u32], coup: u32) -> bool {
+    let i = tirs.partition_point(|t| *t + 7 < coup);
+    tirs.get(i).is_some_and(|t| *t <= coup + 15)
+}
+
+/// À qui sont ces armes ? (visée pendant les tirs, coups qui tombent sur un tir, aucun tir après la mort)
+fn note_porteur(f: &Flux, tirs: &[u32], j: &Porteur) -> f64 {
+    // Un joueur trop loin n'est pas transmis : ces tirs-là ne disent rien, ni pour ni contre
+    let sus: Vec<bool> = tirs.iter().filter_map(|t| Some(tenue(f.b.get(etat(j.points, *t).filter(|q| *t - q.tick < 60).map(|q| q.q..q.q + q.n)?)?)?.vise)).collect();
+    let (vise, n) = (sus.iter().filter(|x| **x).count() as f64 - sus.len() as f64 / 2.0, tirs.len() as f64);
+    let apres = j.mort.map_or(0, |m| tirs.iter().filter(|t| **t > m + 30).count().min(3)) as f64;
+    1.7 * j.coups.iter().filter(|c| explique(tirs, **c)).count() as f64 + vise / n.max(4.0) * 10.0 - 3.0 * apres
+}
+
+/// Meilleure répartition des groupes d'armes, lus dans l'ordre du fichier : chaque joueur a un seul groupe, ou plusieurs
+/// qui se suivent. `notes[groupe][joueur]` ; renvoie le joueur de chaque groupe (None : personne ne convient)
+fn repartir(notes: &[Vec<f64>]) -> Vec<Option<usize>> {
+    let n = notes.first().map_or(0, |x| x.len()).min(10);
+    // État : (joueurs déjà servis, dernier servi + 1) → (note, choix faits)
+    let mut etats: HashMap<(u16, usize), (f64, Vec<Option<usize>>)> = HashMap::from([((0, 0), (0.0, vec![]))]);
+    for g in notes {
+        let mut suite: HashMap<(u16, usize), (f64, Vec<Option<usize>>)> = HashMap::new();
+        for ((pris, dernier), (note, choix)) in &etats {
+            let mut poser = |cle, x: f64, j: Option<usize>| {
+                if suite.get(&cle).is_none_or(|a| a.0 < note + x) {
+                    let mut c = choix.clone();
+                    c.push(j);
+                    suite.insert(cle, (note + x, c));
+                }
+            };
+            poser((*pris, *dernier), -1.0, None);
+            for (j, x) in g.iter().enumerate().take(n) {
+                if j + 1 == *dernier {
+                    poser((*pris, *dernier), x - 0.5, Some(j));
+                } else if pris & 1 << j == 0 {
+                    // Les équipements sont donnés dans l'ordre de l'équipe, sauf changement de dernière minute
+                    poser((pris | 1 << j, j + 1), x + if j == *dernier { 1.5 } else { 0.0 }, Some(j));
+                }
+            }
+        }
+        etats = suite;
+    }
+    etats.into_values().max_by(|a, b| a.0.total_cmp(&b.0)).map(|x| x.1).unwrap_or_default()
+}
+
+/// Tous les tirs de chaque joueur, qu'ils touchent ou non : (tick, arme : 0 principale, 1 secondaire)
+fn tirs_des_joueurs(f: &Flux, tr: &HashMap<u32, Trace>, acteurs: &[Acteur], coups: &[Coup]) -> HashMap<String, Vec<(u32, u8)>> {
+    let (groupes, vies) = (armes(f), vies(f));
+    let porteurs: Vec<Porteur> = acteurs
+        .iter()
+        .map(|a| Porteur {
+            points: a.corps.and_then(|o| tr.get(&o)).map(|t| t.points.as_slice()).unwrap_or(&[]),
+            mort: vies.get(&a.pseudo).and_then(|v| chute(&v.etats)).map(|c| c.1),
+            coups: coups.iter().filter(|c| c.tireur.as_deref() == Some(&a.pseudo)).map(|c| c.tick).collect(),
+        })
+        .collect();
+    let melange = |g: &Armes| {
+        let mut l: Vec<u32> = g.tirs.iter().flatten().copied().collect();
+        l.sort_unstable();
+        l
+    };
+    let notes: Vec<Vec<f64>> = groupes.iter().map(|g| (melange(g), g)).map(|(t, _)| porteurs.iter().map(|j| note_porteur(f, &t, j)).collect()).collect();
+    let mut out: HashMap<String, Vec<(u32, u8)>> = HashMap::new();
+    for (g, j) in groupes.iter().zip(repartir(&notes)) {
+        let Some(j) = j else { continue };
+        let l = out.entry(acteurs[j].pseudo.clone()).or_default();
+        let deja = !l.is_empty();
+        l.extend(g.tirs.iter().enumerate().flat_map(|(k, t)| t.iter().map(move |t| (*t, (k > 0 || deja) as u8))));
+        l.sort_unstable();
+    }
+    out
+}
 
 /// Valeurs du chrono à chaque saut : au début, au passage à l'action, à la pose du désamorceur
 fn sauts_chrono(b: &[u8]) -> Vec<(u32, u32)> {
@@ -1198,6 +1323,7 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
         return None;
     }
     let vies = vies(&f);
+    let feu = tirs_des_joueurs(&f, &tr, &acteurs, bilan.map_or(&[], |x| x.coups.as_slice()));
     let joueurs = acteurs
         .iter()
         .map(|a| {
@@ -1239,7 +1365,7 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
                     avant = Some(n);
                 }
             }
-            Trajet { pseudo: a.pseudo.clone(), operateur: m.joueurs.iter().find(|j| j.pseudo == a.pseudo).and_then(|j| j.operateur.clone()), equipe: a.equipe, p, r, pv: vies.get(&a.pseudo).map(|v| serie_pv(v, &h)).unwrap_or_default() }
+            Trajet { pseudo: a.pseudo.clone(), operateur: m.joueurs.iter().find(|j| j.pseudo == a.pseudo).and_then(|j| j.operateur.clone()), equipe: a.equipe, p, r, pv: vies.get(&a.pseudo).map(|v| serie_pv(v, &h)).unwrap_or_default(), f: feu.get(&a.pseudo).map(|l| l.iter().filter_map(|x| Some([(ecoule_precis(&h, x.0)? * 100.0) as i32, x.1 as i32])).flatten().collect()).unwrap_or_default() }
         })
         .collect();
     let corps: HashMap<String, u32> = acteurs.iter().filter_map(|a| Some((a.pseudo.clone(), a.corps?))).collect();
@@ -1269,6 +1395,14 @@ mod tests {
         assert_eq!(serie_pv(&v, &h), vec![0, 110, 0, 3000, 40, 0, 3500, 0, 0, 3500, 0, 1, 5000, 20, 1, 5000, 20, 0]);
         assert_eq!(serie_pv(&Vie { depart: Some(125), ..Default::default() }, &h), vec![0, 125, 0]);
         assert!(serie_pv(&Vie::default(), &h).is_empty());
+    }
+
+    #[test]
+    fn armes_reparties() {
+        // Deux groupes qui se suivent pour le premier joueur, un groupe douteux laissé de côté, puis l'autre joueur
+        assert_eq!(repartir(&[vec![9.0, 1.0], vec![4.0, -2.0], vec![-3.0, -9.0], vec![2.0, 6.0]]), vec![Some(0), Some(0), None, Some(1)]);
+        assert!(repartir(&[]).is_empty());
+        assert!(explique(&[100, 200], 102) && explique(&[100, 200], 190) && !explique(&[100, 200], 150));
     }
 
     #[test]
