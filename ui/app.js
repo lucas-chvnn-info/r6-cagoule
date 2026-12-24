@@ -8,7 +8,7 @@ import { ouvrirRevoir } from './revoir3d.js';
 import { clipsDe, contreOperateurs, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
 import { MODES } from './tableau-calculs.js';
 import { choisir, nomSaison, profilHtml, saisonEnCours, saisonsDe, saisonsHtml } from './profil.js';
-import { genreClip, parFrequence, parJour } from './clips-jours.js';
+import { genreClip, parFrequence, parJour, partiesParJour } from './jours.js';
 import { viseeHtml, calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, duelsHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
 import { aRevoir, completer, fusionner, filtrer, issue as issuePartie } from './parties.js';
@@ -2252,6 +2252,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.66.0': [
+    { icone: 'courbe', titre: 'Ton historique, jour par jour', texte: 'Victoires, défaites, KD et points gagnés : le bilan de chaque journée est au-dessus de ses parties.' },
+  ],
   '1.65.0': [
     { icone: 'clips', titre: 'Tes clips, tout de suite', texte: 'Plus de dossiers à ouvrir : ils sont rangés par jour, avec l’opérateur et la map.' },
   ],
@@ -2851,8 +2854,8 @@ async function afficherHistorique(c, demande) {
   const bouton3d = (p) => (replays.has(p.partie) ? `<button class="petit r6-3d" data-revoir="${esc(p.partie)}" data-titre="${esc(`${p.map || 'Rainbow Six'} · ${datePartieR6(p.date_ms)}`)}" title="Revoir cette partie en 3D"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>3D</button>` : '<span></span>');
   const ligne = (p) => {
     const r = p.resultat;
-    const date = `<span class="discret">${datePartieR6(p.date_ms)}</span>`;
-    const carte = `<span>${esc(p.map || '—')}${MODES[p.mode] ? ` <small class="discret">${MODES[p.mode]}</small>` : ''}</span>`;
+    const date = `<span class="discret">${new Date(p.date_ms).toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' })}</span>`;
+    const carte = `<span class="tk-carte">${AVEC_DECOR.has(slug(p.map)) ? `<i class="tk-map-image" style="background-image:url('cartes/${slug(p.map)}-mini.webp')"></i>` : ''}${esc(p.map || '—')}${MODES[p.mode] ? ` <small class="discret">${MODES[p.mode]}</small>` : ''}</span>`;
     if (c.moi) {
       const issue = !r ? '' : r.nous > r.eux ? 'gagnee' : r.nous < r.eux ? 'perdue' : '';
       const ops = r ? [...new Set(r.operateurs.filter(Boolean))].slice(0, 3).map((o) => icone(o)).join('') : '';
@@ -2868,7 +2871,10 @@ async function afficherHistorique(c, demande) {
     return `<div class="r6-partie ${issue}">${date}${carte}<b>${lui?.avec ? 'Avec toi' : 'Contre toi'}</b>
       <span>${p.resultat ? `${p.resultat.nous} – ${p.resultat.eux}` : ''}</span><span class="discret">sur ${esc(p.moi_pseudo)}</span><span></span>${bouton3d(p)}</div>`;
   };
-  histo.innerHTML = `<h2>${c.moi ? 'Tes parties' : 'Vos parties'}</h2>${parties.map(ligne).join('')}${tk.parties.length > tk.vues ? '<button class="petit tk-plus" data-plus>Voir plus</button>' : ''}`;
+  // Le bilan d'un jour compte toutes ses parties, même celles sous « Voir plus »
+  const vues = new Set(parties), jours = partiesParJour(tk.parties, ecarts).filter((j) => j.parties.some((p) => vues.has(p)));
+  const titre = (j) => `<h3 class="tk-jour">${esc(j.nom)}${c.moi && j.v + j.d ? `<small><b class="plus">${j.v} V</b> <b class="moins">${j.d} D</b></small>${j.kd == null ? '' : `<small>KD ${j.kd.toFixed(2)}</small>`}${j.points ? `<small class="tk-gain ${j.points > 0 ? 'plus' : 'moins'}">${j.points > 0 ? '+' : '−'}${Math.abs(j.points)} points</small>` : ''}` : ''}</h3>`;
+  histo.innerHTML = `<h2>${c.moi ? 'Tes parties' : 'Vos parties'}</h2>${jours.map((j) => `${titre(j)}${j.parties.filter((p) => vues.has(p)).map(ligne).join('')}`).join('')}${tk.parties.length > tk.vues ? '<button class="petit tk-plus" data-plus>Voir plus</button>' : ''}`;
 }
 
 $('#r6-historique').addEventListener('click', (e) => {

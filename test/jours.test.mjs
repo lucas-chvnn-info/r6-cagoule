@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nomJour, parFrequence, parJour } from '../ui/clips-jours.js';
+import { nomJour, parFrequence, parJour, partiesParJour } from '../ui/jours.js';
 
 const ici = new Date(2026, 11, 24, 0, 30), le = (...x) => new Date(...x);
 
@@ -16,4 +16,10 @@ test('clips rangés par jour avec leur résumé', () => {
   const l = parJour([c('ACE · Ash · Bank · moi', le(2026, 11, 24, 0, 10)), c('3K · Ash · Bank · moi', le(2026, 11, 23, 20)), c('2K · Doc · Oregon · moi', le(2026, 11, 23, 19))], ici);
   assert.deepEqual(l.map((x) => [x.nom, x.resume, x.clips.length]), [["Aujourd'hui", '1 clip · 1 ACE', 1], ['Hier', '2 clips · 1 3K', 2]]);
   assert.deepEqual(parFrequence(['b', 'a', 'a']), [['a', 2], ['b', 1]]);
+});
+
+test('parties rangées par jour avec leur bilan', () => {
+  const p = (partie, d, nous, eux, kills, morts, partiel = false) => ({ partie, date_ms: d.getTime(), resultat: { nous, eux, kills, morts, partiel } });
+  const l = partiesParJour([p('a', le(2026, 11, 23, 22), 4, 2, 6, 3), p('b', le(2026, 11, 23, 21), 3, 4, 2, 5), p('c', le(2026, 11, 23, 20), 4, 0, 0, 0, true), { partie: 'd', date_ms: le(2026, 11, 22, 20).getTime() }], new Map([['a', 23], ['b', -18]]), ici);
+  assert.deepEqual(l.map(({ parties, ...x }) => [parties.length, x]), [[3, { nom: 'Hier', v: 2, d: 1, kd: 1, points: 5 }], [1, { nom: 'Mardi 22 décembre', v: 0, d: 0, kd: null, points: null }]]);
 });

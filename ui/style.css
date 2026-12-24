@@ -1181,7 +1181,7 @@ nav button[data-page].actif:hover svg { filter: drop-shadow(0 0 6px rgba(111, 15
 .ed-3d { min-height: 320px; border-radius: 10px; }
 .ed-3d-outils { position: absolute; right: 10px; top: 10px; z-index: 1; display: flex; gap: 6px; }
 #ed-3d-bouton.actif { background: var(--accent); border-color: transparent; color: #fff; }
-.r6-partie { grid-template-columns: 130px 1fr 90px 110px 110px 96px 62px; }
+.r6-partie { grid-template-columns: 50px 1fr 90px 110px 110px 96px 62px; }
 .r6-partie[data-detail] { cursor: pointer; } .r6-partie[data-detail]:hover { background: var(--fond); }
 .r6-3d { display: inline-flex; align-items: center; gap: 5px; }
 .r6-3d svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
@@ -1432,13 +1432,15 @@ button.tk-fait:hover:not(:disabled) { background: #1b1d21; box-shadow: none; }
 .tk-fiche h3, .tk-joueurs h3, .tk-detail > h3 { margin: 16px 0 6px; font-size: 13px; font-weight: 600; color: var(--discret); }
 .tk-fiche-tete { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; } .tk-fiche-tete h2 { margin: 0; font-size: 19px; }
 .tk-fiche-tete .op { width: 44px; height: 44px; border-radius: 10px; } .tk-fiche-tete .tk-map-image { width: 74px; height: 44px; border-radius: 8px; }
-.tk-chiffres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; } .tk-chiffres b { display: block; font-size: 20px; } .tk-chiffres small { font-size: 11.5px; color: var(--discret); }
+.tk-chiffres { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; text-align: center; } .tk-chiffres b { display: block; font-size: 20px; } .tk-chiffres small { font-size: 11.5px; color: var(--discret); }
 .tk-avec > div { display: flex; align-items: center; gap: 10px; padding: 5px 0; } .tk-avec .op { width: 26px; height: 26px; border-radius: 6px; }
 .tk-avec span:not(.op) { flex: 1; } .tk-avec small { color: var(--discret); } .tk-avec b { width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
 .tk-map-image { background: #1d1f23 center / cover; }
 .tk-maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 12px; }
 .tk-map { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 10px; padding: 0 0 12px; overflow: hidden; text-align: left; border: 1px solid var(--bordure); border-radius: 12px; background: var(--carte); }
 .tk-map:hover:not(:disabled) { background: var(--carte); border-color: #4a4d55; box-shadow: none; } .tk-map.actif, .tk-map.actif:hover:not(:disabled) { border-color: var(--accent); }
+.tk-jour { display: flex; align-items: baseline; gap: 14px; margin: 20px 0 8px; font-size: 14px; } h2 + .tk-jour { margin-top: 10px; } .tk-jour small { margin: 0; font-size: 12.5px; font-weight: 500; color: var(--discret); } .tk-jour small.plus, .tk-jour b.plus { color: var(--vert); } .tk-jour small.moins, .tk-jour b.moins { margin-left: 4px; color: var(--rouge); }
+.tk-carte { display: flex; align-items: center; gap: 12px; } .tk-carte .tk-map-image { width: 56px; height: 32px; border-radius: 6px; flex-shrink: 0; }
 .tk-map > .tk-map-image { grid-column: 1 / -1; height: 84px; margin-bottom: 9px; }
 .tk-map-texte { padding-left: 13px; } .tk-map-texte strong, .tk-map-texte small { display: block; line-height: 1.35; } .tk-map-texte small { color: var(--discret); font-weight: 400; font-size: 12px; }
 .tk-map > b { padding-right: 13px; font-size: 18px; }
