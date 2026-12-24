@@ -180,6 +180,8 @@ pub struct Bilan {
     pub horloge: Vec<(u32, u32)>,
     /// Gadgets d'opérateurs posés ou lancés pendant la manche
     pub gadgets: Vec<GadgetVu>,
+    /// Comment tu es mort (rempli à la fin de la manche, voir `lieux_r6::ma_mort`)
+    pub ma_mort: Option<crate::lieux_r6::MaMort>,
     /// PV regagnés par chaque équipe, quel que soit le soigneur (contrôle de `soins`)
     #[serde(skip)]
     #[allow(dead_code)]
@@ -1184,7 +1186,7 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
     let horloge = horloge(&f);
     let corps: HashMap<String, u32> = acteurs.iter().filter_map(|a| Some((a.pseudo.clone(), a.corps?))).collect();
     let gadgets = gadgets(&f, &tr, m, &corps);
-    Some(Bilan { mode: m.mode(), partie: String::new(), map: m.map.clone(), manche: m.manche, moi: m.moi.clone(), nous, eux, gagnee, attaque, joueurs, coups, feed, horloge, gadgets, rendus })
+    Some(Bilan { ma_mort: None, mode: m.mode(), partie: String::new(), map: m.map.clone(), manche: m.manche, moi: m.moi.clone(), nous, eux, gagnee, attaque, joueurs, coups, feed, horloge, gadgets, rendus })
 }
 
 /// Mètres → décimètres

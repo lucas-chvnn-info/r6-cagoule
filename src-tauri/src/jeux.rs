@@ -681,6 +681,7 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                                 r.sauver();
                                 drop(r);
                                 if let Some(m) = crate::lieux_r6::manche_lieux(&flux, &manche, Some(&b), &partie, date) {
+                                    b.ma_mort = crate::lieux_r6::ma_mort(&m.lieux);
                                     let mut l = etat.lieux.lock().unwrap();
                                     if l.noter(m) {
                                         l.sauver();

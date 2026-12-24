@@ -1,6 +1,6 @@
 // Fenêtre de fin de manche (R6) : 1 résumé, 2 zones touchées sur chaque ennemi, 3 dégâts donnés et reçus.
 // Les pages défilent seules ; un clic sur 1, 2 ou 3 arrête le défilement et garde la fenêtre ouverte.
-import { coupFatal } from './tableau-calculs.js';
+import { coupFatal, phraseMort } from './tableau-calculs.js';
 
 const { invoke } = window.__TAURI__.core;
 const esc = escOp;
@@ -33,9 +33,11 @@ function rendre(b) {
     <div class="ligne${classe(j)}">${icone(j.operateur)}<div class="nom">${esc(j.pseudo)}</div>
       <div class="barre"><div data-l="${(100 * j.inflige) / max}"></div></div><div class="val">${j.inflige}</div></div>`;
   const parInflige = (x, y) => y.inflige - x.inflige;
+  const mort = phraseMort(b);
   const p1 = `
     ${moi ? `<div class="moi"><b>${moi.inflige}</b><span>dégâts · ${moi.kills} kill${moi.kills > 1 ? 's' : ''}</span></div>` : ''}
     <div class="cibles">${Object.entries(cibles).sort((x, y) => y[1] - x[1]).map(([n, v]) => `<span>${esc(n)}<i>${v}</i></span>`).join('')}</div>
+    ${mort ? `<div class="mort">${mort.tueur ? `Tué par <b>${esc(mort.tueur)}</b>` : 'Ta mort'}${mort.detail ? ` · ${mort.detail}` : ''}</div>` : ''}
     <h2>Ton équipe</h2>${parEquipe(monEquipe, parInflige).map(ligne).join('')}
     <div class="adverse"><h2>Adversaires</h2>${parEquipe(1 - monEquipe, parInflige).map(ligne).join('')}</div>`;
 

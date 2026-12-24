@@ -90,6 +90,17 @@ export function premiersKills(manches) {
   return { nous, eux, proie: un && un[1] >= 2 && un[1] > (deux?.[1] || 0) ? { pseudo: un[0], fois: un[1] } : null };
 }
 
+/** « Tué par X · 12 m · dans ton dos · sans riposte », ou null si tu as survécu. Le tueur vient du dernier coup reçu. */
+export function phraseMort(b) {
+  const x = b.ma_mort;
+  if (!x) return null;
+  const tueur = coupFatal(b, b.moi)?.tireur || null, d = [];
+  if (x.distance != null) d.push(`${x.distance} m`);
+  if (x.angle != null) d.push(x.angle >= 100 ? 'dans ton dos' : x.angle >= 40 ? 'sur ton côté' : 'face à toi');
+  if (x.balles === 0) d.push('sans riposte');
+  return { tueur, detail: d.join(' · ') };
+}
+
 /** Coup qui a tué ce joueur dans la manche : celui du fil des kills, sinon le dernier (être mis à terre puis achevé fait deux coups à 0) */
 export function coupFatal(m, victime) {
   const l = (m.coups || []).filter((c) => c.final && c.victime === victime);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { coupFatal, duel, empreinte, favori, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
+import { coupFatal, duel, empreinte, favori, leursOperateurs, menace, petitCompte, phraseMort, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
 
 const m = (manche, attaque, nous, eux, ops = []) => ({ mode: 'flex', manche, attaque, nous, eux, moi: 'moi', joueurs: [{ pseudo: 'moi', equipe: 1, operateur: 'Ash' }, ...ops.map((operateur, i) => ({ pseudo: 'e' + i, equipe: 0, operateur }))] });
 
@@ -110,4 +110,12 @@ test('bête noire : seulement parmi leurs opérateurs, avec assez de duels perdu
   assert.equal(beteNoire([{ nom: 'Ace' }, { nom: 'Doc' }, { nom: 'Ela' }], duels).nom, 'Ace');
   assert.equal(beteNoire([{ nom: 'Doc' }, { nom: 'Ela' }], duels), null);
   assert.equal(beteNoire([], duels), null);
+});
+
+test('phrase de ta mort, en fin de manche', () => {
+  const b = { moi: 'moi', coups: [{ final: true, victime: 'moi', tireur: 'x' }] };
+  assert.equal(phraseMort(b), null);
+  assert.deepEqual(phraseMort({ ...b, ma_mort: { distance: 12, angle: 140, balles: 0 } }), { tueur: 'x', detail: '12 m · dans ton dos · sans riposte' });
+  assert.deepEqual(phraseMort({ ...b, ma_mort: { distance: 3, angle: 10, balles: 6 } }).detail, '3 m · face à toi');
+  assert.deepEqual(phraseMort({ moi: 'moi', ma_mort: { distance: null, angle: null, balles: null } }), { tueur: null, detail: '' });
 });

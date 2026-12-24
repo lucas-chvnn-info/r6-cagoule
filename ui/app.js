@@ -2264,6 +2264,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.54.0': [
+    { icone: 'recherche', titre: 'Comment tu es mort', texte: 'La fenêtre de fin de manche le dit tout de suite : qui, à quelle distance, dans ton dos ou face à toi, et si tu as pu riposter.' },
+  ],
   '1.53.0': [
     { icone: 'jouer', titre: 'Mes morts', texte: 'Dans le lecteur 3D, toutes tes morts de la partie s’enchaînent, vues par ton tueur : distance, dans ton dos ou face à toi, et si tu as tiré.' },
   ],

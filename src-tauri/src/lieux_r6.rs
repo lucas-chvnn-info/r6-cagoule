@@ -43,6 +43,21 @@ pub struct Lieu {
     pub seule: bool,
 }
 
+/// Ta mort de la manche, pour le panneau de fin de manche : distance du tueur (m), angle entre ton regard et lui, balles tirées vers lui
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct MaMort {
+    pub distance: Option<u32>,
+    pub angle: Option<u8>,
+    pub balles: Option<u8>,
+}
+
+pub fn ma_mort(lieux: &[Lieu]) -> Option<MaMort> {
+    let l = lieux.iter().find(|l| !l.kill)?;
+    // Places en décimètres
+    let distance = l.lui.map(|q| ((0..3).map(|i| f64::from(q[i] - l.moi[i]).powi(2)).sum::<f64>().sqrt() / 10.0).round() as u32);
+    Some(MaMort { distance, angle: l.angle, balles: l.balles })
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct MancheLieux {
     pub partie: String,
@@ -421,6 +436,14 @@ mod tests {
             Lieu { kill: true, moi: [50, 60, 30], lui: Some([10, 20, 30]), headshot: false, t: 10, op: Some("Doc".into()), angle: None, mire: None, vise: None, balles: None, flick: None, seule: false },
             Lieu { kill: false, moi: [70, 80, 30], lui: None, headshot: false, t: 20, op: None, angle: None, mire: None, vise: None, balles: None, flick: None, seule: false },
         ]);
+    }
+
+    #[test]
+    fn ma_mort_de_la_manche() {
+        let l = |kill, lui| Lieu { kill, moi: [0; 3], lui, headshot: false, t: 0, op: None, angle: Some(120), mire: None, vise: None, balles: Some(0), flick: None, seule: false };
+        assert_eq!(ma_mort(&[l(true, None), l(false, Some([30, 40, 0]))]), Some(MaMort { distance: Some(5), angle: Some(120), balles: Some(0) }));
+        assert_eq!(ma_mort(&[l(false, None)]).unwrap().distance, None);
+        assert_eq!(ma_mort(&[l(true, None)]), None);
     }
 
     #[test]
