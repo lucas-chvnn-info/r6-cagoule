@@ -1,6 +1,7 @@
 // Décor des maps dans la vue 3D : vrais sols vus du dessus, murs en relief, terrain extérieur avec ses hauteurs.
 // Données : cartes/<map>.json (v3) et cartes/<map>-<n>.avif (0 = extérieur, 1… = étages du bas vers le haut), -mini.webp pour les vignettes.
 
+import { heureBoum } from './vols.js';
 import { traversees } from './passages.js';
 import { creerVision } from './vision.js';
 import { meurtrieres } from './tirs.js';
@@ -255,8 +256,8 @@ export function trousDe(gadgets, niveaux, { zone, l, h }, joueurs = [], morts = 
     const [px, py, dx, dy] = mur;
     // Deux charges au même endroit : un seul trou, le plus tôt et le plus large
     const deja = out.find((t) => t.etage === etage && Math.hypot(t.x - px, t.y - py) < 0.5);
-    if (deja) { deja.t = Math.min(deja.t, g.t + b[2]); deja.demi = Math.max(deja.demi, b[0]); continue; }
-    out.push({ t: g.t + b[2], etage, x: px, y: py, demi: b[0], haut: b[1] + solAutour(joueurs, px, py, niveaux[etage].z), dx, dy, brut: 1 });
+    if (deja) { deja.t = Math.min(deja.t, heureBoum(g, b[2])); deja.demi = Math.max(deja.demi, b[0]); continue; }
+    out.push({ t: heureBoum(g, b[2]), etage, x: px, y: py, demi: b[0], haut: b[1] + solAutour(joueurs, px, py, niveaux[etage].z), dx, dy, brut: 1 });
   }
   // Un joueur passe à travers : porte absente du plan (ouverte depuis toujours) ou mur cassable ouvert autrement
   for (const v of niveaux[0]?.murs ? traversees(joueurs, morts, niveaux, { zone, l, h }) : []) {
@@ -286,7 +287,7 @@ export function trappesDe(vue, niveaux) {
   }
   for (const g of vue.gadgets || []) {
     const b = BRECHES[g.nom];
-    if (b && g.fin && (g.fin[0] || g.fin[1])) pres(g.fin[0] / 10, g.fin[1] / 10, g.fin[2] / 10 - 0.7, g.fin[2] / 10 + 0.7, 0.15, g.t + b[2]);
+    if (b && g.fin && (g.fin[0] || g.fin[1])) pres(g.fin[0] / 10, g.fin[1] / 10, g.fin[2] / 10 - 0.7, g.fin[2] / 10 + 0.7, 0.15, heureBoum(g, b[2]));
   }
   return [...out.values()].sort((a, b) => a.t - b.t);
 }

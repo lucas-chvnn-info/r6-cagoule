@@ -9,6 +9,7 @@ import { vieA } from './vie.js';
 import { creerFinesse } from './finesse.js';
 import { impactsDe } from './tirs.js';
 import { DUREE, dessinerExplosion, dessinerFumee, explosionsDe, fumeesDe, volutes } from './explosions.js';
+import { heureBoum, placeVol, trainee } from './vols.js';
 import { regardAt, regardLu, tirsRecents, tangage, viser, ciblesDe, OEIL, COUCHE } from './yeux.js';
 
 const escV = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -296,7 +297,8 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     e.className = `v3-gadget ${c}`;
     e.textContent = g.nom;
     etiquettes.append(e);
-    return { ...g, camp: c, e };
+    // Une grenade n'est plus là après son explosion
+    return { ...g, camp: c, e, disparait: g.boum != null ? heureBoum(g, 0) : Infinity };
   });
 
   const e = {
@@ -640,6 +642,11 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
         for (let n = 0; n < 8; n++) { const q = (x) => [b[0] - cy * Math.cos(x) * r, b[1] + cx * Math.cos(x) * r, b[2] + Math.sin(x) * r]; tri.push(...b, 1, 0.9, 0.65, k, ...q(n * 0.7854), 1, 0.6, 0.2, 0, ...q((n + 1) * 0.7854), 1, 0.6, 0.2, 0); }
       }
     });
+    // Objets en vol : leur traînée
+    for (const g of gadgets) if (g.vol && e.t >= g.t && e.t * 100 < g.vol[g.vol.length - 4] + 40) {
+      const l = trainee(g.vol, e.t, vueYeux ? 0.4 : 0.8, 14), co = COULEURS[g.camp];
+      if (l.length > 1 && voir(l[0][2]) === 1) for (let n = 1; n < l.length; n++) { const p = (q) => [q[0], q[1], leve(q[2]) + 0.05]; ruban(p(l[n - 1]), p(l[n]), (vueYeux ? 0.025 : 0.16) * (0.3 + (0.7 * n) / l.length), [...co, (0.95 * (n - 1)) / l.length], [...co, (0.95 * n) / l.length]); }
+    }
     for (const f of fumees) if (e.t >= f.t && e.t < f.fin && (vueYeux || voir(f.z) === 1)) dessinerFumee(tri, f, (f.l ??= volutes((a) => (vraie ? vraie.vision(etageDe(f.z), f.x, f.y, a, 4, trous.filter((o) => o.t <= f.t)) : 4))), leve(f.z), e.t, oeil);
     for (const x of explosions) if (e.t >= x.t && e.t - x.t < DUREE && voir(x.z)) dessinerExplosion(tri, ruban, x, leve(x.z), e.t - x.t, oeil);
     for (const c of vue.coups || []) {
@@ -695,13 +702,14 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       const age = e.t - g.t;
       g.ecran = null;
       g.e.hidden = true;
-      if (age < 0) continue;
-      const v = voir(g.fin[2] / 10), z = leve(g.fin[2] / 10) + 0.3, choisi = e.survol === g;
-      gl.uniform4f(pObj.u.pos, g.fin[0] / 10, g.fin[1] / 10, z, g.t);
-      gl.uniform1f(pObj.u.t, (vueYeux ? 0.45 : choisi ? 1.7 : 1) * (0.7 + 0.8 * Math.max(0, 1 - age / 0.6)));
+      if (age < 0 || e.t > g.disparait) continue;
+      const vole = placeVol(g.vol, e.t), [px, py, pz] = vole ?? g.fin.map((x) => x / 10);
+      const v = voir(pz), z = leve(pz) + (vole ? 0.05 : 0.3), choisi = e.survol === g;
+      gl.uniform4f(pObj.u.pos, px, py, z, g.t);
+      gl.uniform1f(pObj.u.t, (vueYeux ? (vole ? 0.22 : 0.45) : choisi ? 1.7 : vole ? 1.1 : 1) * (vole ? 1 : 0.7 + 0.8 * Math.max(0, 1 - age / 0.6)));
       gl.uniform4f(pObj.u.c, ...COULEURS[g.camp], v < 0.5 ? 0.1 : 0.9);
       gl.drawArrays(gl.TRIANGLES, 0, gLosange.n);
-      if (v > 0.5) g.ecran = ecran(g.fin[0] / 10, g.fin[1] / 10, z);
+      if (v > 0.5) g.ecran = ecran(px, py, z);
       if (g.ecran && (choisi || (age < 2.2 && e.joue))) { g.e.hidden = false; g.e.style.transform = `translate(${g.ecran[0]}px, ${g.ecran[1] - 14}px) translate(-50%, -100%)`; }
     }
     gl.uniform1f(pObj.u.uni, 0);

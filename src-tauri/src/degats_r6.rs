@@ -198,6 +198,48 @@ pub struct GadgetVu {
     /// Où il finit : posé, ou là où il s'est arrêté (décimètres)
     #[serde(skip)]
     pub fin: [i32; 3],
+    /// Trajet d'un objet lancé
+    #[serde(skip)]
+    pub vol: Vol,
+}
+
+/// Un lancer : ses points tant qu'il bouge (tick, position en centimètres), et le dernier instant où l'objet existait
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Vol {
+    points: Vec<(u32, [i32; 3])>,
+    dernier: Option<u32>,
+}
+
+/// Grenades : le jeu réutilise le même objet pour la suivante, et leur trajet s'arrête quand elles explosent ou s'ouvrent
+const GRENADES: [&str; 5] = ["Grenade à fragmentation", "Grenade à impact", "Grenade incapacitante", "Grenade fumigène", "Grenade IEM"];
+
+/// Découpe les points d'un objet en lancers (centimètres). Collé à une porte ou à un joueur, l'objet donne sa place par rapport à lui :
+/// ces points, autour de zéro, sont ignorés. Un silence puis un départ ailleurs : c'est un nouveau lancer.
+fn lancers(points: &[(u32, [i32; 3])]) -> Vec<Vol> {
+    const SILENCE: u32 = 300;
+    let loin = |a: &[i32; 3], b: &[i32; 3]| (0..3).map(|k| ((a[k] - b[k]) as f64).powi(2)).sum::<f64>().sqrt();
+    let mut out: Vec<Vol> = Vec::new();
+    for (tick, q) in points {
+        let Some(v) = out.last_mut() else {
+            out.push(Vol { points: vec![(*tick, *q)], dernier: Some(*tick) });
+            continue;
+        };
+        let (_, avant) = *v.points.last().unwrap();
+        let (d, silence) = (loin(q, &avant), tick.saturating_sub(v.dernier.unwrap_or(0)));
+        if d > 150.0 && silence > SILENCE {
+            out.push(Vol { points: vec![(*tick, *q)], dernier: Some(*tick) });
+            continue;
+        }
+        // Un saut de plus de 1,5 m d'un point au suivant n'est pas un vol
+        if d > 150.0 && silence < 40 {
+            continue;
+        }
+        v.dernier = Some(*tick);
+        if d >= 12.0 {
+            v.points.push((*tick, *q));
+        }
+    }
+    out
 }
 
 const CREATION: &[u8] = &[0x61, 0x73, 0x85, 0xFE];
@@ -257,7 +299,50 @@ fn gadgets(f: &Flux, tr: &HashMap<u32, Trace>, m: &crate::replays_r6::Manche, co
     let b = f.b;
     let Some(&(_, fin0)) = f.sections.first() else { return vec![] };
     let premiere = |o: u32| tr.get(&o)?.points.iter().find(|p| p.x.abs() + p.y.abs() + p.z.abs() > 0.05);
-    let derniere = |o: u32| tr.get(&o).and_then(|t| t.points.iter().rev().find(|p| p.x.abs() + p.y.abs() + p.z.abs() > 0.05)).map_or([0; 3], |p| [dm(p.x), dm(p.y), dm(p.z)]);
+    // Dernière place sur la map : ni zéro, ni une place donnée par rapport à la porte ou au joueur où l'objet est collé
+    let derniere = |o: u32| {
+        let Some(p0) = premiere(o) else { return [0; 3] };
+        let local = p0.x.hypot(p0.y) > 4.0;
+        let l = &tr[&o].points;
+        l.iter().rev().find(|p| if local { p.x.abs() > 1.5 || p.y.abs() > 1.5 } else { p.x.abs() + p.y.abs() + p.z.abs() > 0.05 }).map_or([0; 3], |p| [dm(p.x), dm(p.y), dm(p.z)])
+    };
+    // Celui qui lance : le joueur le plus proche à ce moment
+    let lanceur = |tick: u32, q: &[i32; 3], max: f32| {
+        let (d, nom) = corps
+            .iter()
+            .filter_map(|(nom, o)| {
+                let p = etat(&tr.get(o)?.points, tick)?;
+                Some((((q[0] as f32 / 100.0 - p.x).powi(2) + (q[1] as f32 / 100.0 - p.y).powi(2) + (q[2] as f32 / 100.0 - p.z).powi(2)).sqrt(), nom))
+            })
+            .min_by(|x, y| x.0.total_cmp(&y.0))?;
+        let op = m.joueurs.iter().find(|j| &j.pseudo == nom).and_then(|j| j.operateur.clone())?;
+        (d <= max).then(|| (nom.clone(), op))
+    };
+    // Lancers d'un objet, dans l'ordre
+    let vols = |c: &Creation| {
+        let Some(t) = tr.get(&c.objet).filter(|_| c.composants.contains(&composant::LANCE)) else { return vec![] };
+        let l: Vec<(u32, [i32; 3])> = t.points.iter().filter(|p| p.x.abs() + p.y.abs() + p.z.abs() > 0.05).map(|p| (p.tick, [p.x, p.y, p.z].map(|v| (v * 100.0).round() as i32))).collect();
+        lancers(&l)
+    };
+    // Trajet du gadget qui vient d'être ajouté ; pour une grenade, ses autres lancers sont des grenades de plus
+    let voler = |out: &mut Vec<GadgetVu>, l: Vec<Vol>| {
+        let Some(i0) = out.len().checked_sub(1) else { return };
+        let (nom, bout) = (out[i0].nom, |v: &Vol| v.points.last().unwrap().1.map(|x| (x as f32 / 10.0).round() as i32));
+        if !GRENADES.contains(&nom) {
+            if let Some(v) = l.into_iter().next() {
+                out[i0].vol = v;
+            }
+            return;
+        }
+        for (i, v) in l.into_iter().enumerate() {
+            if i == 0 {
+                out[i0].fin = bout(&v);
+                out[i0].vol = v;
+            } else if let Some((joueur, operateur)) = lanceur(v.points[0].0, &v.points[0].1, 2.5) {
+                out.push(GadgetVu { tick: v.points[0].0, operateur, nom, joueur: Some(joueur), fin: bout(&v), vol: v });
+            }
+        }
+    };
     let mut vus = HashSet::new();
     let mut out: Vec<GadgetVu> = Vec::new();
     let mut inconnus: Vec<(Creation, &Point)> = Vec::new();
@@ -270,7 +355,8 @@ fn gadgets(f: &Flux, tr: &HashMap<u32, Trace>, m: &crate::replays_r6::Manche, co
             Some((_, DRONE)) => {}
             Some((op, nom)) => {
                 if let Some(j) = m.joueurs.iter().find(|j| j.operateur.as_deref() == Some(op)) {
-                    out.push(GadgetVu { tick: p.tick, operateur: op.to_string(), nom, joueur: Some(j.pseudo.clone()), fin: derniere(c.objet) });
+                    out.push(GadgetVu { tick: p.tick, operateur: op.to_string(), nom, joueur: Some(j.pseudo.clone()), fin: derniere(c.objet), vol: Vol::default() });
+                    voler(&mut out, vols(&c));
                 }
             }
             None if c.entiere => inconnus.push((c, p)),
@@ -302,7 +388,8 @@ fn gadgets(f: &Flux, tr: &HashMap<u32, Trace>, m: &crate::replays_r6::Manche, co
             if dist > 2.0 || (nom == GRENADE && defenseur) {
                 continue;
             }
-            out.push(GadgetVu { tick: a.tick, operateur, nom, joueur: Some(joueur.clone()), fin: derniere(c.objet) });
+            out.push(GadgetVu { tick: a.tick, operateur, nom, joueur: Some(joueur.clone()), fin: derniere(c.objet), vol: Vol::default() });
+            voler(&mut out, vols(&c));
         }
     }
     // Une salve (les 6 billes de Hibana) ne compte qu'une fois
@@ -1129,6 +1216,12 @@ pub struct GadgetPlace {
     pub operateur: String,
     pub joueur: Option<String>,
     pub fin: [i32; 3],
+    /// Vol d'un objet lancé, par 4 : centième de seconde, x, y, z en centimètres
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub vol: Vec<i32>,
+    /// Grenade : seconde où elle explose ou s'ouvre
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub boum: Option<f64>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -1167,7 +1260,7 @@ pub struct Vue {
 }
 
 /// À augmenter quand la vue change : les manches gardées dans une version d'avant sont relues si le replay est encore là
-pub const VERSION_VUE: u8 = 7;
+pub const VERSION_VUE: u8 = 8;
 
 /// Munitions totales d'une arme (chargeur et réserve) : une de moins par tir
 const MUNITIONS: [u8; 4] = [0x40, 0x0A, 0xC8, 0x29];
@@ -1377,7 +1470,10 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
     let arrondi = |t: f64| (t * 10.0).round() / 10.0;
     let gadgets = gadgets(&f, &tr, m, &corps)
         .into_iter()
-        .filter_map(|g| Some(GadgetPlace { t: arrondi(ecoule_a(&h, g.tick)?), nom: g.nom, operateur: g.operateur, joueur: g.joueur, fin: g.fin }))
+        .filter_map(|g| Some(GadgetPlace { t: arrondi(ecoule_a(&h, g.tick)?), nom: g.nom, operateur: g.operateur, joueur: g.joueur, fin: g.fin,
+                vol: if g.vol.points.len() < 2 { vec![] } else { g.vol.points.iter().filter_map(|(k, q)| Some([(ecoule_precis(&h, *k)? * 100.0).round() as i32, q[0], q[1], q[2]])).flatten().collect() },
+                boum: g.vol.dernier.filter(|_| GRENADES.contains(&g.nom)).and_then(|k| ecoule_precis(&h, k)).map(|t| (t * 100.0).round() / 100.0),
+            }))
         .collect();
     let morts = m.kills.iter().map(|k| MortPlace { t: (k.t * 100.0).round() / 100.0, tueur: k.tueur.clone(), victime: k.victime.clone(), headshot: k.headshot }).collect();
     let coups = bilan
@@ -1391,6 +1487,16 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lancers_d_une_grenade() {
+        // Un vol, un point donné par rapport à la porte où elle est collée, l'arrêt, puis le même objet relancé ailleurs
+        let l = lancers(&[(0, [1000, 0, 100]), (80, [1050, 0, 150]), (85, [1100, 0, 150]), (90, [20, 5, 70]), (95, [1150, 0, 100]), (100, [1151, 0, 100]), (400, [1151, 0, 100]), (4000, [-500, 300, 100]), (4005, [-520, 300, 120])]);
+        assert_eq!(l.len(), 2);
+        assert_eq!(l[0], Vol { points: vec![(0, [1000, 0, 100]), (80, [1050, 0, 150]), (85, [1100, 0, 150]), (95, [1150, 0, 100])], dernier: Some(400) });
+        assert_eq!((l[1].points[0].0, l[1].dernier), (4000, Some(4005)));
+        assert!(lancers(&[]).is_empty());
+    }
 
     #[test]
     fn pv_au_fil_de_la_manche() {

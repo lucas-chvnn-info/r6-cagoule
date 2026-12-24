@@ -1,6 +1,10 @@
 // explosions.js : charges de brèche et grenades à impact, à l'heure où leur mur s'ouvre (boule de feu, éclats, poussière) ;
 // et nuages des fumigènes.
 import { BRECHES } from './carte3d.js';
+import { heureBoum } from './vols.js';
+
+// Grenades : [délai si l'heure n'est pas lue, force, genre]
+const GRENADES = { 'Grenade à fragmentation': [3.4, 0.95], 'Grenade incapacitante': [2.3, 0.45, 'eclair'], 'Grenade IEM': [1, 0.35, 'iem'] };
 
 export const DUREE = 2.4;
 
@@ -8,9 +12,10 @@ export const DUREE = 2.4;
 export function explosionsDe(gadgets) {
   const out = [];
   for (const g of gadgets || []) {
-    const b = BRECHES[g.nom];
-    if (!b || !g.fin || !(g.fin[0] || g.fin[1])) continue;
-    const e = { t: g.t + b[2], x: g.fin[0] / 10, y: g.fin[1] / 10, z: g.fin[2] / 10, force: Math.min(1, b[0] / 1.15) };
+    const b = BRECHES[g.nom], n = GRENADES[g.nom];
+    if (!(b || n) || !g.fin || !(g.fin[0] || g.fin[1])) continue;
+    const e = { t: heureBoum(g, b ? b[2] : n[0]), x: g.fin[0] / 10, y: g.fin[1] / 10, z: g.fin[2] / 10, force: b ? Math.min(1, b[0] / 1.15) : n[1] };
+    if (n?.[2]) e.genre = n[2];
     if (!out.some((o) => Math.abs(o.t - e.t) < 0.3 && Math.hypot(o.x - e.x, o.y - e.y, o.z - e.z) < 1)) out.push(e);
   }
   return out.sort((a, b) => a.t - b.t);
@@ -24,7 +29,7 @@ const RAYON = 2.5;
 
 /** [{ t, fin, x, y, z }] : le nuage s'ouvre à `t` et se dissipe à `fin` */
 export function fumeesDe(gadgets) {
-  return (gadgets || []).filter((g) => FUMEES[g.nom] && g.fin && (g.fin[0] || g.fin[1])).map((g) => { const t = g.t + FUMEES[g.nom][0]; return { t, fin: t + FUMEES[g.nom][1], x: g.fin[0] / 10, y: g.fin[1] / 10, z: g.fin[2] / 10 }; });
+  return (gadgets || []).filter((g) => FUMEES[g.nom] && g.fin && (g.fin[0] || g.fin[1])).map((g) => { const t = heureBoum(g, FUMEES[g.nom][0]); return { t, fin: t + FUMEES[g.nom][1], x: g.fin[0] / 10, y: g.fin[1] / 10, z: g.fin[2] / 10 }; });
 }
 
 /** Volutes d'un nuage : [dx, dy, dz, rayon, gris], arrêtées par les murs. `libre(angle)` : mètres libres dans cette direction */
@@ -66,6 +71,12 @@ export function dessinerExplosion(tri, ruban, x, z, age, oeil) {
   if (age < 0 || age > DUREE) return;
   // Disques tournés vers l'œil
   const vers = repere([x.x, x.y, z], oeil), d = Math.hypot(x.x - oeil[0], x.y - oeil[1], z - oeil[2]), rond = (cx, cy, cz, r, c, bord) => disque(tri, vers, [cx, cy, cz], r, c, bord);
+  // Incapacitante et IEM : un éclair blanc ou bleu, sans feu ni poussière
+  if (x.genre) {
+    const k = (1 - age / 0.45) ** 2, c = x.genre === 'iem' ? [0.35, 0.65, 1] : [1, 1, 1];
+    if (age < 0.45) { rond(x.x, x.y, z, 2.6 + 3 * age, [...c, 0.55 * k], [...c, 0]); rond(x.x, x.y, z, 0.7 + 2 * age, [1, 1, 1, k], [...c, 0]); }
+    return;
+  }
   const f = x.force, pres = Math.min(1, Math.max(0, (d - 0.7) / 1.5));
   // Poussière : des volutes qui s'écartent, montent et s'effacent
   const reste = (1 - age / DUREE) ** 1.4 * Math.min(1, age * 7) * pres;
