@@ -298,7 +298,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     e.textContent = g.nom;
     etiquettes.append(e);
     // Une grenade n'est plus là après son explosion
-    return { ...g, camp: c, e, disparait: g.boum != null ? heureBoum(g, 0) : Infinity };
+    return { ...g, camp: c, e, disparait: g.boum != null ? heureBoum(g, 1) : Infinity };
   });
 
   const e = {

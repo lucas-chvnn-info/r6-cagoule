@@ -2266,6 +2266,7 @@ const ICONES_NOUVEAUTES = {
 const NOUVEAUTES = {
   '1.59.0': [
     { icone: 'recherche', titre: 'Bilan de tes morts', texte: '« Mes morts » commence par une ligne : combien dans ton dos, sur ton côté ou sans riposte.' },
+    { icone: 'cube', titre: 'Grenades gardées en main', texte: 'Lancées longtemps après avoir été sorties, elles explosent maintenant au bon moment en 3D.' },
   ],
   '1.58.0': [
     { icone: 'cube', titre: 'Sols plus nets', texte: 'Par les yeux d’un joueur, tapis, dalles et taches ont de vrais bords au lieu d’un flou.' },

@@ -1,7 +1,19 @@
 // vols.js : trajets des objets lancés (grenades, gadgets), lus dans le replay. `vol` : par 4, centième de seconde puis x, y, z en centimètres.
 
-/** Heure où une grenade explose ou s'ouvre : lue dans le replay, sinon `delai` secondes après le lancer */
-export const heureBoum = (g, delai) => (g.boum != null && g.boum >= g.t && g.boum - g.t < 8 ? g.boum : g.t + delai);
+/** Moment du lâcher : premier déplacement à plus de 5 m/s (une grenade peut rester longtemps en main) ; null si l'objet ne vole pas */
+export function lacher(vol) {
+  for (let i = 4; i < (vol?.length || 0); i += 4) {
+    const dt = Math.max(1, vol[i] - vol[i - 4]);
+    if (dt < 20 && Math.hypot(vol[i + 1] - vol[i - 3], vol[i + 2] - vol[i - 2], vol[i + 3] - vol[i - 1]) / dt > 5) return vol[i - 4] / 100;
+  }
+  return null;
+}
+
+/** Heure où une grenade explose ou s'ouvre : lue dans le replay si elle suit le lâcher de près, sinon `delai` secondes après lui */
+export function heureBoum(g, delai) {
+  const de = lacher(g.vol) ?? g.t;
+  return g.boum != null && g.boum >= g.t && g.boum - de < 7 ? g.boum : de + delai;
+}
 
 /** Place (mètres) de l'objet à `t` secondes ; null avant le lancer et une fois arrivé */
 export function placeVol(vol, t) {
