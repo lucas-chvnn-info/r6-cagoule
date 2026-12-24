@@ -1366,7 +1366,7 @@ function ficheR6(f) {
       return `<button class="fr-kill${mien ? ' mien' : ''}${t == null ? ' hors' : ''}" ${t != null ? `data-t="${t}"` : 'disabled'} title="${t != null ? 'Voir ce moment' : 'Avant ou après le clip'}">
         <span class="fr-temps">${t != null ? tempsCourt(t) : '—'}</span>
         ${op(k.tueur)}${nom(k.tueur)}
-        <span class="fr-arme">${k.headshot ? '<svg viewBox="0 0 24 24" aria-label="Headshot"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M14 7l5 5-5 5"/></svg>'}${k.ko ? '<small>KO</small>' : ''}</span>
+        <span class="fr-arme">${k.par ? `<small class="fr-par">${esc(k.par)}</small>` : k.headshot ? '<svg viewBox="0 0 24 24" aria-label="Headshot"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M14 7l5 5-5 5"/></svg>'}${k.ko ? '<small>KO</small>' : ''}</span>
         ${op(k.victime)}${nom(k.victime)}</button>`;
     })
     .join('');
@@ -2264,6 +2264,11 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.64.0': [
+    { icone: 'courbe', titre: 'Tué par quoi ?', texte: 'C4, piège, gaz, grenade : le gadget s’affiche dans les kills en 3D, dans tes clips et dans « Mes morts ».' },
+    { icone: 'courbe', titre: 'Kills et morts au gadget', texte: 'Tracker → Tes duels : comptés à part. Ils ne faussent plus tes duels ni ta visée.' },
+    { icone: 'courbe', titre: 'Dégâts d’explosion au bon joueur', texte: 'Ils vont à celui qui a posé ou lancé le gadget, plus à celui qui te visait par hasard.' },
+  ],
   '1.63.0': [
     { icone: 'cube', titre: 'C4, pièges et mines explosent', texte: 'À l’instant exact du replay. Un gadget détruit ou ramassé disparaît sans exploser.' },
     { icone: 'cube', titre: 'Murs ouverts au bon moment', texte: 'Thermite, Hibana, Ash, Kali et les autres : l’heure est lue, plus estimée. Une charge détruite n’ouvre plus le mur.' },

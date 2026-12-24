@@ -184,7 +184,9 @@ export function duelsHtml(d, conseil) {
         <g class="tete"><ellipse cx="100" cy="102" rx="19" ry="9"/><circle cx="100" cy="100" r="8.5"/><path d="M106 97V76"/></g></svg>
       <ul><li class="face"><b>${p('face')} %</b>de face</li><li class="cote"><b>${p('cote')} %</b>de côté</li><li class="dos"><b>${p('dos')} %</b>de dos</li></ul></div>` : '';
   const portee = (x) => { const n = x.kills + x.morts; return `<div class="tk-contre" title="${pluriel(x.kills, 'kill')}, ${pluriel(x.morts, 'mort')}"><strong>${x.nom}</strong><i class="tk-jauge"><i class="${n && x.kills / n < 0.5 ? 'moins' : ''}" style="width:${n ? (100 * x.kills) / n : 0}%"></i></i><b>${n ? `${x.kills} – ${x.morts}` : '—'}</b></div>`; };
-  return `<h2 title="Kills et morts selon la distance, et d'où viennent les tirs qui te tuent">Tes duels</h2><div class="tk-duels">${rose}<div class="tk-portees">${d.portees.map(portee).join('')}</div></div>${conseil ? `<p class="im-conseil">${esc(conseil)}</p>` : ''}`;
+  // Sans une balle : C4, pièges, gaz, grenades
+  const gadget = (nom, g) => (g?.length ? `<p class="tk-gadgets"><strong>${nom}</strong>${g.slice(0, 4).map(([x, n]) => `<span>${esc(x)} <b>${n}</b></span>`).join('')}</p>` : '');
+  return `<h2 title="Kills et morts selon la distance, et d'où viennent les tirs qui te tuent">Tes duels</h2><div class="tk-duels">${rose}<div class="tk-portees">${d.portees.map(portee).join('')}${gadget('Kills au gadget', d.gadgets?.kills)}${gadget('Morts par gadget', d.gadgets?.morts)}</div></div>${conseil ? `<p class="im-conseil">${esc(conseil)}</p>` : ''}`;
 }
 
 /** Ta visée : une cible où ta mire et celle des autres sont à leur vraie distance de l'ennemi */

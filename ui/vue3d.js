@@ -283,6 +283,8 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
   const etageDe = (z) => etages.reduce((m, e, i) => (z >= e - 1.2 ? i : m), 0);
 
   const camp = (pseudo) => { const m = vue.joueurs.find((j) => j.pseudo === vue.moi), j = vue.joueurs.find((x) => x.pseudo === pseudo); return !j ? 'ennemi' : j === m ? 'moi' : m && j.equipe === m.equipe ? 'allie' : 'ennemi'; };
+  // Coups de feu qui ont touché : ni gaz, ni explosion
+  const balles = (vue.coups || []).filter((c) => !c.par);
   const joueurs = vue.joueurs.map((j) => {
     const mort = vue.morts.find((m) => m.victime === j.pseudo), c = camp(j.pseudo), e = document.createElement('button');
     e.className = `v3-joueur ${c}`;
@@ -611,7 +613,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     // Bout du canon du joueur dont on a les yeux : à droite, puis devant l'œil quand il vise
     const canonYeux = () => { const w = 0.11 * (1 - vueYeux.vise), c = Math.cos(vueYeux.a), q = Math.sin(vueYeux.a); return [oeil[0] + c * 0.9 + q * w, oeil[1] + q * 0.9 - c * w, oeil[2] - 0.13 + 0.05 * vueYeux.vise]; };
     if (vueYeux && vraie) {
-      impacts ||= impactsDe(vue.joueurs, vue.coups || [], vraie.niveaux, vraie.vision, trous, etatJoueur);
+      impacts ||= impactsDe(vue.joueurs, balles, vraie.niveaux, vraie.vision, trous, etatJoueur);
       const perce = (m) => percesIci.some((o) => o.etage === m.etage && Math.abs((m.x - o.x) * o.dx + (m.y - o.y) * o.dy) < o.demi && Math.abs((m.x - o.x) * o.dy - (m.y - o.y) * o.dx) < 0.45);
       for (const m of impacts) {
         if (m.t > e.t) break;
@@ -634,7 +636,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
           for (let n = 0; n < 6; n++) { const u = (n / 6) * 6.2832, w = ((n + 1) / 6) * 6.2832, p = (x) => [o[0] - cy * Math.cos(x) * r, o[1] + cx * Math.cos(x) * r, o[2] + Math.sin(x) * r], q = (x) => [o[0] + Math.cos(x) * r, o[1] + Math.sin(x) * r, o[2]]; for (const g of [p, q]) tri.push(...o, ...flamme, ...g(u), ...bord, ...g(w), ...bord); }
         }
         // Une balle qui touche quelqu'un est dessinée plus bas, jusqu'à sa victime
-        if ((vue.coups || []).some((c) => c.tireur === j.pseudo && Math.abs(e.t - age - c.t) < 0.09)) continue;
+        if (balles.some((c) => c.tireur === j.pseudo && Math.abs(e.t - age - c.t) < 0.09)) continue;
         const loin = Math.max(0.6, vraie ? vraie.vision(etageDe(s.z / 10), s.x / 10, s.y / 10, lu.a, 30, percesIci) : 12), fin = Math.min(loin, v < -0.02 ? (o[2] - leve(s.z / 10)) * h / -v : loin), bout = [o[0] + cx * fin, o[1] + cy * fin, o[2] + (v / Math.max(0.2, h)) * fin];
         ruban(o, bout, vueYeux ? 0.006 : 0.03, [1, 0.88, 0.55, 0.25 * k], [1, 0.92, 0.7, 0.8 * k]);
         // Étincelle sur le mur : ronde, à peu près de la même taille à l'écran de près et de loin
@@ -650,7 +652,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     for (const f of fumees) if (e.t >= f.t && e.t < f.fin && (vueYeux || voir(f.z) === 1)) dessinerFumee(tri, f, (f.l ??= volutes((a) => (vraie ? vraie.vision(etageDe(f.z), f.x, f.y, a, 4, trous.filter((o) => o.t <= f.t)) : 4))), leve(f.z), e.t, oeil);
     for (const f of effets) if (e.t >= f.t && e.t < f.fin && (vueYeux || voir(f.z) === 1)) dessinerEffet(tri, f.pret ? f : Object.assign(etaler(f, (a) => (vraie ? vraie.vision(etageDe(f.z), f.x, f.y, a, 4, trous.filter((o) => o.t <= f.t)) : 4)), { pret: true }), leve(f.z), e.t, oeil);
     for (const x of explosions) if (e.t >= x.t && e.t - x.t < DUREE && voir(x.z)) dessinerExplosion(tri, ruban, x, leve(x.z), e.t - x.t, oeil);
-    for (const c of vue.coups || []) {
+    for (const c of balles) {
       const age = e.t - c.t;
       if (age < 0 || age > 0.7) continue;
       const a = joueurs.findIndex((j) => j.pseudo === c.tireur), b = joueurs.findIndex((j) => j.pseudo === c.victime);
@@ -775,7 +777,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     });
     // L'arme du joueur, par-dessus tout, balancée par ses pas
     if (vueYeux && vueYeux.k < 0.05) {
-      const m = vueYeux.marche, r = joueurs[iYeux].f?.length ? 1 - (tirsRecents(joueurs[iYeux].f, e.t, 0.16)[0] ?? 0.16) / 0.16 : (vue.coups || []).reduce((x, c) => (c.tireur === e.yeux && e.t >= c.t && e.t - c.t < 0.16 ? Math.max(x, 1 - (e.t - c.t) / 0.16) : x), 0);
+      const m = vueYeux.marche, r = joueurs[iYeux].f?.length ? 1 - (tirsRecents(joueurs[iYeux].f, e.t, 0.16)[0] ?? 0.16) / 0.16 : balles.reduce((x, c) => (c.tireur === e.yeux && e.t >= c.t && e.t - c.t < 0.16 ? Math.max(x, 1 - (e.t - c.t) / 0.16) : x), 0);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.uniform1f(pObj.u.tenue, 0);
       gl.uniformMatrix4fv(pObj.u.vp, false, mul(perspective(0.95, L / H, 0.02, 5), regarder([0, 0, 0], [1, 0, 0])));

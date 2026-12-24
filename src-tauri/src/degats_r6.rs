@@ -94,8 +94,11 @@ pub struct Coup {
     pub tireur: Option<String>,
     pub victime: String,
     pub degats: u32,
-    /// « feed » (coup final), « effet » (gaz, flammes), « visée », « suite » ou « inconnu »
+    /// « feed » (coup final), « effet » (gaz, flammes, explosion), « visée », « suite » ou « inconnu »
     pub certitude: &'static str,
+    /// Gadget qui a fait ces dégâts (gaz, flammes, explosion)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub par: Option<&'static str>,
     /// Coup final (la victime est tombée à 0)
     #[serde(rename = "final")]
     pub final_: bool,
@@ -153,6 +156,13 @@ fn zones(d: u32, base: Option<f32>, final_: bool, tete: bool) -> ([u32; 3], [u32
         // Coup final rogné par les PV restants, ou dégâts réduits par la distance : au plus proche
         None if final_ || d as f32 >= base * (1.0 + MEMBRE) / 2.0 => ([0, d, 0], [0, 1, 0]),
         None => ([0, 0, d], [0, 0, 1]),
+    }
+}
+
+impl Bilan {
+    /// Gadget qui a tué ce joueur (C4, piège, gaz…), None si c'est une balle ou si on ne sait pas
+    pub fn gadget_du_kill(&self, tueur: &str, victime: &str) -> Option<&'static str> {
+        self.coups.iter().find(|c| c.final_ && c.victime == victime && c.tireur.as_deref() == Some(tueur) && c.par.is_some())?.par
     }
 }
 
@@ -448,6 +458,24 @@ const SIGNATURES: [(&str, &[u64]); 24] = [
     ("Volcán", &[0x54d3eecb5c, 0x6a66a3d07c]),
     ("Shumikha", &[0x3908fbf45c]),
 ];
+
+/// Portée des dégâts d'une explosion en mètres, mesurée sur 225 manches (0 : elle ne blesse pas, ou on ne l'a jamais vu)
+fn souffle(nom: &str) -> f32 {
+    match nom {
+        "C4" | "Claymore" | "Charge à fragmentation" => 4.5,
+        "Grenade à fragmentation" => 3.5,
+        "Piège EDD" => 3.0,
+        "Grenade à impact" | "Grenade KS79 Lifeline" | "Lance explosive LV" | "Charge de brèche" | "Charge de brèche M120" => 2.2,
+        "Mine Gu" => 1.5,
+        _ => 0.0,
+    }
+}
+
+/// Mètres entre un joueur et une place en décimètres
+fn distance(p: &Point, q: [i32; 3]) -> f32 {
+    let d = [p.x, p.y, p.z];
+    (0..3).map(|i| (d[i] - q[i] as f32 / 10.0).powi(2)).sum::<f32>().sqrt()
+}
 
 fn explose(f: &Flux, nom: &str, tick: u32) -> bool {
     let Some((_, ids)) = SIGNATURES.iter().find(|s| s.0 == nom) else { return false };
@@ -1119,6 +1147,7 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
     let corps: HashMap<String, u32> = acteurs.iter().filter_map(|a| Some((a.pseudo.clone(), a.corps?))).collect();
     let gadgets = gadgets(&f, &tr, m, &corps);
     let effets = effets(&f, &tr, &horloge, &gadgets);
+    let souffles: Vec<(f64, &GadgetVu)> = gadgets.iter().filter_map(|g| Some((ecoule_precis(&horloge, g.arret.filter(|a| a.1)?.0)?, g))).collect();
 
     // Attribution de chaque perte de PV
     let vide: Vec<Point> = Vec::new();
@@ -1141,8 +1170,11 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
         }
         let kill = feed.iter().find(|x| x.2 == victime.pseudo && x.0 + 5 >= t && x.0 < t + 400);
         let tueur_feed = kill.map(|x| x.1.clone());
-        // Dans un nuage de gaz ou des flammes, une perte de la bonne valeur vient de là
-        let effet = etat(points(victime), t).zip(ecoule_precis(&horloge, t)).and_then(|(c, s)| effets.iter().find(|e| e.blesse(avant - v, &c, s)));
+        // Dans un nuage de gaz ou des flammes, une perte de la bonne valeur vient de là ; juste après une explosion, tout près, d'elle
+        let effet = etat(points(victime), t).zip(ecoule_precis(&horloge, t)).and_then(|(c, s)| {
+            let gaz = effets.iter().find(|e| e.blesse(avant - v, &c, s)).map(|e| (&e.joueur, e.nom));
+            gaz.or_else(|| souffles.iter().find(|(boum, g)| (0.0..=0.2).contains(&(s - boum)) && distance(&c, g.fin) < souffle(g.nom)).map(|(_, g)| (&g.joueur, g.nom)))
+        });
         // Ennemis vivants (ou morts depuis moins de 20 ticks) qui visaient la victime : (score, écart latéral, pseudo)
         let mut cands: Vec<(f32, f32, &str)> = Vec::new();
         if let Some(cible) = etat(points(victime), t) {
@@ -1167,9 +1199,9 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
         let alignes: Vec<_> = cands.iter().filter(|c| c.1 <= 1.0).collect();
         let (tireur, certitude) = if v == 0 && tueur_feed.is_some() {
             (tueur_feed.clone(), "feed")
-        } else if let Some(e) = effet {
+        } else if let Some((auteur, _)) = effet {
             // Sur un coéquipier ou sur soi : personne
-            (e.joueur.clone().filter(|j| acteurs.iter().any(|a| &a.pseudo == j && a.equipe != victime.equipe)), "effet")
+            (auteur.clone().filter(|j| acteurs.iter().any(|a| &a.pseudo == j && a.equipe != victime.equipe)), "effet")
         } else if nette {
             (Some(cands[0].2.to_string()), "visée")
         } else if let Some(k) = tueur_feed.as_ref().filter(|k| cands.iter().any(|c| c.2 == k.as_str() && c.0 <= 3.0 * SEUIL)) {
@@ -1186,11 +1218,12 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
         } else {
             (None, "inconnu")
         };
+        let par = effet.filter(|e| e.0.is_some() && *e.0 == tireur).map(|e| e.1);
         let victime_nom = victime.pseudo.clone();
         if v == 0 {
             mort_t.insert(victime_nom.clone(), t);
         }
-        coups.push((t, Coup { tireur, victime: victime_nom, degats: avant - v, certitude, final_: v == 0, tete: 0, corps: 0, membres: 0, balles: [0; 3], tick: t }));
+        coups.push((t, Coup { tireur, victime: victime_nom, degats: avant - v, certitude, par, final_: v == 0, tete: 0, corps: 0, membres: 0, balles: [0; 3], tick: t }));
     }
 
     let mut coups: Vec<Coup> = coups.into_iter().map(|(_, c)| c).collect();
@@ -1331,6 +1364,9 @@ impl EffetPlace {
 
 #[derive(Serialize, Clone, Debug)]
 pub struct MortPlace {
+    /// Gadget qui a tué (C4, piège, gaz…)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub par: Option<&'static str>,
     pub t: f64,
     pub tueur: String,
     pub victime: String,
@@ -1340,6 +1376,9 @@ pub struct MortPlace {
 /// Une perte de PV, placée sur le temps de jeu
 #[derive(Serialize, Clone, Debug)]
 pub struct CoupPlace {
+    /// Gadget qui a fait ces dégâts : ce n'est pas une balle
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub par: Option<&'static str>,
     pub t: f64,
     pub tireur: String,
     pub victime: String,
@@ -1366,7 +1405,7 @@ pub struct Vue {
 }
 
 /// À augmenter quand la vue change : les manches gardées dans une version d'avant sont relues si le replay est encore là
-pub const VERSION_VUE: u8 = 10;
+pub const VERSION_VUE: u8 = 11;
 
 /// Objets créés par le jeu quand un gadget fait effet : modèle, gadget, durée habituelle (mesurée sur 225 manches) et rayon où chercher son volume
 const EFFETS: [(u64, &str, f64, f32); 4] =
@@ -1634,9 +1673,9 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
                 fini: g.arret.filter(|a| !a.1).and_then(|a| ecoule_precis(&h, a.0)).map(centieme),
             }))
         .collect();
-    let morts = m.kills.iter().map(|k| MortPlace { t: (k.t * 100.0).round() / 100.0, tueur: k.tueur.clone(), victime: k.victime.clone(), headshot: k.headshot }).collect();
+    let morts = m.kills.iter().map(|k| MortPlace { par: bilan.and_then(|b| b.gadget_du_kill(&k.tueur, &k.victime)), t: (k.t * 100.0).round() / 100.0, tueur: k.tueur.clone(), victime: k.victime.clone(), headshot: k.headshot }).collect();
     let coups = bilan
-        .map(|x| x.coups.iter().filter_map(|c| Some(CoupPlace { t: (ecoule_precis(&h, c.tick)? * 100.0).round() / 100.0, tireur: c.tireur.clone()?, victime: c.victime.clone(), degats: c.degats, tete: c.tete > 0 })).collect())
+        .map(|x| x.coups.iter().filter_map(|c| Some(CoupPlace { par: c.par, t: (ecoule_precis(&h, c.tick)? * 100.0).round() / 100.0, tireur: c.tireur.clone()?, victime: c.victime.clone(), degats: c.degats, tete: c.tete > 0 })).collect())
         .unwrap_or_default();
     // Le kill qui finit la manche tombe juste après la dernière seconde du chrono : il doit rester visible
     let duree = m.kills.iter().map(|k| k.t.ceil() as u32 + 1).max().unwrap_or(0).max(m.ecoule_fin).min(m.ecoule_fin + 2);
@@ -1655,6 +1694,15 @@ mod tests {
         // Autre valeur, trop loin, étage du dessus, trop tôt
         assert!(!e.blesse(14, &p(12.0, 1.0), 101.0) && !e.blesse(15, &p(14.0, 1.0), 101.0) && !e.blesse(15, &p(12.0, 4.5), 101.0) && !e.blesse(15, &p(12.0, 1.0), 99.0));
         assert!(!EffetPlace { nom: "Ruche Kawan", ..e }.blesse(15, &p(12.0, 1.0), 101.0));
+    }
+
+    #[test]
+    fn portee_d_une_explosion() {
+        let p = Point { tick: 0, x: 10.0, y: 5.0, z: 1.0, cap: 0.0, q: 0, n: 0 };
+        assert!((distance(&p, [130, 90, 10]) - 5.0).abs() < 1e-4);
+        assert!(distance(&p, [130, 50, 10]) < souffle("C4") && distance(&p, [150, 50, 10]) > souffle("C4"));
+        // Une grenade incapacitante ou un brouilleur ne blesse jamais
+        assert!(souffle("Grenade incapacitante") == 0.0 && souffle("Brouilleur") == 0.0);
     }
 
     #[test]

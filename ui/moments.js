@@ -12,7 +12,8 @@ const FLICK = 45;
 export function exploit(vue, m) {
   const a = vue.joueurs.find((j) => j.pseudo === m.tueur), b = vue.joueurs.find((j) => j.pseudo === m.victime);
   if (!a?.f?.length || !b || a.equipe === b.equipe) return null;
-  const coups = (vue.coups || []).filter((c) => c.tireur === m.tueur && c.victime === m.victime && c.t > m.t - 6 && c.t <= m.t + 0.05);
+  if (m.par) return null;
+  const coups = (vue.coups || []).filter((c) => !c.par && c.tireur === m.tueur && c.victime === m.victime && c.t > m.t - 6 && c.t <= m.t + 0.05);
   if (!coups.length) return null;
   const ecart = (t) => {
     const g = regardLu(a.r, t), p = etatJoueur(a.p, t * 10), q = etatJoueur(b.p, t * 10);
@@ -118,7 +119,7 @@ export function commentMort(vue, m) {
   };
   const p = place(a, m.t - 0.2), q = place(b, m.t - 0.2);
   if (!p || !q) return null;
-  const coups = (vue.coups || []).filter((c) => c.tireur === m.tueur && c.victime === m.victime && c.t <= m.t + 0.1).map((c) => c.t);
+  const coups = (vue.coups || []).filter((c) => !c.par && c.tireur === m.tueur && c.victime === m.victime && c.t <= m.t + 0.1).map((c) => c.t);
   const premier = (max) => Math.min(...coups.filter((t) => t >= m.t - max)), t = Math.min(m.t, premier(4)) - 0.2, duel = premier(6), vise = ecart(b, a, t);
   return {
     distance: Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) / 10,
@@ -134,7 +135,8 @@ export function mortsPartie(vues) {
     const camp = (p) => vue.joueurs.find((j) => j.pseudo === p)?.equipe, m = vue.morts.find((x) => x.victime === vue.moi);
     if (!m || camp(vue.moi) == null) continue;
     const tueur = camp(m.tueur) != null && m.tueur !== vue.moi ? m.tueur : null, c = tueur && commentMort(vue, m), d = [];
-    if (c) {
+    if (m.par) d.push(m.par);
+    else if (c) {
       d.push(`${Math.round(c.distance)} m`);
       if (c.angle != null) d.push(coteMort(c.angle));
       if (c.balles != null) d.push(c.balles ? 'tu as tiré' : 'sans riposte');
@@ -159,7 +161,7 @@ export function passagesLieu(vues) {
   return l;
 }
 
-/** « 8 morts · 2 dans ton dos · 4 sans riposte », d'après les passages de `mortsPartie` */
+/** « 8 morts · 2 dans ton dos · 4 sans riposte · 1 par un gadget », d'après les passages de `mortsPartie` */
 export function bilanMorts(l) {
   const n = (mot) => l.filter((x) => x.detail?.includes(mot)).length;
   return [`${l.length} mort${l.length > 1 ? 's' : ''}`, ...['dans ton dos', 'sur ton côté', 'sans riposte'].map((mot) => n(mot) && `${n(mot)} ${mot}`)].filter(Boolean).join(' · ');

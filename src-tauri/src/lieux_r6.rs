@@ -41,6 +41,9 @@ pub struct Lieu {
     /// Ton kill d'une seule balle, en pleine tête
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub seule: bool,
+    /// Gadget qui a tué (C4, piège, gaz…) ; absent pour une balle
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub par: Option<String>,
 }
 
 /// Ta mort de la manche, pour le panneau de fin de manche : distance du tueur (m), angle entre ton regard et lui, balles tirées vers lui
@@ -82,8 +85,8 @@ pub struct MancheLieux {
     pub lu: u8,
 }
 
-/// 3 : kills et morts à leur vraie seconde (une victime sur trois était notée en retard) ; 4 : placement de la mire ; 5 : balles tirées ; 6 : flicks et balles uniques
-const LU: u8 = 6;
+/// 3 : kills et morts à leur vraie seconde (une victime sur trois était notée en retard) ; 4 : placement de la mire ; 5 : balles tirées ; 6 : flicks et balles uniques ; 7 : kills et morts par un gadget
+const LU: u8 = 7;
 
 /// Ce que tu as apporté à la manche, comme dans les outils des équipes pro
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -200,7 +203,10 @@ fn mire(de: &Trajet, vers: &Trajet, t: f64) -> Option<(u16, bool)> {
 
 /// Premier coup du duel qui finit par cette mort (None : aucun coup vu, piège ou grenade)
 fn premier_coup(v: &crate::degats_r6::Vue, m: &crate::degats_r6::MortPlace) -> Option<f64> {
-    v.coups.iter().filter(|c| c.tireur == m.tueur && c.victime == m.victime && c.t >= m.t - 6.0 && c.t <= m.t + 0.1).map(|c| c.t).min_by(f64::total_cmp)
+    if m.par.is_some() {
+        return None;
+    }
+    v.coups.iter().filter(|c| c.par.is_none() && c.tireur == m.tueur && c.victime == m.victime && c.t >= m.t - 6.0 && c.t <= m.t + 0.1).map(|c| c.t).min_by(f64::total_cmp)
 }
 
 const AVANT_COUP_S: f64 = 0.5;
@@ -223,7 +229,10 @@ fn balles_vers(de: &Trajet, vers: &Trajet, coup: f64, mort: f64) -> Option<u8> {
 
 /// Kill exceptionnel : degrés tournés pour un flick, et « une balle, une tête ». Même mesure que `exploit` de ui/moments.js.
 fn exploit(v: &crate::degats_r6::Vue, m: &crate::degats_r6::MortPlace, de: &Trajet, vers: &Trajet) -> (Option<u8>, bool) {
-    let coups: Vec<f64> = v.coups.iter().filter(|c| c.tireur == m.tueur && c.victime == m.victime && c.t > m.t - 6.0 && c.t <= m.t + 0.05).map(|c| c.t).collect();
+    if m.par.is_some() {
+        return (None, false);
+    }
+    let coups: Vec<f64> = v.coups.iter().filter(|c| c.par.is_none() && c.tireur == m.tueur && c.victime == m.victime && c.t > m.t - 6.0 && c.t <= m.t + 0.05).map(|c| c.t).collect();
     let Some(coup) = coups.iter().copied().min_by(f64::total_cmp).filter(|_| !de.f.is_empty()) else { return (None, false) };
     let ecart = |t: f64| {
         let (cap, _, _) = regard(de, t)?;
@@ -283,13 +292,13 @@ pub fn lieux(v: &crate::degats_r6::Vue) -> Vec<Lieu> {
                 return None;
             }
             let t = (m.t * 10.0) as i32 + 5;
-            let angle = autre.and_then(|a| if kill { angle_victime(v, m, &mien.p, &a.p) } else { angle_victime(v, m, &a.p, &mien.p) });
+            let angle = autre.filter(|_| m.par.is_none()).and_then(|a| if kill { angle_victime(v, m, &mien.p, &a.p) } else { angle_victime(v, m, &a.p, &mien.p) });
             let coup = premier_coup(v, m);
             let ma_mire = autre.zip(coup).and_then(|(a, c)| mire(mien, a, c - AVANT_COUP_S)).map(|x| x.0);
             let vise = coup.and_then(|c| regard(mien, c)).map(|r| r.2 & 4 != 0);
             let balles = autre.zip(coup).and_then(|(a, c)| balles_vers(mien, a, c, m.t));
             let (flick, seule) = autre.filter(|_| kill).map_or((None, false), |a| exploit(v, m, mien, a));
-            Some(Lieu { flick, seule, mire: ma_mire, vise, balles, kill, moi: position(&mien.p, t)?, lui: autre.and_then(|a| position(&a.p, t)), headshot: m.headshot, t: m.t as u32, op: autre.and_then(|a| a.operateur.clone()), angle })
+            Some(Lieu { par: m.par.map(Into::into), flick, seule, mire: ma_mire, vise, balles, kill, moi: position(&mien.p, t)?, lui: autre.and_then(|a| position(&a.p, t)), headshot: m.headshot, t: m.t as u32, op: autre.and_then(|a| a.operateur.clone()), angle })
         })
         .collect()
 }
@@ -377,7 +386,7 @@ mod tests {
 
     fn vue() -> Vue {
         let j = |pseudo: &str, equipe, p: &[i32]| Trajet { pseudo: pseudo.into(), operateur: None, equipe, p: p.to_vec(), r: vec![], pv: vec![], f: vec![] };
-        let mort = |t: f64, tueur: &str, victime: &str| MortPlace { t, tueur: tueur.into(), victime: victime.into(), headshot: false };
+        let mort = |t: f64, tueur: &str, victime: &str| MortPlace { par: None, t, tueur: tueur.into(), victime: victime.into(), headshot: false };
         Vue {
             v: 1, map: None, manche: 1, moi: Some("moi".into()), duree: 60, gagnee: None, chrono: vec![], gadgets: vec![], effets: vec![], coups: vec![],
             joueurs: vec![j("moi", 0, &[0, 1, 1, 0, 0, 100, 50, 60, 30, 0, 200, 70, 80, 30, 0]), j("ami", 0, &[0, 5, 5, 5, 0]), j("lui", 1, &[90, 10, 20, 30, 0]), j("loin", 1, &[0, 9, 9, 9, 0])],
@@ -399,8 +408,8 @@ mod tests {
         assert_eq!(mire(&moi, &Trajet { r: vec![900, 1800, 0, 1], ..lui.clone() }, 9.1).map(|x| x.0), Some(17));
         let v = Vue {
             v: 1, map: None, manche: 1, moi: Some("moi".into()), duree: 20, gagnee: None, chrono: vec![], gadgets: vec![], effets: vec![],
-            morts: vec![MortPlace { t: 9.8, tueur: "moi".into(), victime: "lui".into(), headshot: true }],
-            coups: vec![CoupPlace { t: 9.7, tireur: "moi".into(), victime: "lui".into(), degats: 50, tete: false }, CoupPlace { t: 9.8, tireur: "moi".into(), victime: "lui".into(), degats: 60, tete: true }],
+            morts: vec![MortPlace { par: None, t: 9.8, tueur: "moi".into(), victime: "lui".into(), headshot: true }],
+            coups: vec![CoupPlace { par: None, t: 9.7, tireur: "moi".into(), victime: "lui".into(), degats: 50, tete: false }, CoupPlace { par: None, t: 9.8, tireur: "moi".into(), victime: "lui".into(), degats: 60, tete: true }],
             joueurs: vec![moi, lui],
         };
         assert_eq!((lieux(&v)[0].mire, lieux(&v)[0].vise), (Some(50), Some(true)));
@@ -433,14 +442,14 @@ mod tests {
         let l = lieux(&v);
         // Le tir allié et le kill d'un ami ne comptent pas ; l'adversaire plus vu depuis 20 s n'a pas de position
         assert_eq!(l, [
-            Lieu { kill: true, moi: [50, 60, 30], lui: Some([10, 20, 30]), headshot: false, t: 10, op: Some("Doc".into()), angle: None, mire: None, vise: None, balles: None, flick: None, seule: false },
-            Lieu { kill: false, moi: [70, 80, 30], lui: None, headshot: false, t: 20, op: None, angle: None, mire: None, vise: None, balles: None, flick: None, seule: false },
+            Lieu { kill: true, moi: [50, 60, 30], lui: Some([10, 20, 30]), headshot: false, t: 10, op: Some("Doc".into()), angle: None, mire: None, vise: None, balles: None, flick: None, seule: false, par: None },
+            Lieu { kill: false, moi: [70, 80, 30], lui: None, headshot: false, t: 20, op: None, angle: None, mire: None, vise: None, balles: None, flick: None, seule: false, par: None },
         ]);
     }
 
     #[test]
     fn ma_mort_de_la_manche() {
-        let l = |kill, lui| Lieu { kill, moi: [0; 3], lui, headshot: false, t: 0, op: None, angle: Some(120), mire: None, vise: None, balles: Some(0), flick: None, seule: false };
+        let l = |kill, lui| Lieu { kill, moi: [0; 3], lui, headshot: false, t: 0, op: None, angle: Some(120), mire: None, vise: None, balles: Some(0), flick: None, seule: false, par: None };
         assert_eq!(ma_mort(&[l(true, None), l(false, Some([30, 40, 0]))]), Some(MaMort { distance: Some(5), angle: Some(120), balles: Some(0) }));
         assert_eq!(ma_mort(&[l(false, None)]).unwrap().distance, None);
         assert_eq!(ma_mort(&[l(true, None)]), None);
@@ -448,7 +457,7 @@ mod tests {
 
     #[test]
     fn duels_par_operateur() {
-        let l = |kill, op: Option<&str>| Lieu { kill, moi: [0; 3], lui: None, headshot: false, t: 0, op: op.map(Into::into), angle: None, mire: None, vise: None, balles: None, flick: None, seule: false };
+        let l = |kill, op: Option<&str>| Lieu { kill, moi: [0; 3], lui: None, headshot: false, t: 0, op: op.map(Into::into), angle: None, mire: None, vise: None, balles: None, flick: None, seule: false, par: None };
         let m = |lieux| MancheLieux { partie: "a".into(), manche: 1, date_ms: 1, map: "Bank".into(), profil: "x".into(), operateur: "Ash".into(), attaque: None, lieux, faits: None, mires: vec![], echanges: vec![], lu: LU };
         let d = duels([m(vec![l(true, Some("Doc")), l(false, None)]), m(vec![l(false, Some("Doc")), l(false, Some("Mute"))])].iter());
         assert_eq!(d.into_iter().collect::<Vec<_>>(), [("Doc".to_string(), (1, 1)), ("Mute".to_string(), (0, 1))]);
@@ -488,7 +497,7 @@ mod tests {
     #[test]
     fn faits_de_la_manche() {
         let j = |pseudo: &str, equipe| Trajet { pseudo: pseudo.into(), operateur: None, equipe, p: vec![], r: vec![], pv: vec![], f: vec![] };
-        let mort = |t: f64, tueur: &str, victime: &str| MortPlace { t, tueur: tueur.into(), victime: victime.into(), headshot: false };
+        let mort = |t: f64, tueur: &str, victime: &str| MortPlace { par: None, t, tueur: tueur.into(), victime: victime.into(), headshot: false };
         let v = |morts| Vue { joueurs: vec![j("moi", 0), j("ami", 0), j("x", 1), j("y", 1), j("z", 1)], morts, gagnee: Some(true), ..vue() };
         // y tue ami, je le venge et je finis seul contre trois
         let f = faits(&v(vec![mort(5.0, "y", "ami"), mort(12.0, "moi", "y"), mort(30.0, "moi", "x"), mort(31.0, "moi", "z")])).unwrap();

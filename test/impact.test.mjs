@@ -47,6 +47,9 @@ test('duels : distance, regard et conseils nets seulement', () => {
   assert.match(conseilDuels(d), /moins de 5 m.*10 à 20 m/);
   assert.match(conseilDuels({ ...d, morts: { n: 30, face: 15, cote: 9, dos: 6 } }), /^50 %/);
   assert.equal(duels([manche(Array(30).fill(x(true, 3)))], 'defense'), null);
+  // Un C4 n'est pas un duel à distance : compté à part
+  const g = duels([manche([...Array(20).fill(x(true, 3)), ...Array(3).fill({ ...x(false, 3), par: 'C4' }), { ...x(false, 3), par: 'Piège EDD' }])]);
+  assert.deepEqual([g.portees[0].morts, g.gadgets], [0, { kills: [], morts: [['C4', 3], ['Piège EDD', 1]] }]);
 });
 
 test('ta visée : médianes, arme épaulée, conseil net seulement', () => {

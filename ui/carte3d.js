@@ -521,7 +521,7 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
       const i = Math.floor(((t.x + u * t.dx - v * t.dy - x0) / L) * l), j = Math.floor(((y0 + H - t.y - u * t.dy - v * t.dx) / H) * h);
       if (i >= 0 && j >= 0 && i < l && j < h) niveaux[t.etage].plein[j * l + i] = 0;
     }
-    return [...l1, ...meurtrieres((vue.coups || []).map((c) => ({ ...c, tete: c.tete || vue.morts.some((m) => m.headshot && m.victime === c.victime && Math.abs(m.t - c.t) < 0.3) })), vue.joueurs, etages, plan, l1, etatJoueur)];
+    return [...l1, ...meurtrieres((vue.coups || []).filter((c) => !c.par).map((c) => ({ ...c, tete: c.tete || vue.morts.some((m) => m.headshot && m.victime === c.victime && Math.abs(m.t - c.t) < 0.3) })), vue.joueurs, etages, plan, l1, etatJoueur)];
   };
   const vision = creerVision(niveaux.map((n) => ({ zone: n.zone, murs: n.masques[0], cassables: n.masques[1] })), plan);
   return { place, trous, vision, niveaux: niveaux.map((n) => n.z), rdc, emprises: niveaux.map((n) => n.emprise), dessiner, detruire() { vivant = false; } };

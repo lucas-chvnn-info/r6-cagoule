@@ -1095,6 +1095,7 @@ fn fiche_r6(manche: &crate::replays_r6::Manche, bilan: Option<&crate::degats_r6:
                 "tueur": k.tueur,
                 "victime": k.victime,
                 "headshot": k.headshot,
+                "par": bilan.and_then(|b| b.gadget_du_kill(&k.tueur, &k.victime)),
                 "ko": k.ko.is_some(),
                 "t": dans_le_clip(k.t),
                 "t_ko": k.ko_t.and_then(dans_le_clip),
@@ -1119,7 +1120,7 @@ fn fiche_r6(manche: &crate::replays_r6::Manche, bilan: Option<&crate::degats_r6:
                     .filter(|c| c.tireur.as_ref() == Some(moi) || &c.victime == moi)
                     .filter_map(|c| {
                         let t = dans_le_clip(crate::degats_r6::ecoule_precis(&b.horloge, c.tick)?)?;
-                        Some(serde_json::json!({ "t": t, "tireur": c.tireur, "victime": c.victime, "degats": c.degats, "final": c.final_, "tete": c.tete > 0 }))
+                        Some(serde_json::json!({ "t": t, "tireur": c.tireur, "victime": c.victime, "degats": c.degats, "final": c.final_, "tete": c.tete > 0, "par": c.par }))
                     })
                     .collect(),
             )

@@ -94,7 +94,8 @@ export function premiersKills(manches) {
 export function phraseMort(b) {
   const x = b.ma_mort;
   if (!x) return null;
-  const tueur = coupFatal(b, b.moi)?.tireur || null, d = [];
+  const fatal = coupFatal(b, b.moi), tueur = fatal?.tireur || null, d = [];
+  if (fatal?.par) return { tueur, detail: fatal.par };
   if (x.distance != null) d.push(`${x.distance} m`);
   if (x.angle != null) d.push(x.angle > 110 ? 'dans ton dos' : x.angle >= 45 ? 'sur ton côté' : 'face à toi'); // comme `coteMort` de moments.js
   if (x.balles === 0) d.push('sans riposte');

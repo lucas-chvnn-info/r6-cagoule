@@ -51,12 +51,14 @@ export function duels(manches, camp = '') {
   const loin = (x) => Math.hypot(...[0, 1, 2].map((k) => x.moi[k] - x.lui[k])) / 10;
   // Un étage d'écart (2,6 m) et moins de 12 m à plat : à travers le sol, une trappe ou un escalier. Compté à part des distances.
   const etage = (x) => Math.abs(x.moi[2] - x.lui[2]) > 26 && Math.hypot(x.moi[0] - x.lui[0], x.moi[1] - x.lui[1]) < 120;
-  const places = l.filter((x) => x.lui).map((x) => ({ kill: x.kill, d: etage(x) ? -1 : loin(x) }));
+  const places = l.filter((x) => x.lui && !x.par).map((x) => ({ kill: x.kill, d: etage(x) ? -1 : loin(x) }));
   if (places.length < 20) return null;
   const vertical = places.filter((x) => x.d < 0).length >= 5 ? [[-1, 0, 'Entre étages']] : [];
   const portees = [...PORTEES, ...vertical].map(([de, a, nom]) => { const p = places.filter((x) => x.d >= de && x.d < a); return { nom, kills: p.filter((x) => x.kill).length, morts: p.filter((x) => !x.kill).length }; });
   const cote = (kill) => { const v = l.filter((x) => x.kill === kill && x.angle != null).map((x) => x.angle); return { n: v.length, face: v.filter((a) => a < 45).length, cote: v.filter((a) => a >= 45 && a <= 110).length, dos: v.filter((a) => a > 110).length }; };
-  return { portees, morts: cote(false), kills: cote(true) };
+  // Gadgets qui ont tué, du plus fréquent au plus rare : [['C4', 3], …]
+  const par = (kill) => Object.entries(l.filter((x) => x.kill === kill && x.par).reduce((o, x) => ({ ...o, [x.par]: (o[x.par] || 0) + 1 }), {})).sort((a, b) => b[1] - a[1]);
+  return { portees, morts: cote(false), kills: cote(true), gadgets: { kills: par(true), morts: par(false) } };
 }
 /** Un seul conseil sur les duels, seulement s'il est net */
 export function conseilDuels(d) {

@@ -58,6 +58,11 @@ test('mes morts : vues par le tueur, avec distance, côté et riposte', () => {
   const j = (pseudo, equipe, x, plus) => ({ pseudo, equipe, p: [490, x, 0, 0, 0, 500, x, 0, 0, 0], ...plus });
   const faire = (x, f) => vue([m(50, 'x', 'moi')], { coups: [{ t: 49.8, tireur: 'x', victime: 'moi' }], joueurs: [j('moi', 0, 0, { r: [4800, 0, 0, 0, 5000, 0, 0, 0], f }), j('x', 1, x, { r: [4800, x < 0 ? 0 : 1800, 0, 0, 5000, x < 0 ? 0 : 1800, 0, 0] })] });
   assert.equal(mortsPartie([{ manche: 2, vue: faire(-100, [100, 1]) }])[0].detail, '10 m · dans ton dos · sans riposte');
+  // Tué par un C4 : ni distance de tir, ni côté, ni « sans riposte »
+  const c4 = faire(-100, [100, 1]);
+  c4.morts = c4.morts.map((x) => ({ ...x, par: 'C4' }));
+  assert.equal(mortsPartie([{ manche: 2, vue: c4 }])[0].detail, 'C4');
+  assert.equal(exploit(c4, c4.morts[0]), null);
   const l = mortsPartie([{ manche: 3, vue: faire(100, [4900, 1]) }]);
   assert.deepEqual([l[0].manche, l[0].yeux, l[0].titre, l[0].detail], [3, 'x', 'Tué par x', '10 m · face à toi · tu as tiré']);
   assert.equal(commentMort(vue([m(50, 'x', 'moi')]), m(50, 'x', 'moi')), null);
