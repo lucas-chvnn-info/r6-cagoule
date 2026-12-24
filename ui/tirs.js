@@ -36,3 +36,19 @@ export function meurtrieres(coups, joueurs, niveaux, { zone, l, h }, trous, etat
   }
   return out;
 }
+
+/** Impacts qui restent dans les murs : une marque par balle qui n'a touché personne.
+ *  `vision` : jusqu'où va une balle (vision.js) ; `trous` : passages ouverts, chacun à son heure ; `zs` : hauteur de chaque étage.
+ *  Renvoie [{ t, etage, x, y, z, a }] triés, `z` au-dessus de l'étage, `a` : sens de la balle */
+export function impactsDe(joueurs, coups, zs, vision, trous, etatJoueur, portee = 30) {
+  const out = [];
+  for (const j of joueurs) for (let i = 0; i < (j.f || []).length; i += 2) {
+    const t = j.f[i] / 100, s = etatJoueur(j.p, t * 10), lu = regardLu(j.r, t);
+    if (!s || !lu || s.age || !(s.x || s.y) || coups.some((c) => c.tireur === j.pseudo && Math.abs(c.t - t) < 0.09)) continue;
+    const x = s.x / 10, y = s.y / 10, etage = zs.reduce((e, z, n) => (s.z / 10 >= z - 0.6 ? n : e), 0), d = vision(etage, x, y, lu.a, portee, trous.filter((o) => o.t <= t));
+    const z = s.z / 10 - zs[etage] + OEIL - lu.bas + Math.tan(lu.p) * d;
+    // Trop loin, dans le sol ou le plafond : pas de marque
+    if (d < portee && z > 0.05 && z < 2.6) out.push({ t, etage, x: x + Math.cos(lu.a) * d, y: y + Math.sin(lu.a) * d, z, a: lu.a });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}

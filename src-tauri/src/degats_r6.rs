@@ -421,10 +421,11 @@ fn vies(f: &Flux) -> HashMap<String, Vie> {
 /// PV et mises à terre d'un joueur sur le temps de jeu, jusqu'à sa mort (voir `Trajet::pv`)
 fn serie_pv(v: &Vie, h: &[(u32, u32)]) -> Vec<i32> {
     // Les attaquants gardent les PV de la manche d'avant pendant la préparation, puis sont remis à neuf
-    let neuf = v.pv.first().map(|x| x.1).filter(|x| *x >= 100 && v.depart.is_none_or(|d| d < *x));
-    let Some(depart) = neuf.or(v.depart).filter(|x| (100..=200).contains(x)) else { return vec![] };
+    // (en passant parfois un instant par 0)
+    let neuf = v.pv.iter().take(3).position(|x| x.1 >= 100).filter(|i| v.pv[..*i].iter().all(|x| x.1 == 0) && v.depart.is_none_or(|d| d < v.pv[*i].1));
+    let Some(depart) = neuf.map(|i| v.pv[i].1).or(v.depart).filter(|x| (100..=200).contains(x)) else { return vec![] };
     let mort = v.etats.iter().find(|e| e.1 == ETAT_MORT as u32).map_or(u32::MAX, |e| e.0);
-    let mut l: Vec<(u32, Option<u32>, u32)> = v.pv.iter().map(|x| (x.0, Some(x.1), 0)).chain(v.etats.iter().map(|x| (x.0, None, x.1))).filter(|x| x.0 < mort).collect();
+    let mut l: Vec<(u32, Option<u32>, u32)> = v.pv.iter().skip(neuf.map_or(0, |i| i + 1)).map(|x| (x.0, Some(x.1), 0)).chain(v.etats.iter().map(|x| (x.0, None, x.1))).filter(|x| x.0 < mort).collect();
     l.sort_by_key(|x| x.0);
     let (mut pv, mut terre, mut out) = (depart, 0, vec![0, depart as i32, 0]);
     for (tick, nouveaux, etat) in l {
@@ -1162,7 +1163,7 @@ pub struct Vue {
 }
 
 /// À augmenter quand la vue change : les manches gardées dans une version d'avant sont relues si le replay est encore là
-pub const VERSION_VUE: u8 = 6;
+pub const VERSION_VUE: u8 = 7;
 
 /// Munitions totales d'une arme (chargeur et réserve) : une de moins par tir
 const MUNITIONS: [u8; 4] = [0x40, 0x0A, 0xC8, 0x29];
@@ -1394,6 +1395,8 @@ mod tests {
         let v = Vie { depart: Some(0), pv: vec![(1000, 110), (3000, 40), (3500, 0), (5000, 20), (6000, 0)], etats: vec![(1000, 0), (3500, 3), (5000, 2), (6000, 4)] };
         assert_eq!(serie_pv(&v, &h), vec![0, 110, 0, 3000, 40, 0, 3500, 0, 0, 3500, 0, 1, 5000, 20, 1, 5000, 20, 0]);
         assert_eq!(serie_pv(&Vie { depart: Some(125), ..Default::default() }, &h), vec![0, 125, 0]);
+        // La remise à neuf passe par 0 ; une vraie blessure à 0 n'en est pas une
+        assert_eq!(serie_pv(&Vie { depart: Some(86), pv: vec![(1000, 0), (1010, 125), (3000, 83)], etats: vec![] }, &h), vec![0, 125, 0, 3000, 83, 0]);
         assert!(serie_pv(&Vie::default(), &h).is_empty());
     }
 

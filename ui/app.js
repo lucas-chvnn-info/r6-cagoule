@@ -2258,6 +2258,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.46.0': [
+    { icone: 'cube', titre: 'Les murs gardent les balles', texte: 'Par les yeux d’un joueur, chaque balle laisse son impact dans le mur, jusqu’à la fin de la manche.' },
+    { icone: 'courbe', titre: 'La 3D reste fluide', texte: 'Si ton PC peine, l’image devient un peu moins fine au lieu de saccader. Et plus aucune barre de vie ne manque.' },
+  ],
   '1.45.0': [
     { icone: 'jouer', titre: 'Entends la manche', texte: 'En 3D, chaque tir fait du bruit, plus fort de près. Par les yeux d’un joueur, il vient du bon côté. Un bouton coupe le son.' },
     { icone: 'recherche', titre: 'Balles par kill, morts sans riposte', texte: 'Dans « Ta visée » : combien de balles il te faut, et combien de fois tu tombes sans avoir pu tirer.' },

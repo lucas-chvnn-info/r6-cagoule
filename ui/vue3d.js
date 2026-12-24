@@ -6,6 +6,8 @@ import { creerCarte, adoucir, contour } from './carte3d.js';
 import { decorColle } from './calage.js';
 import { operateur, couche, armeEnMain } from './corps3d.js';
 import { vieA } from './vie.js';
+import { creerFinesse } from './finesse.js';
+import { impactsDe } from './tirs.js';
 import { regardAt, regardLu, tirsRecents, tangage, viser, ciblesDe, OEIL, COUCHE } from './yeux.js';
 
 const escV = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -205,6 +207,9 @@ const DIST_MIN = 14, DIST_MAX = 190, FOV_YEUX = 1.08;
 
 const COULEURS = { moi: [1, 1, 1], allie: [0.36, 0.6, 1], ennemi: [1, 0.36, 0.42] };
 
+// Gardée d'une manche à l'autre : le PC, lui, ne change pas
+const finesse = creerFinesse();
+
 /**
  * Ouvre la vue 3D dans `boite`. options : { vue, plan, icone(op), surTemps(t), debutA }
  * `cadre` : points [x, y, z] (décimètres) à montrer au départ ; `peindre(outils)` : dessin en plus, à chaque image ;
@@ -247,6 +252,8 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
   const vraie = plan?.v === 3 ? creerCarte(gl, plan, { programme, tableau, decoder, redessiner: () => dessiner() }) : null;
   // Murs ouverts par les charges, au fil de la manche
   const trous = vraie ? vraie.trous(vue, etatJoueur) : [], ouverts = () => trous.filter((x) => x.t <= e.t);
+  // Impacts de balles dans les murs : calculés au premier regard par les yeux d'un joueur
+  let impacts = null;
   const pas = plan?.pas ? plan.pas / 10 : 0.25;
   const zone = plan?.couches ? [plan.x0 * pas, plan.y0 * pas, plan.l * pas, plan.h * pas] : [0, 0, 1, 1];
   const couches = (plan?.couches || []).map((c) => {
@@ -431,6 +438,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     e.demande = 0;
     if (e.detruit || !toile.clientWidth) return;
     if (!programmes.every((o) => o.pret())) return dessiner();
+    if (e.joue && e.dernier && !boite.closest('.filme')) finesse.mesurer(maintenant - e.dernier);
     const dt = Math.min(0.1, (maintenant - (e.dernier || maintenant)) / 1000);
     e.dernier = maintenant;
     let encore = false;
@@ -450,7 +458,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     if (e.vCible) { let r = 0; for (let i = 0; i < 3; i++) { const d = e.vCible[i] - e.cible[i]; e.cible[i] += d * doux; r += Math.abs(d); } if (r < 0.02) { if (!e.suivi) e.vCible = null; } else encore = true; }
     if (e.vDist != null) { e.dist += (e.vDist - e.dist) * doux; if (Math.abs(e.vDist - e.dist) < 0.05) e.vDist = null; else encore = true; }
 
-    const px = Math.min(2, devicePixelRatio || 1), L = toile.clientWidth, H = toile.clientHeight;
+    const px = Math.min(2, devicePixelRatio || 1) * finesse.k, L = toile.clientWidth, H = toile.clientHeight;
     if (toile.width !== Math.round(L * px) || toile.height !== Math.round(H * px)) { toile.width = Math.round(L * px); toile.height = Math.round(H * px); }
     gl.viewport(0, 0, toile.width, toile.height);
     gl.clearColor(0, 0, 0, 0);
@@ -598,6 +606,18 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     });
     // Bout du canon du joueur dont on a les yeux : à droite, puis devant l'œil quand il vise
     const canonYeux = () => { const w = 0.11 * (1 - vueYeux.vise), c = Math.cos(vueYeux.a), q = Math.sin(vueYeux.a); return [oeil[0] + c * 0.9 + q * w, oeil[1] + q * 0.9 - c * w, oeil[2] - 0.13 + 0.05 * vueYeux.vise]; };
+    if (vueYeux && vraie) {
+      impacts ||= impactsDe(vue.joueurs, vue.coups || [], vraie.niveaux, vraie.vision, trous, etatJoueur);
+      const perce = (m) => percesIci.some((o) => o.etage === m.etage && Math.abs((m.x - o.x) * o.dx + (m.y - o.y) * o.dy) < o.demi && Math.abs((m.x - o.x) * o.dy - (m.y - o.y) * o.dx) < 0.45);
+      for (const m of impacts) {
+        if (m.t > e.t) break;
+        const d = Math.hypot(m.x - oeil[0], m.y - oeil[1]);
+        if (d > 16 || perce(m)) continue;
+        const cx = Math.cos(m.a), cy = Math.sin(m.a), b = [m.x - cx * 0.07, m.y - cy * 0.07, leve(vraie.niveaux[m.etage]) + m.z], fort = Math.min(1, (16 - d) / 5);
+        for (const [r, c1, c2] of [[0.042, [0.78, 0.74, 0.68, 0.5 * fort], [0.78, 0.74, 0.68, 0]], [0.015, [0.03, 0.03, 0.035, 0.95 * fort], [0.05, 0.05, 0.05, 0.55 * fort]]])
+          for (let n = 0; n < 9; n++) { const q = (x) => [b[0] - cy * Math.cos(x) * r, b[1] + cx * Math.cos(x) * r, b[2] + Math.sin(x) * r]; tri.push(...b, ...c1, ...q(n * 0.69813), ...c2, ...q((n + 1) * 0.69813), ...c2); }
+      }
+    }
     // Tous les tirs, même ratés : l'éclair au bout du canon et la balle jusqu'au premier mur
     joueurs.forEach((j, i) => {
       const s = etats[i], lu = j.f?.length && s?.x != null && !s.mort ? regardLu(j.r, e.t) : null;
