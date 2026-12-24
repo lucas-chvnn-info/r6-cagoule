@@ -163,8 +163,8 @@ const TOUCHE_SEULE: &str = "Choisis une touche F1 à F12, ou une touche avec Ctr
 /// Touche qui ouvre le tableau (ou le tracker) en jeu ; prise en compte tout de suite, même en pleine partie
 #[tauri::command(async)]
 fn tableau_regler(app: AppHandle, touche: config::Touche, tracker: bool) -> Res<()> {
-    if touche.modificateurs == 0 && !raccourci::seule_permise(touche.vk) {
-        return Err(TOUCHE_SEULE.into());
+    if touche.modificateurs == 0 && !raccourci::seule_permise(touche.vk) && !raccourci::a_maintenir(0, touche.vk) {
+        return Err("Choisis Tab, une touche F1 à F12, un bouton de côté de la souris, ou une touche avec Ctrl, Alt ou Maj.".into());
     }
     let e = etat(&app);
     let mettre = |t: config::Touche| {

@@ -1019,8 +1019,9 @@ $('#clips-duree').addEventListener('click', (e) => {
 /** Touches utilisables seules (comme côté moteur) : F1–F24, Pause, Arrêt défil, Inser, Début, Fin, Page, pavé numérique */
 const toucheSeulePermise = (vk) => (vk >= 0x70 && vk <= 0x87) || [0x13, 0x91, 0x2d, 0x24, 0x23, 0x21, 0x22].includes(vk) || (vk >= 0x60 && vk <= 0x6f);
 
-/** Un bouton qui attend la prochaine touche : `valider(touche)` l'enregistre, `afficher()` remet son nom */
-function choisirTouche(bouton, afficher, valider) {
+/** Un bouton qui attend la prochaine touche : `valider(touche)` l'enregistre, `afficher()` remet son nom.
+ *  `maintenir` : Tab et les boutons de côté de la souris sont permis (le tableau reste là tant qu'on appuie) */
+function choisirTouche(bouton, afficher, valider, maintenir = false) {
   if (bouton.classList.contains('ecoute')) return;
   bouton.classList.add('ecoute');
   bouton.textContent = 'Appuie sur une touche…';
@@ -1030,7 +1031,15 @@ function choisirTouche(bouton, afficher, valider) {
     bouton.classList.remove('ecoute');
     afficher();
   };
-  const ailleurs = (ev) => { if (!bouton.contains(ev.target)) finir(); };
+  const ailleurs = async (ev) => {
+    if (maintenir && (ev.button === 3 || ev.button === 4)) {
+      ev.preventDefault();
+      finir();
+      await valider({ modificateurs: 0, vk: ev.button + 2, nom: `Souris ${ev.button + 1}` });
+      return afficher();
+    }
+    if (!bouton.contains(ev.target)) finir();
+  };
   const ecouter = async (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
@@ -1039,8 +1048,8 @@ function choisirTouche(bouton, afficher, valider) {
     if (ev.key === 'Escape') return;
     const modificateurs = (ev.altKey ? 1 : 0) | (ev.ctrlKey ? 2 : 0) | (ev.shiftKey ? 4 : 0);
     const vk = ev.keyCode;
-    if (!modificateurs && !toucheSeulePermise(vk)) {
-      toast('Choisis une touche F1 à F12, ou une touche avec Ctrl, Alt ou Maj : une lettre seule bloquerait ta frappe.', 7000);
+    if (!modificateurs && !toucheSeulePermise(vk) && !(maintenir && vk === 9)) {
+      toast(maintenir ? 'Choisis Tab, une touche F1 à F12, un bouton de côté de la souris, ou une touche avec Ctrl, Alt ou Maj.' : 'Choisis une touche F1 à F12, ou une touche avec Ctrl, Alt ou Maj : une lettre seule bloquerait ta frappe.', 7000);
       return;
     }
     const nomTouche = ev.code.startsWith('Numpad') ? `Pavé ${ev.code.slice(6)}` : ev.key.length === 1 ? ev.key.toUpperCase() : ev.key;
@@ -1057,6 +1066,7 @@ $('#clips-touche').addEventListener('click', (e) =>
     if (await reglerClips({ touche })) toast(`Touche des clips : ${touche.nom}`);
   }));
 
+const aMaintenir = (t) => !t.modificateurs && [9, 5, 6].includes(t.vk);
 const toucheTableau = () => reglages?.tableau_touche?.nom || 'Ctrl + X';
 const afficherToucheTableau = () => {
   $('#tableau-touche').textContent = toucheTableau();
@@ -1068,9 +1078,9 @@ for (const [id, champ, nom] of [['#tableau-touche', 'tableau_touche', 'scoreboar
       try {
         await appel('tableau_regler', { touche, tracker: champ === 'tracker_touche' });
         reglages[champ] = touche;
-        toast(`Touche du ${nom} en jeu : ${touche.nom}`);
+        toast(`Touche du ${nom} en jeu : ${touche.nom}${aMaintenir(touche) ? ', à maintenir' : ''}`);
       } catch { /* appel() a déjà dit pourquoi */ }
-    }));
+    }, true));
 
 /** Vidéo des rounds : place choisie, place prise, et ce que ça représente */
 async function afficherRounds(debit) {
@@ -2293,6 +2303,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.70.0': [
+    { icone: 'reglages', titre: 'Tab pour le scoreboard', texte: 'Tab et les boutons de côté de la souris marchent pour le scoreboard et le tracker : maintiens pour voir, relâche pour fermer. Le jeu reçoit toujours la touche.' },
+  ],
   '1.69.0': [
     { icone: 'courbe', titre: 'Le tracker, en pleine partie', texte: 'Une deuxième touche (F7 au départ) : le KD des 10 joueurs saison par saison, et la fiche complète de celui que tu choisis.' },
     { icone: 'reglages', titre: 'Une touche pour chacun', texte: 'Scoreboard et tracker ont chacun leur touche, à changer quand tu veux dans Réglages › Rainbow Six.' },

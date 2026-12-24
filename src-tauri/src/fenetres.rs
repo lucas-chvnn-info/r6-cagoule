@@ -51,6 +51,20 @@ pub fn essai_tableau(app: &AppHandle) {
     // Refermé comme avec Ctrl+X
     let app = app.clone();
     std::thread::spawn(move || {
+        // Touche maintenue (Tab) : relâchée, la fenêtre se cache ; rappuyée, elle revient. Un raté se voit dans le diagnostic.
+        let vue = |voulu: bool| {
+            (0..150).any(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                app.get_webview_window("tableau").and_then(|f| f.hwnd().ok()).is_some_and(|h| {
+                    (unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible(h.0 as windows_sys::Win32::Foundation::HWND) } != 0) == voulu
+                })
+            })
+        };
+        assert!(vue(true), "essai : tableau jamais affiché");
+        cacher_tableau(&app);
+        assert!(vue(false), "essai : tableau pas caché");
+        montrer_tableau(&app, "scores");
+        assert!(vue(true), "essai : tableau pas revenu");
         std::thread::sleep(std::time::Duration::from_secs(30));
         // L'essai a pu passer sur le tracker : la touche de la vue montrée referme la fenêtre
         basculer_tableau(&app, vue_tableau(None));
@@ -166,6 +180,9 @@ fn afficher_sans_activer(f: &tauri::WebviewWindow) {
     }
 }
 
+use std::sync::atomic::{AtomicBool, Ordering};
+/// Le tableau est à l'écran (caché, il reste prêt un moment)
+static VISIBLE: AtomicBool = AtomicBool::new(false);
 static VUE: std::sync::Mutex<&str> = std::sync::Mutex::new("scores");
 
 /// Vue montrée par le tableau en jeu, changée d'abord si `nouvelle` est donnée
@@ -183,16 +200,29 @@ pub fn basculer_tableau(app: &AppHandle, vue: &'static str) {
     let avant = vue_tableau(None);
     vue_tableau(Some(vue));
     if let Some(f) = app.get_webview_window("tableau") {
-        if avant != vue {
-            use tauri::Emitter;
-            let _ = app.emit_to("tableau", "tableau_vue", vue);
-            return;
+        if avant != vue || !VISIBLE.load(Ordering::SeqCst) {
+            return montrer_tableau(app, vue);
         }
+        VISIBLE.store(false, Ordering::SeqCst);
         let _ = f.destroy();
         touches_navigation(app, false);
         return;
     }
-    touches_navigation(app, true);
+    montrer_tableau(app, vue);
+}
+
+/// Affiche le tableau sur cette vue ; la fenêtre cachée depuis peu revient aussitôt
+pub fn montrer_tableau(app: &AppHandle, vue: &'static str) {
+    vue_tableau(Some(vue));
+    if !VISIBLE.swap(true, Ordering::SeqCst) {
+        touches_navigation(app, true);
+    }
+    if let Some(f) = app.get_webview_window("tableau") {
+        use tauri::Emitter;
+        let _ = app.emit_to("tableau", "tableau_vue", vue);
+        let _ = app.run_on_main_thread(move || afficher_sans_activer(&f));
+        return;
+    }
     let app2 = app.clone();
     let _ = app.run_on_main_thread(move || {
         let (mut l, mut h): (f64, f64) = (1400.0, 780.0);
@@ -219,13 +249,36 @@ pub fn basculer_tableau(app: &AppHandle, vue: &'static str) {
             .focused(false)
             .visible(false)
             .build();
-        if let Ok(f) = f {
+        // Touche déjà relâchée pendant l'ouverture : la fenêtre reste cachée, prête pour la prochaine fois
+        if let Some(f) = f.ok().filter(|_| VISIBLE.load(Ordering::SeqCst)) {
             afficher_sans_activer(&f);
         }
     });
 }
 
+/// Touche relâchée : le tableau disparaît mais reste prêt, pour revenir sans attendre
+pub fn cacher_tableau(app: &AppHandle) {
+    if VISIBLE.swap(false, Ordering::SeqCst) {
+        touches_navigation(app, false);
+    }
+    if let Some(f) = app.get_webview_window("tableau") {
+        let _ = app.run_on_main_thread(move || {
+            if let Ok(h) = f.hwnd() {
+                unsafe { windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(h.0 as windows_sys::Win32::Foundation::HWND, windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE) };
+            }
+        });
+    }
+}
+
+/// Ferme le tableau seulement s'il est caché
+pub fn oublier_tableau_cache(app: &AppHandle) {
+    if !VISIBLE.load(Ordering::SeqCst) {
+        fermer_tableau(app);
+    }
+}
+
 pub fn fermer_tableau(app: &AppHandle) {
+    VISIBLE.store(false, Ordering::SeqCst);
     if let Some(f) = app.get_webview_window("tableau") {
         let _ = f.destroy();
     }

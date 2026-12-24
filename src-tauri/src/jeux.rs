@@ -334,6 +334,11 @@ pub fn appliquer_touches_tableau(e: &Etat) -> (bool, bool) {
     let prendre = |r: &Mutex<Option<crate::raccourci::Raccourci>>, touche: &crate::config::Touche| {
         let r = r.lock().unwrap();
         let Some(r) = r.as_ref() else { return false };
+        // Tab et souris : lues par `suivre_touches`, jamais prises au jeu
+        if crate::raccourci::a_maintenir(touche.modificateurs, touche.vk) {
+            r.changer(0, 0);
+            return true;
+        }
         // Hors partie, la touche est prise puis rendue : une touche déjà utilisée se voit dès le réglage
         let ok = r.changer(touche.modificateurs, touche.vk);
         if !actif {
@@ -342,6 +347,52 @@ pub fn appliquer_touches_tableau(e: &Etat) -> (bool, bool) {
         ok
     };
     (prendre(&e.touche_tableau, &tableau), prendre(&e.touche_tracker, &tracker))
+}
+
+/// Touches à maintenir (Tab, boutons de côté de la souris) : le tableau est là tant qu'elles sont enfoncées dans le jeu.
+/// Le jeu les reçoit aussi. Un fil pendant la partie, presque à l'arrêt si aucune touche de ce genre n'est choisie.
+fn suivre_touches(app: &AppHandle, pid: u32) {
+    use crate::{fenetres, raccourci};
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let e = app.state::<std::sync::Arc<Etat>>().inner().clone();
+        let mut tenue: Option<u32> = None;
+        let mut cache: Option<Instant> = None;
+        let mut touches: Vec<(u32, &'static str)> = Vec::new();
+        for tour in 0u64.. {
+            // Réglages relus deux fois par seconde : une touche changée en pleine partie marche tout de suite
+            if tour % 20 == 0 || touches.is_empty() {
+                if e.session.lock().unwrap().as_ref().is_none_or(|s| s.pid != pid) {
+                    break;
+                }
+                let d = e.stock.donnees.lock().unwrap();
+                let r = &d.reglages;
+                touches = [(&r.tableau_touche, "scores"), (&r.tracker_touche, "tracker")]
+                    .into_iter()
+                    .filter(|(t, _)| r.tableau_r6 && raccourci::a_maintenir(t.modificateurs, t.vk))
+                    .map(|(t, v)| (t.vk, v))
+                    .collect();
+            }
+            match tenue {
+                Some(vk) if !raccourci::enfoncee(vk) || raccourci::premier_plan() != pid => {
+                    fenetres::cacher_tableau(&app);
+                    (tenue, cache) = (None, Some(Instant::now()));
+                }
+                None => {
+                    if let Some((vk, vue)) = touches.iter().find(|(vk, _)| raccourci::enfoncee(*vk)).filter(|_| raccourci::premier_plan() == pid) {
+                        fenetres::montrer_tableau(&app, vue);
+                        (tenue, cache) = (Some(*vk), None);
+                    } else if cache.is_some_and(|t| t.elapsed() > Duration::from_secs(90)) {
+                        // Plus servi depuis un moment : sa mémoire est rendue au jeu (sauf s'il a été rouvert par une autre touche)
+                        fenetres::oublier_tableau_cache(&app);
+                        cache = None;
+                    }
+                }
+                _ => {}
+            }
+            std::thread::sleep(Duration::from_millis(if touches.is_empty() && tenue.is_none() { 500 } else { 25 }));
+        }
+    });
 }
 
 fn demarrer(app: &AppHandle, etat: &Etat, profil: &crate::config::Profil, pid: u32, exe: &str) {
@@ -364,6 +415,9 @@ fn demarrer(app: &AppHandle, etat: &Etat, profil: &crate::config::Profil, pid: u
         clips_erreur: None,
         dossiers_replays: Vec::new(),
     });
+    if r6 {
+        suivre_touches(app, pid);
+    }
     if r6 && etat.stock.donnees.lock().unwrap().reglages.tableau_r6 {
         let (nom, nom_tracker) = {
             let r = &etat.stock.donnees.lock().unwrap().reglages;
