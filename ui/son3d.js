@@ -1,4 +1,4 @@
-// son3d.js : les tirs de la manche, à l'oreille. Des bruits fabriqués ici (souffle filtré), pas ceux du jeu.
+// son3d.js : les tirs, les explosions et les pas de la manche, à l'oreille. Des bruits fabriqués ici (souffle filtré), pas ceux du jeu.
 // Plus un tir est loin, plus il est faible et sourd ; dans les yeux d'un joueur, il vient du bon côté.
 import { regardLu } from './yeux.js';
 
@@ -22,6 +22,29 @@ export function entendre(tir, oreille, portee = PORTEE) {
   if (d > portee) return null;
   const pres = 1 - d / portee, cote = oreille.a == null || d < 0.5 ? 0 : -Math.sin(Math.atan2(dy, dx) - oreille.a) * Math.min(1, d / 3);
   return { force: 0.12 + 0.88 * pres * pres, cote: cote * 0.85, clarte: pres * pres };
+}
+
+const PORTEE_PAS = 16;
+/** Pas des joueurs, déduits de leurs déplacements (le replay ne les donne pas). À appeler à chaque image : renvoie [{ i, x, y, z, force }],
+ *  force de 0,15 (marche lente) à 1 (course). `place(i, t)` : place en mètres ou null */
+export function creerPas() {
+  const chemin = [];
+  return (n, place, de, a) => {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const p = place(i, a), q = place(i, de), r = place(i, a - 0.3);
+      if (!p || !q || !r) { chemin[i] = 0; continue; }
+      const v = Math.hypot(p.x - r.x, p.y - r.y) / 0.3;
+      // Presque immobile, ou transporté d'un coup (caméra, saut du replay) : aucun pas
+      if (v < 0.9 || v > 9) { chemin[i] = 0; continue; }
+      const foulee = 0.55 + 0.26 * v;
+      chemin[i] = (chemin[i] || 0) + Math.hypot(p.x - q.x, p.y - q.y);
+      if (chemin[i] < foulee) continue;
+      chemin[i] %= foulee;
+      out.push({ i, x: p.x, y: p.y, z: p.z, force: Math.max(0.15, Math.min(1, (v - 1) / 3.2)) });
+    }
+    return out;
+  };
 }
 
 /** `contexte` : remplacé dans les essais par un rendu hors ligne */
@@ -83,15 +106,30 @@ export function creerSon(contexte = () => new AudioContext()) {
     o.start(quand);
     o.stop(quand + 0.52);
   }
+  /** Un pas : talon sourd puis frottement bref */
+  function marcher(quand, s, force) {
+    const g = ctx.createGain(), f = ctx.createBiquadFilter(), p = ctx.createStereoPanner(), n = ctx.createBufferSource(), k = s.force * force * 1.7;
+    f.type = 'lowpass';
+    f.frequency.value = (420 + 1300 * s.clarte) * (0.85 + Math.random() * 0.3);
+    p.pan.value = s.cote;
+    g.gain.setValueAtTime(0.0001, quand);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, k), quand + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, quand + 0.11);
+    n.buffer = bruit;
+    n.playbackRate.value = 0.5 + Math.random() * 0.12;
+    n.connect(f).connect(g).connect(p).connect(sortie);
+    n.start(quand, Math.random() * 0.1, 0.12);
+  }
+  const pas = creerPas();
   return {
     /** À chaque image de la lecture. `place(i, t)` : où est le joueur ; `oreille(t)` : d'où on écoute */
-    suivre(joueurs, t, { joue, vitesse, place, oreille, explosions = [] }) {
+    suivre(joueurs, t, { joue, vitesse, place, oreille, moi = -1, explosions = [] }) {
       const de = avant;
       avant = t;
       // En pause, au ralenti ou après un saut : rien
       if (coupe || !joue || vitesse > 2 || de == null || t <= de || t - de > 0.8) return;
-      const l = tirsEntre(joueurs, de, t), fort = explosions.filter((x) => x.t > de && x.t <= t);
-      if (!l.length && !fort.length) return;
+      const l = tirsEntre(joueurs, de, t), fort = explosions.filter((x) => x.t > de && x.t <= t), marche = pas(joueurs.length, place, de, t);
+      if (!l.length && !fort.length && !marche.length) return;
       preparer();
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
       const o = oreille(t);
@@ -99,6 +137,11 @@ export function creerSon(contexte = () => new AudioContext()) {
       for (const x of l.slice(0, 12)) {
         const q = place(x.i, x.t), s = q && entendre(q, o);
         if (s) tirer(ctx.currentTime + Math.max(0, (x.t - de) / vitesse), s, x.arme);
+      }
+      for (const x of marche) {
+        // Ses propres pas s'entendent moins que ceux qui approchent
+        const s = entendre(x, o, PORTEE_PAS);
+        if (s) marcher(ctx.currentTime, s, x.force * (x.i === moi ? 0.4 : 1));
       }
       for (const x of fort) {
         const s = entendre(x, o, 80);

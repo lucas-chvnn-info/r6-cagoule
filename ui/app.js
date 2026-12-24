@@ -2264,6 +2264,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.57.0': [
+    { icone: 'jouer', titre: 'Bruits de pas', texte: 'En 3D, par les yeux d’un joueur, tu entends les autres arriver, du bon côté. Les pas sont déduits des déplacements : marcher lentement ne s’entend presque pas.' },
+  ],
   '1.56.0': [
     { icone: 'cube', titre: 'Murs plus réalistes', texte: 'Par les yeux d’un joueur, les murs des pièces très claires ne sont plus tout blancs : on voit le plâtre.' },
   ],

@@ -82,6 +82,11 @@ async function essaiParties(p) {
   m.resume = await jusqua('Résumé', () => p.evaluate(() => document.querySelector('.revoir.resume .rv-legende b')?.textContent), 20000);
   await pause(2500);
   await p.screenshot({ path: `${sortie}/23-resume.png` });
+  // « Mes morts » prend la suite du résumé, sans le fermer d'abord
+  await clic('.rv-resumer[data-genre="morts"]');
+  m.morts = await jusqua('Mes morts', () => p.evaluate(() => document.querySelector('.revoir.resume .rv-resumer.actif[data-genre="morts"]') && document.querySelector('.rv-legende').innerText.includes('Tué par') && document.querySelector('.rv-legende').innerText), 20000);
+  await pause(1500);
+  await p.screenshot({ path: `${sortie}/24-mes-morts.png` });
   await clic('.rv-fermer');
   await pause(500);
 }

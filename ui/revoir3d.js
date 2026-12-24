@@ -215,13 +215,13 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     son.couper(!oui);
     b.classList.toggle('muet', !oui);
     b.setAttribute('aria-pressed', oui);
-    b.title = oui ? 'Couper le son' : 'Entendre les tirs et les explosions';
+    b.title = oui ? 'Couper le son' : 'Entendre les tirs, les pas et les explosions';
   }
   reglerSon(localStorage.getItem('son3d') !== '0');
   function ecouter(t) {
     const v = etat.vue, v3 = etat.vue3d, place = (i, x) => { const s = etatJoueur(v.joueurs[i].p, x * 10); return s && (s.x || s.y) ? { x: s.x / 10, y: s.y / 10, z: s.z / 10 } : null; };
     son.suivre(v.joueurs, t, {
-      joue: v3.joue && !enVideo(), vitesse: VITESSES[etat.vitesse], place, explosions: (v.explosions ??= explosionsDe(v.gadgets)),
+      joue: v3.joue && !enVideo(), vitesse: VITESSES[etat.vitesse], place, explosions: (v.explosions ??= explosionsDe(v.gadgets)), moi: v.joueurs.findIndex((j) => j.pseudo === v3.dansLesYeux),
       oreille: (x) => { const j = v3.dansLesYeux && v.joueurs.find((q) => q.pseudo === v3.dansLesYeux); return (j && oreilleDe(j, etatJoueur(j.p, x * 10), x)) || v3.oreille; },
     });
   }
