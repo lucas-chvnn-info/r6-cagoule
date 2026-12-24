@@ -24,3 +24,10 @@ test('vue complète : 10 joueurs, noms échappés, joueur sans stats', () => {
   assert.equal(html.match(/data-pseudo=/g).length, 10);
   assert.ok(!html.includes('<b>x') && html.includes('0.90') && html.includes('0.80') && html.includes('Toi'));
 });
+
+test('fiche : toutes les saisons, avec rang et pic', () => {
+  const j = { pseudo: 'J', profil: 'P', equipe: 0, operateur: 'Ash' };
+  const html = suiviHtml({ joueurs: [j], moi: 'autre', monEquipe: 0, mode: 'flex', stats: { J: x(44, 90, 100) }, saisons: { p: Array.from({ length: 12 }, (_, i) => x(43 - i, 80, 100, { rang: 15 })) }, ubiOk: true, choisi: 'J', armes: { J: [{ operateur: 'Ash', arme: 'R4-C', fois: 1, kills: 1, degats: 50 }] } });
+  assert.equal(html.match(/class="sj-ligne"/g).length, 13);
+  assert.ok(html.includes('Rang 15') && html.includes('Rang 22'));
+});

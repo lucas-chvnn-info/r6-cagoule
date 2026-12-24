@@ -2215,6 +2215,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.77.0': [
+    { icone: 'recherche', titre: 'Toutes ses saisons', texte: 'Dans le tracker en jeu : le rang, le pic, le KD et les victoires d’un joueur, saison par saison. Molette pour remonter.' },
+  ],
   '1.76.0': [
     { icone: 'recherche', titre: 'La souris dans le tracker', texte: 'Tableau ouvert en jeu : clic molette pour prendre la souris, clic sur un joueur pour voir son tracker, clic molette pour revenir au jeu.' },
   ],
