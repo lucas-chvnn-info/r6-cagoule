@@ -143,3 +143,18 @@ export function mortsPartie(vues) {
   }
   return l;
 }
+
+/** Kills ou morts d'un même endroit, venus de parties différentes : une mort par les yeux du tueur, un kill par les tiens.
+ *  vues : [{ manche, vue, point }], `point` de la carte de chaleur ({ kill, t, sous }) ; même forme que `resumePartie`, avec `sous` */
+export function passagesLieu(vues) {
+  const l = [];
+  for (const { manche, vue, point } of vues) {
+    const camp = (p) => vue.joueurs.find((j) => j.pseudo === p)?.equipe, moi = vue.moi;
+    // Le tracker garde la seconde entière du kill
+    const m = vue.morts.filter((x) => (point.kill ? x.tueur : x.victime) === moi && x.tueur !== x.victime && Math.abs(Math.floor(x.t) - point.t) <= 1).sort((a, b) => Math.abs(a.t - point.t) - Math.abs(b.t - point.t))[0];
+    if (!m) continue;
+    const tueur = camp(m.tueur) != null ? m.tueur : null, c = point.kill || !tueur ? null : commentMort(vue, m);
+    l.push({ manche, de: Math.max(0, m.t - (point.kill ? 3.5 : 5)), a: m.t + 1.4, yeux: tueur || moi, titre: point.kill ? `Ton kill sur ${m.victime}` : tueur ? `Tué par ${tueur}` : 'Ta mort', sous: [point.sous, c?.angle != null && coteMort(c.angle)].filter(Boolean).join(' · ') });
+  }
+  return l;
+}

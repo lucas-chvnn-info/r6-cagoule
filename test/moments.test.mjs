@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { commentMort, exploit, momentsCles, mortsPartie, resumePartie } from '../ui/moments.js';
+import { commentMort, exploit, momentsCles, mortsPartie, passagesLieu, resumePartie } from '../ui/moments.js';
 
 const joueurs = [['moi', 0], ['ami', 0], ['x', 1], ['y', 1], ['z', 1]].map(([pseudo, equipe]) => ({ pseudo, equipe }));
 const m = (t, tueur, victime) => ({ t, tueur, victime });
@@ -64,4 +64,11 @@ test('mes morts : vues par le tueur, avec distance, côté et riposte', () => {
   // Tué par personne : ta propre vue ; partie sans mort : rien
   assert.equal(mortsPartie([{ manche: 1, vue: vue([m(50, 'moi', 'moi')]) }])[0].yeux, 'moi');
   assert.deepEqual(mortsPartie([{ manche: 1, vue: vue([m(50, 'moi', 'x')]) }]), []);
+});
+
+test('passages d\'un endroit : le bon kill ou la bonne mort de chaque manche', () => {
+  const v = vue([m(20.4, 'moi', 'y'), m(50.7, 'moi', 'x'), m(80.2, 'z', 'moi')]);
+  const l = passagesLieu([{ manche: 1, vue: v, point: { kill: true, t: 50, sous: '16 déc. · manche 4' } }, { manche: 2, vue: v, point: { kill: false, t: 80, sous: 'a' } }, { manche: 3, vue: v, point: { kill: true, t: 65 } }]);
+  assert.deepEqual(l.map((x) => [x.manche, x.yeux, x.titre, x.sous]), [[1, 'moi', 'Ton kill sur x', '16 déc. · manche 4'], [2, 'z', 'Tué par z', 'a']]);
+  assert.ok(l[0].de < 50.7 && l[0].a > 50.7);
 });

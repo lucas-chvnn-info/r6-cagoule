@@ -3,7 +3,7 @@ import { vieA } from './vie.js';
 import { creerVue3d, chargerPlan, chronoA, debutAction, etatJoueur, poses } from './vue3d.js';
 import { explosionsDe } from './explosions.js';
 import { creerSon, oreilleDe } from './son3d.js';
-import { momentsCles, mortsPartie, resumePartie } from './moments.js';
+import { momentsCles, mortsPartie, passagesLieu, resumePartie } from './moments.js';
 import { filmer } from './film3d.js';
 import { tempsDeJeu, tempsReel } from './calage.js';
 
@@ -26,7 +26,7 @@ let ouvert = null;
 /** titre : texte ; manches : numéros ; charger(n) → Promise<Vue> ; premiere : manche ouverte ; debut : seconde de départ ;
  *  garder({ octets, ext, nom }) : range un film de la 3D ;
  *  video(n) → Promise<{ src, origine, pauses, duree }|null> : la vraie vidéo de la manche, si elle a été gardée */
-export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, icone, video, garder }) {
+export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, icone, video, garder, points }) {
   fermerRevoir();
   const boite = document.createElement('div');
   boite.className = 'revoir';
@@ -110,6 +110,13 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     film.currentTime = Math.min(Math.max(0, tempsReel(x, etat.film.pauses) - etat.film.origine), Math.max(0, (film.duration || etat.film.duree) - 0.05));
   }
 
+  // Passages d'un endroit : `manches` n'y est qu'un numéro d'ordre, un seul bouton les rejoue
+  const sousTitre = (x) => x.sous || `Manche ${x.manche}${x.detail ? ` · ${x.detail}` : ''}`;
+  if (points) {
+    $('.rv-resumer[data-genre]').remove();
+    Object.assign($('.rv-resumer'), { innerHTML: `${S.lire}Revoir`, title: 'Rejouer tous ces passages' }).dataset.genre = 'passages';
+  }
+
   /* Film de la 3D : pendant un résumé il s'arrête avec lui, sinon au deuxième clic */
   $('.rv-filmer').hidden = !garder || typeof MediaRecorder === 'undefined';
   function image3d(toile) {
@@ -117,8 +124,8 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     if (!f || !v || !etat.vue) return;
     const t = v.t, c = chronoA(etat.vue.chrono, t), yeux = v.dansLesYeux, x = etat.resume?.l[etat.resume.i], nom = (p) => (p === etat.vue.moi ? 'Toi' : p);
     f.image({
-      toile, noms: v.noms3d, titre: `${etat.vue.map || titre} · Manche ${etat.manche}`, chrono: c.texte, phase: c.phase,
-      legende: x?.titre || (yeux ? nom(yeux) : ''), sous: x ? `Manche ${x.manche}${x.detail ? ` · ${x.detail}` : ''}` : yeux ? 'Vu par' : '',
+      toile, noms: v.noms3d, titre: points ? titre : `${etat.vue.map || titre} · Manche ${etat.manche}`, chrono: c.texte, phase: c.phase,
+      legende: x?.titre || (yeux ? nom(yeux) : ''), sous: x ? sousTitre(x) : yeux ? 'Vu par' : '',
       feed: etat.vue.morts.filter((m) => m.t <= t && t - m.t < 7).map((m) => ({ tueur: nom(m.tueur), victime: nom(m.victime), campT: campDe(m.tueur), campV: campDe(m.victime), tete: m.headshot })),
       rouge: yeux ? Number($('.rv-degats').style.opacity) || 0 : 0, touche: yeux ? Number($('.rv-touche').style.opacity) || 0 : 0, kill: $('.rv-touche').classList.contains('kill'), mire: yeux && $('.rv-mire').style.opacity !== '0',
     });
@@ -157,13 +164,13 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
       if (vue) vues.push({ manche: n, vue });
     }
     attente.hidden = true;
-    const l = genre === 'morts' ? mortsPartie(vues) : resumePartie(vues);
+    const l = points ? passagesLieu(vues.map((x) => ({ ...x, point: points[x.manche - 1] }))) : genre === 'morts' ? mortsPartie(vues) : resumePartie(vues);
     if (!l.length) return ouvrirManche(etat.manche);
     etat.resume = { l, i: -1, prete: false, genre };
     boite.querySelectorAll('.rv-resumer').forEach((b) => b.classList.toggle('actif', (b.dataset.genre || 'resume') === genre));
     boite.classList.add('resume');
     $('.rv-resume').hidden = false;
-    $('.rv-parts').innerHTML = l.map((x, i) => `<button data-part="${i}" title="${esc(`Manche ${x.manche} · ${x.titre}`)}" style="flex:${(x.a - x.de).toFixed(1)}"><i></i></button>`).join('');
+    $('.rv-parts').innerHTML = l.map((x, i) => `<button data-part="${i}" title="${esc(`${x.sous || `Manche ${x.manche}`} · ${x.titre}`)}" style="flex:${(x.a - x.de).toFixed(1)}"><i></i></button>`).join('');
     allerPart(0);
   }
   async function allerPart(i) {
@@ -175,7 +182,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     etat.film3d?.pause(true);
     if (etat.manche !== x.manche || !etat.vue3d) await ouvrirManche(x.manche);
     if (etat.resume !== r || r.i !== i || !etat.vue3d) return;
-    $('.rv-legende small').textContent = `Manche ${x.manche}${x.detail ? ` · ${x.detail}` : ''}`;
+    $('.rv-legende small').textContent = sousTitre(x);
     $('.rv-legende b').textContent = x.titre;
     boite.querySelectorAll('.rv-parts i').forEach((e, k) => { e.style.width = k < i ? '100%' : '0'; });
     // Ta vraie vidéo si elle a été gardée, sinon ses yeux en 3D
@@ -277,7 +284,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
   async function ouvrirManche(n) {
     const demande = ++etat.demande;
     etat.manche = n;
-    $('.rv-manches').innerHTML = manches.length > 1 ? manches.map((m) => `<button role="tab" aria-selected="${m === n}" class="${m === n ? 'actif' : ''}" data-manche="${m}" title="Manche ${m}">${m}</button>`).join('') : '';
+    $('.rv-manches').innerHTML = manches.length > 1 && !points ? manches.map((m) => `<button role="tab" aria-selected="${m === n}" class="${m === n ? 'actif' : ''}" data-manche="${m}" title="Manche ${m}">${m}</button>`).join('') : '';
     const attente = $('.rv-attente');
     attente.hidden = false;
     attente.classList.remove('erreur');
@@ -428,7 +435,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     setTimeout(() => boite.remove(), 220);
     etat.focus?.focus?.();
   };
-  await ouvrirManche(premiere ?? manches[0]);
+  if (points) await lancerResume('passages'); else await ouvrirManche(premiere ?? manches[0]);
 }
 
 export function fermerRevoir() {

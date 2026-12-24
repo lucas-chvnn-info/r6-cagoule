@@ -1275,7 +1275,7 @@ main { isolation: isolate; }
 .ch-etages button { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 9px; background: rgba(34, 35, 38, .88); box-shadow: none; font-size: 13px; font-weight: 600; }
 .ch-etages button:hover:not(:disabled) { background: #3a3c42; box-shadow: none; } .ch-etages button.actif { background: var(--accent); color: #fff; }
 .ch-fiche { position: absolute; z-index: 2; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 3px; max-width: 260px; padding: 12px 15px; border-radius: 12px; background: rgba(15, 16, 19, .82); font-size: 13px; pointer-events: none; }
-.ch-fiche strong { font-size: 16px; } .ch-fiche strong.mort { color: var(--rouge); } .ch-fiche strong.kill { color: var(--accent-clair); } .ch-fiche small { color: var(--discret); }
+.ch-revoir { margin-top: 7px; pointer-events: auto; } .ch-fiche strong { font-size: 16px; } .ch-fiche strong.mort { color: var(--rouge); } .ch-fiche strong.kill { color: var(--accent-clair); } .ch-fiche small { color: var(--discret); }
 .v3-etiquettes .ch-etiquette { min-width: 24px; height: 22px; padding: 0 7px; border: 0; border-radius: 11px; background: var(--accent); box-shadow: none; color: #fff; font-size: 12px; font-weight: 700; line-height: 22px; pointer-events: auto; }
 .v3-etiquettes .ch-etiquette.mort { background: #c9303f; } .v3-etiquettes .ch-etiquette:hover:not(:disabled) { box-shadow: 0 0 0 2px rgba(255, 255, 255, .5); }
 .v3-etiquettes .ch-etiquette.actif { background: #fff; color: #17181b; } .v3-etiquettes .ch-etiquette[hidden] { display: none; }

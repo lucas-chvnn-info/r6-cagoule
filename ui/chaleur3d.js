@@ -29,7 +29,7 @@ export function regrouper(points, rayon = RAYON) {
 export function pointsDe(manches, { map, camp = '', genre = '' }) {
   return manches
     .filter((m) => m.map === map && (!camp || m.attaque === (camp === 'attaque')))
-    .flatMap((m) => m.lieux.filter((l) => !genre || l.kill === (genre === 'kill')).map((l) => ({ ...l, operateur: m.operateur, attaque: m.attaque })));
+    .flatMap((m) => m.lieux.filter((l) => !genre || l.kill === (genre === 'kill')).map((l) => ({ ...l, operateur: m.operateur, attaque: m.attaque, partie: m.partie, manche: m.manche, date: m.date_ms })));
 }
 
 /** « 5 morts ici », en quelques mots : opérateur le plus joué, têtes, moment */

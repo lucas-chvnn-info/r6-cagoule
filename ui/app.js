@@ -2264,6 +2264,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.55.0': [
+    { icone: 'recherche', titre: 'Toujours mort au même endroit ?', texte: 'Tracker, onglet Maps : choisis une colonne, puis « Revoir en 3D ». Tes morts ou tes kills à cet endroit s’enchaînent, même venus de parties différentes.' },
+  ],
   '1.54.0': [
     { icone: 'recherche', titre: 'Comment tu es mort', texte: 'La fenêtre de fin de manche le dit tout de suite : qui, à quelle distance, dans ton dos ou face à toi, et si tu as pu riposter.' },
   ],
@@ -2864,6 +2867,21 @@ async function garderFilm({ octets, ext, nom, erreur }) {
   } catch (e) { toast(`Film perdu : ${e}`, 8000); }
 }
 
+/** Les kills ou les morts d'un endroit de la map, l'un après l'autre en 3D : les 12 plus récents dont la manche est encore gardée */
+async function revoirLieu(g, titre, bouton) {
+  bouton.disabled = true;
+  const gardees = new Map(), points = [];
+  for (const p of [...g.points].sort((a, b) => b.date - a.date)) {
+    if (!gardees.has(p.partie)) gardees.set(p.partie, await invoke('r6_manches', { partie: p.partie }).catch(() => []));
+    if (!gardees.get(p.partie).includes(p.manche)) continue;
+    points.push({ ...p, sous: `${p.date ? `${new Date(p.date).toLocaleDateString('fr-CH', { day: 'numeric', month: 'short' })} · ` : ''}manche ${p.manche}` });
+    if (points.length === 12) break;
+  }
+  bouton.disabled = false;
+  if (!points.length) return toast(g.points.length > 1 ? "Ces manches n'ont pas été gardées." : "Cette manche n'a pas été gardée.");
+  ouvrirRevoir({ titre: `${chaleur.map} · ${titre}`, manches: points.map((_, i) => i + 1), points, garder: garderFilm, charger: (i) => invoke('r6_vue', { partie: points[i - 1].partie, manche: points[i - 1].manche }), icone });
+}
+
 /** Une partie entière en 3D, manche par manche */
 async function revoirPartie(partie, titre, bouton) {
   const manches = await appel('r6_manches', { partie }, bouton);
@@ -3074,7 +3092,8 @@ function ficheChaleur(g, points) {
   const zone = $('#ch-fiche');
   if (g) {
     const r = resumer(g);
-    zone.innerHTML = `<strong class="${g.kill ? 'kill' : 'mort'}">${r.titre}</strong>${r.details.map((d) => `<span>${esc(d)}</span>`).join('')}<small>Les traits montrent ${g.kill ? 'où étaient tes cibles' : "d'où venaient les tirs"}.</small>`;
+    zone.innerHTML = `<strong class="${g.kill ? 'kill' : 'mort'}">${r.titre}</strong>${r.details.map((d) => `<span>${esc(d)}</span>`).join('')}<small>Les traits montrent ${g.kill ? 'où étaient tes cibles' : "d'où venaient les tirs"}.</small><button class="ch-revoir" title="${g.points.length > 1 ? 'Les enchaîner' : 'Le revoir'} en 3D, même venus de parties différentes">Revoir en 3D</button>`;
+    zone.querySelector('.ch-revoir').addEventListener('click', (e) => revoirLieu(g, r.titre, e.currentTarget));
     return;
   }
   const k = points.filter((p) => p.kill).length, m = points.length - k;
