@@ -155,6 +155,32 @@ fn reglages_set(app: AppHandle, reglages: Reglages) {
     e.stock.donnees.lock().unwrap().reglages = reglages;
     e.stock.sauver();
     appliquer_touche(&e);
+    jeux::appliquer_touche_tableau(&e);
+}
+
+const TOUCHE_SEULE: &str = "Choisis une touche F1 à F12, ou une touche avec Ctrl, Alt ou Maj : une lettre seule bloquerait ta frappe.";
+
+/// Touche qui ouvre le tableau en jeu ; prise en compte tout de suite, même en pleine partie
+#[tauri::command(async)]
+fn tableau_regler(app: AppHandle, touche: config::Touche) -> Res<()> {
+    if touche.modificateurs == 0 && !raccourci::seule_permise(touche.vk) {
+        return Err(TOUCHE_SEULE.into());
+    }
+    let e = etat(&app);
+    let ancienne = {
+        let mut d = e.stock.donnees.lock().unwrap();
+        if d.reglages.clips_touche.meme(&touche) {
+            return Err("C'est déjà la touche des clips. Choisis-en une autre.".into());
+        }
+        std::mem::replace(&mut d.reglages.tableau_touche, touche)
+    };
+    if !jeux::appliquer_touche_tableau(&e) {
+        e.stock.donnees.lock().unwrap().reglages.tableau_touche = ancienne;
+        jeux::appliquer_touche_tableau(&e);
+        return Err("Cette touche est déjà utilisée par une autre appli (stats.cc, Discord…). Choisis-en une autre.".into());
+    }
+    e.stock.sauver();
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -679,11 +705,14 @@ fn clips_installer(app: AppHandle) -> Res<()> {
 #[tauri::command(async)]
 fn clips_regler(app: AppHandle, actif: bool, duree_s: u32, touche: config::Touche) -> Res<()> {
     if touche.modificateurs == 0 && !raccourci::seule_permise(touche.vk) {
-        return Err("Choisis une touche F1 à F12, ou une touche avec Ctrl, Alt ou Maj : une lettre seule bloquerait ta frappe.".into());
+        return Err(TOUCHE_SEULE.into());
     }
     let e = etat(&app);
     let ancien = {
         let mut d = e.stock.donnees.lock().unwrap();
+        if d.reglages.tableau_touche.meme(&touche) {
+            return Err("C'est déjà la touche du tableau. Choisis-en une autre.".into());
+        }
         let ancien = (d.reglages.clips, d.reglages.clips_duree_s, d.reglages.clips_touche.clone());
         d.reglages.clips = actif;
         d.reglages.clips_duree_s = duree_s.clamp(10, 180);
@@ -1009,6 +1038,7 @@ fn main() {
             clips_pistes,
             clips_installer,
             clips_regler,
+            tableau_regler,
             clips_locaux,
             clips_envoyer_locaux,
             clips_liste,

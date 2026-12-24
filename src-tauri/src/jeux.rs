@@ -47,7 +47,7 @@ pub struct Etat {
     pub conflit: Mutex<Option<crate::voisin::Conflit>>,
     /// Touche de sauvegarde des clips (raccourci global)
     pub raccourci: Mutex<Option<crate::raccourci::Raccourci>>,
-    /// Ctrl+X : tableau de la partie de R6 (enregistrée seulement pendant le jeu, Ctrl+X reste « couper » ailleurs)
+    /// Tableau de la partie de R6 (enregistrée seulement pendant le jeu : Ctrl+X reste « couper » ailleurs)
     pub touche_tableau: Mutex<Option<crate::raccourci::Raccourci>>,
     /// ↑ ↓ Entrée pour naviguer dans le tableau : (touche, virtual-key), prises seulement tant qu'il est ouvert
     pub touches_navigation: Mutex<Vec<(crate::raccourci::Raccourci, u32)>>,
@@ -322,6 +322,23 @@ pub fn appliquer_touche(e: &Etat) -> bool {
     r.changer(touche.modificateurs, if actif { touche.vk } else { 0 })
 }
 
+/// Touche du tableau : prise pendant une partie de R6, rendue sinon. Faux si une autre appli l'utilise déjà.
+pub fn appliquer_touche_tableau(e: &Etat) -> bool {
+    let en_jeu = e.session.lock().unwrap().as_ref().is_some_and(|s| est_exe_r6(&s.exe));
+    let (actif, touche) = {
+        let d = e.stock.donnees.lock().unwrap();
+        (d.reglages.tableau_r6 && en_jeu, d.reglages.tableau_touche.clone())
+    };
+    let r = e.touche_tableau.lock().unwrap();
+    let Some(r) = r.as_ref() else { return false };
+    // Hors partie, la touche est prise puis rendue : une touche déjà utilisée se voit dès le réglage
+    let ok = r.changer(touche.modificateurs, touche.vk);
+    if !actif {
+        r.changer(0, 0);
+    }
+    ok
+}
+
 fn demarrer(app: &AppHandle, etat: &Etat, profil: &crate::config::Profil, pid: u32, exe: &str) {
     let r6 = est_exe_r6(exe);
     *etat.session.lock().unwrap() = Some(EnCours {
@@ -343,10 +360,10 @@ fn demarrer(app: &AppHandle, etat: &Etat, profil: &crate::config::Profil, pid: u
         dossiers_replays: Vec::new(),
     });
     if r6 && etat.stock.donnees.lock().unwrap().reglages.tableau_r6 {
-        use windows_sys::Win32::UI::Input::KeyboardAndMouse::MOD_CONTROL;
-        let pris = etat.touche_tableau.lock().unwrap().as_ref().is_some_and(|r| r.changer(MOD_CONTROL, 0x58));
+        let nom = etat.stock.donnees.lock().unwrap().reglages.tableau_touche.nom.clone();
+        let pris = appliquer_touche_tableau(etat);
         if let Some(s) = etat.session.lock().unwrap().as_mut() {
-            s.actions.push(if pris { "Tableau de la partie : Ctrl+X".into() } else { "Ctrl+X déjà utilisé par une autre appli (stats.cc ?) : tableau sans touche".into() });
+            s.actions.push(if pris { format!("Tableau de la partie : {nom}") } else { format!("{nom} déjà utilisé par une autre appli (stats.cc ?) : tableau sans touche") });
         }
     }
     lancer_clips_si_besoin(app, etat, pid);

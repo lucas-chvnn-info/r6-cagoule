@@ -66,6 +66,10 @@ async function chargerHistorique(b) {
   histo = { cle, parties, duels: Object.entries(duels || {}).map(([nom, [kills, morts]]) => ({ nom, kills, morts, n: kills + morts, taux: kills / (kills + morts) })) };
 }
 
+// Touche choisie dans les réglages, rappelée en haut du tableau
+let touche = 'Ctrl + X';
+const toucheLue = invoke('reglages_get').then((r) => r?.tableau_touche?.nom).catch(() => null);
+
 function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = false, lobby = null }) {
   // Début de partie : pas encore de manche lue, mais les joueurs du replay en cours d'écriture
   if (!manches.length && lobby) {
@@ -77,7 +81,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   }
   const cadre = document.getElementById('cadre');
   const haut = (lieu) => `<div class="barre-haut"><b><span>R6 Cagoule</span> · Tableau</b>
-    <div class="touche"><kbd>Ctrl</kbd> + <kbd>X</kbd> pour fermer</div><div class="lieu">${lieu}</div></div>`;
+    <div class="touche">${touche.split(' + ').map((t) => `<kbd>${t.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}</kbd>`).join(' + ')} pour fermer</div><div class="lieu">${lieu}</div></div>`;
   if (!manches.length && !lobby) {
     cadre.innerHTML = `${haut('')}<div class="vide">Le tableau se remplit à la fin de la première manche.</div>`;
     return;
@@ -307,6 +311,7 @@ document.addEventListener('click', (e) => {
 
 let dernier = '';
 async function afficher() {
+  touche = (await toucheLue) || touche;
   const r = await invoke('degats_manches').catch(() => null);
   if (!r) return;
   // Un gros historique ne retarde pas le tableau : au-delà de 0,15 s, il s'ajoute après coup

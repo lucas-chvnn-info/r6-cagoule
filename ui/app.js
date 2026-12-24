@@ -255,6 +255,7 @@ async function sauverReglages() {
 const INTERRUPTEURS = { '#degats-fin-manche': 'degats_fin_manche', '#tableau-r6': 'tableau_r6', '#tracker-r6': 'tracker_r6', '#maj-auto': 'maj_auto', '#clips-auto': 'clips_auto', '#rounds-video': 'rounds_video' };
 function afficherReglages() {
   for (const [id, champ] of Object.entries(INTERRUPTEURS)) $(id).checked = reglages[champ];
+  afficherToucheTableau();
   afficherAutresJeux();
   afficherUbisoft();
   afficherSauvegarde();
@@ -1018,29 +1019,54 @@ $('#clips-duree').addEventListener('click', (e) => {
 /** Touches utilisables seules (comme côté moteur) : F1–F24, Pause, Arrêt défil, Inser, Début, Fin, Page, pavé numérique */
 const toucheSeulePermise = (vk) => (vk >= 0x70 && vk <= 0x87) || [0x13, 0x91, 0x2d, 0x24, 0x23, 0x21, 0x22].includes(vk) || (vk >= 0x60 && vk <= 0x6f);
 
-$('#clips-touche').addEventListener('click', (e) => {
-  const bouton = e.currentTarget;
+/** Un bouton qui attend la prochaine touche : `valider(touche)` l'enregistre, `afficher()` remet son nom */
+function choisirTouche(bouton, afficher, valider) {
+  if (bouton.classList.contains('ecoute')) return;
   bouton.classList.add('ecoute');
   bouton.textContent = 'Appuie sur une touche…';
+  const finir = () => {
+    window.removeEventListener('keydown', ecouter, true);
+    window.removeEventListener('pointerdown', ailleurs, true);
+    bouton.classList.remove('ecoute');
+    afficher();
+  };
+  const ailleurs = (ev) => { if (!bouton.contains(ev.target)) finir(); };
   const ecouter = async (ev) => {
-    if (['Shift', 'Control', 'Alt', 'Meta', 'AltGraph'].includes(ev.key)) return;
     ev.preventDefault();
     ev.stopPropagation();
-    window.removeEventListener('keydown', ecouter, true);
-    bouton.classList.remove('ecoute');
-    if (ev.key === 'Escape') return afficherClips();
+    if (['Shift', 'Control', 'Alt', 'Meta', 'AltGraph'].includes(ev.key)) return;
+    finir();
+    if (ev.key === 'Escape') return;
     const modificateurs = (ev.altKey ? 1 : 0) | (ev.ctrlKey ? 2 : 0) | (ev.shiftKey ? 4 : 0);
     const vk = ev.keyCode;
     if (!modificateurs && !toucheSeulePermise(vk)) {
       toast('Choisis une touche F1 à F12, ou une touche avec Ctrl, Alt ou Maj : une lettre seule bloquerait ta frappe.', 7000);
-      return afficherClips();
+      return;
     }
     const nomTouche = ev.code.startsWith('Numpad') ? `Pavé ${ev.code.slice(6)}` : ev.key.length === 1 ? ev.key.toUpperCase() : ev.key;
     const nom = [ev.ctrlKey && 'Ctrl', ev.altKey && 'Alt', ev.shiftKey && 'Maj', nomTouche].filter(Boolean).join(' + ');
-    if (await reglerClips({ touche: { modificateurs, vk, nom } })) toast(`Touche des clips : ${nom}`);
+    await valider({ modificateurs, vk, nom });
+    afficher();
   };
   window.addEventListener('keydown', ecouter, true);
-});
+  window.addEventListener('pointerdown', ailleurs, true);
+}
+
+$('#clips-touche').addEventListener('click', (e) =>
+  choisirTouche(e.currentTarget, afficherClips, async (touche) => {
+    if (await reglerClips({ touche })) toast(`Touche des clips : ${touche.nom}`);
+  }));
+
+const toucheTableau = () => reglages?.tableau_touche?.nom || 'Ctrl + X';
+const afficherToucheTableau = () => { $('#tableau-touche').textContent = toucheTableau(); };
+$('#tableau-touche').addEventListener('click', (e) =>
+  choisirTouche(e.currentTarget, afficherToucheTableau, async (touche) => {
+    try {
+      await appel('tableau_regler', { touche });
+      reglages.tableau_touche = touche;
+      toast(`Touche du tableau en jeu : ${touche.nom}`);
+    } catch { /* appel() a déjà dit pourquoi */ }
+  }));
 
 /** Vidéo des rounds : place choisie, place prise, et ce que ça représente */
 async function afficherRounds(debit) {
@@ -2062,7 +2088,7 @@ const ETAPES_ASSISTANT = [
       <div class="interrupteurs">
         ${bascule('clips', 'Enregistrer mes parties', `${esc(reglages.clips_touche?.nom || 'F8')} garde ce qui vient de se passer.`)}
         ${bascule('auto', 'Garder mes multi-kills tout seul', 'Les 3K, 4K et ACE deviennent des clips à la fin de la manche.')}
-        ${bascule('suivi', 'Suivre mes parties', 'Rangs des joueurs, dégâts de fin de manche et tableau avec Ctrl+X.')}
+        ${bascule('suivi', 'Suivre mes parties', `Rangs des joueurs, dégâts de fin de manche et tableau avec ${esc(toucheTableau())}.`)}
         ${bascule('autres', 'Enregistrer aussi mes autres jeux', '')}
         ${bascule('demarrage', 'Lancer avec Windows', 'Il reste discret : quelques Mo de mémoire.')}
       </div>`,
@@ -2263,6 +2289,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.68.0': [
+    { icone: 'reglages', titre: 'Ta touche pour le tableau en jeu', texte: 'Réglages › Rainbow Six : clique sur « Ctrl + X » et appuie sur la touche que tu veux. Ça marche même en pleine partie.' },
+  ],
   '1.67.0': [
     { icone: 'courbe', titre: 'Moins de mémoire utilisée', texte: 'La map 3D de l’accueil est bien plus légère, et elle rend sa mémoire quand la fenêtre est réduite.' },
     { icone: 'cube', titre: 'Des meubles en relief', texte: 'Tables, comptoirs, lits et caisses sont dessinés à leur vraie place sur les 14 maps, en 3D et par les yeux d’un joueur.' },
@@ -2609,7 +2638,7 @@ async function afficherProfilR6() {
     viderTracker();
     message.hidden = false;
     message.innerHTML = `<div class="r6-active"><div><strong>Suivi Rainbow Six désactivé</strong>
-      <small class="discret">Dégâts de fin de manche, tableau Ctrl+X, rangs et historique des joueurs.</small></div>
+      <small class="discret">Dégâts de fin de manche, tableau en jeu, rangs et historique des joueurs.</small></div>
       <button id="btn-r6-activer" class="principal">Activer</button></div>`;
     $('#btn-r6-activer').addEventListener('click', () => {
       activerSuivi();
@@ -3520,7 +3549,7 @@ const MOTS_PAGES = {
   parties: 'replay revoir manche match map 3d',
   clips: 'video enregistrer medal replay montage partage discord touche f8 best of',
   trophees: 'succes medailles recompenses objectifs',
-  reglages: 'parametres options sauvegarde code mise a jour demarrage windows ubisoft ctrl+x',
+  reglages: 'parametres options sauvegarde code mise a jour demarrage windows ubisoft ctrl+x touche raccourci tableau tracker en jeu',
 };
 // Index des éléments fixes de l'interface, pris avant que les listes dynamiques ne se remplissent
 const indexFixe = [];
