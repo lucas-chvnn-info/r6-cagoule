@@ -2264,6 +2264,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.60.0': [
+    { icone: 'cube', titre: 'De vrais toits', texte: 'Par les yeux d’un attaquant sur le toit, tu vois le toit, et plus l’intérieur des pièces.' },
+  ],
   '1.59.0': [
     { icone: 'recherche', titre: 'Bilan de tes morts', texte: '« Mes morts » commence par une ligne : combien dans ton dos, sur ton côté ou sans riposte.' },
     { icone: 'cube', titre: 'Grenades gardées en main', texte: 'Lancées longtemps après avoir été sorties, elles explosent maintenant au bon moment en 3D.' },

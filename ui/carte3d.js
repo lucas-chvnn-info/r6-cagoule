@@ -207,6 +207,17 @@ void main(){ vec4 q = textureLod(plan, uv, 2.); if (q.b * a < .05) discard; vec2
  float trou = bord(); k = trou < 0. ? vec3(.035, .035, .045) + .05 * smoothstep(-.9, 0., trou) : mix(vec3(.42, .27, .14), k, smoothstep(.09, .11, trou));
  k *= 1. - .45 * clamp(textureLod(plan, uv, 3.5).r + textureLod(plan, uv, 3.5).g, 0., 1.); o = vec4(k, smoothstep(.1, .5, q.b) * a); }`;
 
+// Toit, vu d'au-dessus : lés de bitume gravillonné, bord plus clair
+const FS_TOIT = `#version 300 es
+precision highp float; in vec2 uv; in vec3 m; uniform sampler2D plan; uniform float a; out vec4 o;
+float hz(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+float grain(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hz(i), hz(i + vec2(1., 0.)), f.x), mix(hz(i + vec2(0., 1.)), hz(i + 1.), f.x), f.y); }
+void main(){ vec4 q = textureLod(plan, uv, 2.); float plein = clamp(q.r + q.g + q.b, 0., 1.); if (plein * a < .4) discard;
+ float w = max(fwidth(m.x), fwidth(m.y)), le = m.y / 1.05, f = abs(fract(le) - .5), l = fwidth(le);
+ vec3 k = vec3(.2, .205, .22) * (.82 + .3 * grain(m.xy * .35) + .12 * hz(vec2(floor(le), 3.)));
+ k *= 1. + (grain(m.xy * 42.) - .5) * .5 * smoothstep(.04, .006, w); k *= 1. - .35 * smoothstep(.47 - l, .49 + l, f) * smoothstep(.3, .05, l);
+ k = mix(vec3(.34, .345, .36), k, smoothstep(.55, .95, textureLod(plan, uv, 3.5).b + textureLod(plan, uv, 3.5).r + textureLod(plan, uv, 3.5).g)); o = vec4(k, a); }`;
+
 // Couleurs : côtés puis dessus
 const CADRE = [0.44, 0.33, 0.25], MUR = [[0.8, 0.79, 0.78], [0.72, 0.74, 0.78]], CASSABLE = [[0.92, 0.63, 0.36], [0.76, 0.52, 0.29]], VITRE = [0.55, 0.78, 0.95], APPUI = 0.42;
 
@@ -307,7 +318,7 @@ export function trappesDe(vue, niveaux) {
 
 /** Prépare le décor pour un contexte WebGL ; `redessiner` est appelé quand une image arrive */
 export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, dossier = 'cartes/' }) {
-  const pPlafond = programme(VS_TEXTURE, FS_PLAFOND), pTexture = programme(VS_TEXTURE, FS_TEXTURE), pBloc = programme(VS_BLOC, FS_BLOC), pDessus = programme(VS_TEXTURE, FS_DESSUS), { zone, l, h } = plan, aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+  const pToit = programme(VS_TEXTURE, FS_TOIT), pPlafond = programme(VS_TEXTURE, FS_PLAFOND), pTexture = programme(VS_TEXTURE, FS_TEXTURE), pBloc = programme(VS_BLOC, FS_BLOC), pDessus = programme(VS_TEXTURE, FS_DESSUS), { zone, l, h } = plan, aniso = gl.getExtension('EXT_texture_filter_anisotropic');
   let vivant = true;
   const reglerTexture = () => {
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
@@ -467,7 +478,9 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
         gl.drawArrays(gl.TRIANGLES, 0, n.plat.n);
       };
       if (dedans) {
-        if (i === dedans.etage && dedans.plafond > 0.02) { plaque(pPlafond, n.plan, n.plat, z + haut, dedans.plafond, n.zone); trouer(pPlafond, i + 1); gl.drawArrays(gl.TRIANGLES, 0, n.plat.n); }
+        // Dernier étage, œil au-dessus : le toit, sinon les pièces se verraient comme dans une maison de poupée
+        if (i === dedans.etage && suivant == null && dedans.oeil > z + haut + 0.2) { plaque(pToit, n.plan, n.plat, z + haut + 0.02, 1, n.zone); gl.drawArrays(gl.TRIANGLES, 0, n.plat.n); }
+        else if (i === dedans.etage && dedans.plafond > 0.02) { plaque(pPlafond, n.plan, n.plat, z + haut, dedans.plafond, n.zone); trouer(pPlafond, i + 1); gl.drawArrays(gl.TRIANGLES, 0, n.plat.n); }
       } else {
         dessus(HAUTEUR_MUR, [1, 0, 0, 0], MUR[1], 1, grands);
         dessus(HAUTEUR_MUR, [0, 1, 0, 0], CASSABLE[1], 1, grands);

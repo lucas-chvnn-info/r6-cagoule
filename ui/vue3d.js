@@ -531,7 +531,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       if (vueYeux) {
         // Dans un escalier, l'étage du dessus apparaît et le plafond s'efface
         const n = vise, sol = etages[n], monte = Math.max(0, Math.min(1, (vueYeux.sol - sol - 1.1) / 0.3));
-        vraie.dessiner(vp, leve, etages.map((_, k) => (k === n ? 1 : k === n + 1 && monte > 0 ? 1 : k < n && k >= vraie.rdc ? 1 : k < n && n === vraie.rdc ? 0 : k < n ? 1 : 0)), { etage: n, plafond: 1 - monte }, ouverts(), e.t);
+        vraie.dessiner(vp, leve, etages.map((_, k) => (k === n ? 1 : k === n + 1 && monte > 0 ? 1 : k < n && k >= vraie.rdc ? 1 : k < n && n === vraie.rdc ? 0 : k < n ? 1 : 0)), { etage: n, plafond: 1 - monte, oeil: oeil[2] }, ouverts(), e.t);
       } else vraie.dessiner(vp, leve, e.vus, null, ouverts(), e.t);
     }
     // Sols puis murs, du bas vers le haut
