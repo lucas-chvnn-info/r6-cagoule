@@ -125,7 +125,18 @@ float grain(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
 float mur(vec2 q, float n){ vec2 g = textureLod(plan, q, n).rg; return g.r + g.g; }
 void main(){ float trou = bord(); if (trou < 0. && fond < .5) discard; vec4 c = texture(t, uv); float k = c.a * a; if (k < .02) discard;
  vec3 x = clamp(c.rgb + (c.rgb - texture(t, uv, 1.5).rgb) * .3, 0., 1.);
- if (pres > .5) { float w = max(fwidth(m.x), fwidth(m.y)); x *= 1. + (grain(m.xy * 31.) - .5) * .3 * smoothstep(.05, .008, w) + (grain(m.xy * 150.) - .5) * .28 * smoothstep(.012, .002, w); }
+ if (pres > .5) { float w = max(fwidth(m.x), fwidth(m.y));
+  // Agrandi, un contour s'étale sur plusieurs pixels de l'image : on trouve ses deux côtés et on resserre le passage de l'un à l'autre
+  vec2 texel = 1. / vec2(textureSize(t, 0)); float net = smoothstep(.6, .25, w / (zone.w * texel.y));
+  if (net > 0.) {
+   const vec3 L = vec3(.3, .59, .11); vec2 e = texel * 1.8;
+   vec2 g = vec2(dot(textureLod(t, uv + vec2(e.x, 0.), 0.).rgb - textureLod(t, uv - vec2(e.x, 0.), 0.).rgb, L), dot(textureLod(t, uv + vec2(0., e.y), 0.).rgb - textureLod(t, uv - vec2(0., e.y), 0.).rgb, L)); float force = length(g);
+   if (force > .06) {
+    vec2 d = g / force * texel * 2.5; vec3 A = textureLod(t, uv - d, 0.).rgb, B = textureLod(t, uv + d, 0.).rgb, AB = B - A; float q = clamp(dot(c.rgb - A, AB) / max(dot(AB, AB), 1e-4), 0., 1.);
+    x = mix(x, mix(A, B, smoothstep(.3, .7, q)), net * smoothstep(.06, .22, force));
+   }
+  }
+  x *= 1. + (grain(m.xy * 31.) - .5) * .3 * smoothstep(.05, .008, w) + (grain(m.xy * 150.) - .5) * .28 * smoothstep(.012, .002, w); }
  vec2 metre = 1. / zone.zw, pas = vec2(-.62, -.78) * metre; float ombre = 0.;
  for (int i = 1; i <= 7; i++) { float d = float(i) * .15; ombre = max(ombre, smoothstep(.3, .75, mur(uv + pas * d, .6 + d * 1.6)) * (1. - d * .62)); }
  float pied = clamp(mur(uv, 3.) * .5 + mur(uv, 4.6) * .4, 0., .55);
