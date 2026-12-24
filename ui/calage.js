@@ -43,3 +43,6 @@ export function tempsDeJeu(reel, pauses = []) {
   for (const [e, perdu] of pauses || []) if (t > e) t = Math.max(e, t - perdu);
   return t;
 }
+
+/** Secondes de jeu → secondes réelles de la manche (l'inverse de tempsDeJeu) */
+export const tempsReel = (t, pauses = []) => t + (pauses || []).reduce((s, [e, perdu]) => s + (t > e ? perdu : 0), 0);

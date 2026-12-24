@@ -456,7 +456,6 @@ pub fn dossiers_replays_r6(etat: &Etat) -> Vec<PathBuf> {
     crate::replays_r6::dossiers_replays(&documents, None, &installs)
 }
 
-/// Une manche en 3D, relue dans son replay (environ une seconde)
 /// Ce que le dernier replay d'une partie dit d'elle
 #[derive(serde::Serialize)]
 pub struct PartieLue {
@@ -468,22 +467,89 @@ pub struct PartieLue {
     pub operateur: Option<String>,
 }
 
-pub fn partie_lue(etat: &Etat, partie: &str) -> Option<PartieLue> {
+pub fn partie_lue(etat: &Etat, partie: &str) -> Option<serde_json::Value> {
     let l = crate::replays_r6::manches_de(&dossiers_replays_r6(etat), partie);
-    let m = crate::replays_r6::lire_debut(&std::fs::read(&l.last()?.1).ok()?).ok()?;
-    let cote = m.mon_equipe_entete.map(|e| e as usize & 1);
-    let operateur = m.moi.as_ref().and_then(|p| m.joueurs.iter().find(|j| j.pseudo == *p)).and_then(|j| j.operateur.clone());
-    Some(PartieLue { mode: m.mode(), manches: m.manche, nous: cote.map(|i| m.scores[i]), eux: cote.map(|i| m.scores[1 - i]), operateur, map: m.map })
+    let lue = l.last().and_then(|x| std::fs::read(&x.1).ok()).and_then(|o| crate::replays_r6::lire_debut(&o).ok());
+    // Replay effacé par R6 : ce que l'app a gardé de la partie
+    lue.and_then(|m| serde_json::to_value(resume_partie(&m)).ok()).or_else(|| crate::rounds::infos(&crate::rounds::racine(&etat.stock), partie))
 }
 
-pub fn vue_manche(etat: &Etat, partie: &str, manche: u32) -> Result<crate::degats_r6::Vue, String> {
+fn resume_partie(m: &crate::replays_r6::Manche) -> PartieLue {
+    let cote = m.mon_equipe_entete.map(|e| e as usize & 1);
+    let operateur = m.moi.as_ref().and_then(|p| m.joueurs.iter().find(|j| j.pseudo == *p)).and_then(|j| j.operateur.clone());
+    PartieLue { mode: m.mode(), manches: m.manche, nous: cote.map(|i| m.scores[i]), eux: cote.map(|i| m.scores[1 - i]), operateur, map: m.map.clone() }
+}
+
+/// Une manche en 3D : gardée par l'app, sinon lue dans le replay de R6 (et gardée pour la prochaine fois)
+pub fn vue_manche(etat: &Etat, partie: &str, manche: u32) -> Result<serde_json::Value, String> {
+    let racine = crate::rounds::racine(&etat.stock);
+    // Déjà gardée : affichée tout de suite, sans relire le replay
+    if let Some(v) = crate::rounds::vue(&racine, partie, manche).filter(|_| crate::rounds::connue(&racine, partie, manche)) {
+        return Ok(v);
+    }
     let l = crate::replays_r6::manches_de(&dossiers_replays_r6(etat), partie);
-    let (_, fichier) = l.into_iter().find(|x| x.0 == manche).ok_or("Ce replay n'est plus sur ton PC : R6 ne garde que tes dernières parties.")?;
-    let octets = std::fs::read(&fichier).map_err(|e| format!("Replay illisible ({e})"))?;
+    let Some((_, fichier)) = l.into_iter().find(|x| x.0 == manche) else {
+        return crate::rounds::vue(&racine, partie, manche).ok_or_else(|| "Cette manche n'a pas été gardée : R6 efface ses replays au bout de quelques parties.".into());
+    };
+    let vue = garder_manche(&racine, partie, &fichier)?;
+    serde_json::to_value(vue).map_err(|e| e.to_string())
+}
+
+/// Lit un replay entier, garde sa manche en 3D et la renvoie
+fn garder_manche(racine: &std::path::Path, partie: &str, fichier: &std::path::Path) -> Result<crate::degats_r6::Vue, String> {
+    let octets = std::fs::read(fichier).map_err(|e| format!("Replay illisible ({e})"))?;
     let (m, flux) = crate::replays_r6::lire_avec_flux(&octets)?;
     drop(octets);
     let bilan = crate::degats_r6::bilan(&flux, &m, &mut Default::default());
-    crate::degats_r6::vue(&flux, &m, bilan.as_ref()).ok_or_else(|| "Trajets illisibles dans ce replay.".into())
+    let vue = crate::degats_r6::vue(&flux, &m, bilan.as_ref()).ok_or("Trajets illisibles dans ce replay.")?;
+    crate::rounds::ranger(racine, partie, m.manche, &vue, &resume_partie(&m));
+    Ok(vue)
+}
+
+/// Garde en 3D les manches encore sur le PC que l'app n'a pas : une à la fois, jamais pendant une partie
+pub fn garder_manches(app: &AppHandle) {
+    let etat = app.state::<Arc<Etat>>();
+    let racine = crate::rounds::racine(&etat.stock);
+    let dossiers = dossiers_replays_r6(&etat);
+    let mut parties: Vec<String> = dossiers.iter().filter_map(|d| std::fs::read_dir(d).ok()).flat_map(|l| l.flatten()).map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    parties.sort();
+    let mut n = 0;
+    for partie in parties.iter().rev() {
+        for (manche, fichier) in crate::replays_r6::manches_de(&dossiers, partie) {
+            if crate::rounds::connue(&racine, partie, manche) || std::fs::metadata(&fichier).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_none_or(|a| a < Duration::from_secs(60)) {
+                continue;
+            }
+            while etat.session.lock().unwrap().is_some() {
+                thread::sleep(Duration::from_secs(60));
+            }
+            n += u32::from(garder_manche(&racine, partie, &fichier).is_ok());
+            thread::sleep(Duration::from_millis(1500));
+        }
+    }
+    if n > 0 {
+        crate::clips::noter(&etat.stock, &format!("{n} manche(s) gardée(s) en 3D"));
+    }
+}
+
+/// Vidéo d'une manche entière, prise dans le tampon de l'enregistreur et calée sur le chrono
+fn garder_video(etat: &Etat, tampon: &std::path::Path, partie: &str, manche: &crate::replays_r6::Manche, modifie: SystemTime) {
+    use crate::replays_r6::{instant, reel};
+    let (racine, go) = (crate::rounds::racine(&etat.stock), etat.stock.donnees.lock().unwrap().reglages.rounds_go.clamp(5, 500) as u64);
+    let (Some(debut), Some(fin)) = (instant(manche, 0.0, modifie), instant(manche, 0.0, modifie).and_then(|d| d.checked_add(Duration::from_secs_f64(reel(manche, manche.ecoule_fin as f64) + 4.0)))) else { return };
+    let Some(sortie) = crate::rounds::chemin_video(&racine, partie, manche.manche) else { return };
+    // Jamais au point de remplir le disque
+    if crate::clips::place_libre(&racine).is_some_and(|l| l < 15 << 30) {
+        return crate::clips::noter(&etat.stock, "Vidéo du round non gardée : moins de 15 Go libres sur le disque");
+    }
+    match crate::clips::sauver_manche(&etat.stock, tampon, debut, fin, &sortie) {
+        Ok(s) => {
+            let Some((origine, cale)) = caler_clip(&etat.stock, &s.chemin, manche, modifie, s.debut, s.duree) else { return };
+            crate::rounds::noter_video(&racine, partie, manche.manche, origine, &manche.pauses, s.duree, cale);
+            let retirees = crate::rounds::menage(&racine, go << 30);
+            crate::clips::noter(&etat.stock, &format!("Manche {} : vidéo du round gardée ({:.0} s){}", manche.manche, s.duree, if retirees > 0 { format!(", {retirees} ancienne(s) retirée(s)") } else { String::new() }));
+        }
+        Err(e) => crate::clips::noter(&etat.stock, &format!("Manche {} : vidéo du round non gardée ({e})", manche.manche)),
+    }
 }
 
 /// Fins de manche dans R6 : le replay (.rec) de chaque manche est lu pour la fenêtre des dégâts et les clips
@@ -491,17 +557,17 @@ pub fn vue_manche(etat: &Etat, partie: &str, manche: u32) -> Result<crate::degat
 fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
     // Suivi R6 (désactivé par défaut) : la fenêtre des dégâts, le tableau Ctrl+X ou le tracker ont besoin des
     // dégâts de chaque manche ; le lobby du début de partie ne sert qu'au tableau
-    let (clips_auto, degats, tableau) = {
+    let (clips_auto, rounds, degats, tableau) = {
         let r = &etat.stock.donnees.lock().unwrap().reglages;
-        (r.clips_auto, r.degats_fin_manche || r.tableau_r6 || r.tracker_r6, r.tableau_r6)
+        (r.clips_auto, r.rounds_video, r.degats_fin_manche || r.tableau_r6 || r.tracker_r6, r.tableau_r6)
     };
-    if !clips_auto && !degats {
+    if !clips_auto && !rounds && !degats {
         return;
     }
     let infos = {
         let session = etat.session.lock().unwrap();
         session.as_ref().filter(|s| est_exe_r6(&s.exe)).map(|s| {
-            (s.debut_systeme, s.replays_vus.clone(), s.enregistreur.as_ref().filter(|_| clips_auto).map(|e| (e.dossier.clone(), e.jeu.clone())))
+            (s.debut_systeme, s.replays_vus.clone(), s.enregistreur.as_ref().filter(|_| clips_auto || rounds).map(|e| (e.dossier.clone(), e.jeu.clone())))
         })
     };
     let Some((depuis, vus, enregistrement)) = infos else { return };
@@ -588,6 +654,9 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                                     }
                                 }
                             }
+                            if let Some(v) = crate::degats_r6::vue(&flux, &manche, Some(&b)) {
+                                crate::rounds::ranger(&crate::rounds::racine(&etat.stock), &partie, manche.manche, &v, &resume_partie(&manche));
+                            }
                             b.partie = partie;
                             rafraichir_ubisoft(&app, b.joueurs.iter().map(|j| (j.profil.clone(), j.pseudo.clone())).collect());
                             let inconnus: u32 = b.coups.iter().filter(|c| c.tireur.is_none()).map(|c| c.degats).sum();
@@ -660,6 +729,14 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                     ranger_vue(&clip);
                 }
             }
+            // Le clip d'abord (il est attendu), puis la vidéo du round
+            let _round = Apres(rounds.then(|| {
+                let (app, tampon, partie, manche) = (app.clone(), tampon.clone(), partie_dossier.clone(), manche.clone());
+                move || garder_video(&app.state::<Arc<Etat>>(), &tampon, &partie, &manche, modifie)
+            }));
+            if !clips_auto {
+                return;
+            }
             let Some(titre) = crate::replays_r6::titre_clip(&manche) else { return };
             // Seulement les multi-kills choisis (2K, 3K, 4K, ACE)
             let kills = manche.mes_kills().len().min(5) as u8;
@@ -684,6 +761,16 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                 }
             }
         });
+    }
+}
+
+/// Travail fait à la sortie d'un bloc, par n'importe lequel de ses `return`
+struct Apres<F: FnOnce()>(Option<F>);
+impl<F: FnOnce()> Drop for Apres<F> {
+    fn drop(&mut self) {
+        if let Some(f) = self.0.take() {
+            f();
+        }
     }
 }
 

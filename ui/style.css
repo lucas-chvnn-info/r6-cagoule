@@ -1097,6 +1097,25 @@ nav button[data-page].actif:hover svg { filter: drop-shadow(0 0 6px rgba(111, 15
 .rv-joueur.mort { opacity: .4; } .rv-joueur.mort .op { filter: grayscale(1); }
 .rv-kills { display: flex; flex-wrap: wrap; gap: 3px; max-width: 21px; }
 .rv-kills i { width: 5px; height: 5px; border-radius: 50%; background: var(--texte); }
+/* La vraie vidéo du round, la 3D dans un coin */
+.rv-video { position: absolute; inset: 0 0 78px; width: 100%; height: calc(100% - 78px); object-fit: contain; background: #000; } .rv-video[hidden] { display: none; }
+.rv-ligne { display: flex; align-items: center; gap: 10px; margin-top: 8px; } .rv-ligne .rv-manches { margin: 0; }
+.revoir .rv-basculer { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px 0 8px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; box-shadow: none; }
+.revoir .rv-basculer[hidden] { display: none; } .revoir .rv-basculer:hover { background: var(--accent-survol); } .rv-basculer svg { width: 16px; height: 16px; }
+.rv-basculer span::after { content: 'Ma vidéo'; } .revoir.video .rv-basculer span::after { content: 'Vue 3D'; }
+.revoir .rv-agrandir { display: none; }
+.revoir.video .rv-scene, .revoir.video .rv-agrandir { inset: auto 18px 94px auto; width: min(24vw, 380px); height: min(15vw, 236px); border-radius: 14px; }
+.revoir.video .rv-scene { box-shadow: 0 0 0 1px rgba(255, 255, 255, .14), 0 8px 26px rgba(0, 0, 0, .5); }
+.revoir.video .rv-agrandir { display: block; position: absolute; z-index: 1; padding: 0; border: 0; background: none; box-shadow: none; }
+.revoir.video .rv-agrandir:hover { outline: 2px solid var(--accent-clair); }
+.revoir.video .v3-joueur span:not(.op), .revoir.video .rv-chrono, .revoir.video .rv-feed, .revoir.video .rv-etages, .revoir.video .rv-moments { display: none; }
+.revoir.video .rv-equipe { top: calc(50% - 88px); }
+.revoir.video .v3-joueur .op { width: 16px; height: 16px; border-width: 1px; }
+.pa-rounds { display: flex; align-items: center; gap: 14px; width: 100%; margin-bottom: 16px; padding: 13px 16px; text-align: left; cursor: pointer; } .pa-rounds[hidden] { display: none; }
+.pa-rounds svg { width: 26px; height: 26px; flex: none; fill: none; stroke: var(--accent-clair); stroke-width: 1.8; stroke-linejoin: round; }
+.pa-rounds span { flex: 1; } .pa-rounds strong, .pa-rounds small { display: block; } .pa-rounds small { color: var(--discret); font-weight: 400; margin-top: 2px; }
+.pa-rounds b { padding: 7px 14px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 13px; }
+
 /* À travers les yeux d'un joueur */
 .v3-yeux .v3-canvas { cursor: move; }
 .rv-yeux { position: absolute; inset: 0; pointer-events: none; } .rv-yeux[hidden] { display: none; }

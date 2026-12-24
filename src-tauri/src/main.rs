@@ -27,6 +27,7 @@ mod ps;
 mod raccourci;
 mod rencontres;
 mod replays_r6;
+mod rounds;
 mod secours;
 mod steam_comptes;
 mod systeme;
@@ -200,6 +201,8 @@ fn autoriser_dossiers_clips(app: &AppHandle) {
     for d in clips::dossiers_clips(&e.stock) {
         let _ = app.asset_protocol_scope().allow_directory(&d, true);
     }
+    let _ = std::fs::create_dir_all(rounds::racine(&e.stock));
+    let _ = app.asset_protocol_scope().allow_directory(rounds::racine(&e.stock), true);
     // Miniatures de la galerie, lues comme des images
     let _ = app.asset_protocol_scope().allow_directory(clips::miniatures(&e.stock), false);
 }
@@ -328,23 +331,45 @@ fn r6_session(app: AppHandle, depuis_ms: u64) -> Vec<rencontres::PartieVue> {
 fn r6_replays(app: AppHandle) -> Vec<String> {
     let dossiers = jeux::dossiers_replays_r6(&etat(&app));
     let noms = dossiers.iter().filter_map(|d| std::fs::read_dir(d).ok()).flat_map(|l| l.flatten()).filter(|e| e.path().is_dir());
-    noms.map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("Match-")).collect()
+    let mut l: Vec<String> = noms.map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("Match-")).collect();
+    // Et celles que l'app a gardées, même effacées par R6
+    l.extend(rounds::parties(&rounds::racine(&etat(&app).stock)));
+    l.sort();
+    l.dedup();
+    l
 }
 
 /// Partie que le tracker n'a pas suivie : map, mode, score et opérateur, lus au début de son dernier replay
 #[tauri::command(async)]
-fn r6_partie_lue(app: AppHandle, partie: String) -> Option<jeux::PartieLue> {
+fn r6_partie_lue(app: AppHandle, partie: String) -> Option<serde_json::Value> {
     jeux::partie_lue(&etat(&app), &partie)
 }
 
 /// Manches d'une partie dont le replay est encore sur le PC (à revoir en 3D)
 #[tauri::command(async)]
 fn r6_manches(app: AppHandle, partie: String) -> Vec<u32> {
-    replays_r6::manches_de(&jeux::dossiers_replays_r6(&etat(&app)), &partie).into_iter().map(|x| x.0).collect()
+    let e = etat(&app);
+    let mut l: Vec<u32> = replays_r6::manches_de(&jeux::dossiers_replays_r6(&e), &partie).into_iter().map(|x| x.0).collect();
+    l.extend(rounds::manches(&rounds::racine(&e.stock), &partie));
+    l.sort_unstable();
+    l.dedup();
+    l
+}
+
+/// Vidéo gardée d'une manche : { chemin, origine, pauses, duree }, ou rien
+#[tauri::command(async)]
+fn r6_video(app: AppHandle, partie: String, manche: u32) -> Option<serde_json::Value> {
+    rounds::video(&rounds::racine(&etat(&app).stock), &partie, manche)
+}
+
+/// Place prise par les vidéos des rounds : (nombre, octets)
+#[tauri::command(async)]
+fn r6_videos_place(app: AppHandle) -> (usize, u64) {
+    rounds::place_prise(&rounds::racine(&etat(&app).stock))
 }
 
 #[tauri::command(async)]
-fn r6_vue(app: AppHandle, partie: String, manche: u32) -> Res<degats_r6::Vue> {
+fn r6_vue(app: AppHandle, partie: String, manche: u32) -> Res<serde_json::Value> {
     jeux::vue_manche(&etat(&app), &partie, manche)
 }
 
@@ -730,7 +755,7 @@ fn clips_vue_r6(app: AppHandle, chemin: String) -> Option<serde_json::Value> {
     let f = clips::fiche_r6(&e.stock, clip)?;
     let v = jeux::vue_manche(&e, f["bilan"]["partie"].as_str()?, f["manche"].as_u64()? as u32).ok()?;
     clips::ecrire_vue_r6(&e.stock, clip, &v);
-    serde_json::to_value(v).ok()
+    Some(v)
 }
 
 /// Met ou enlève le cœur d'un clip
@@ -870,6 +895,7 @@ fn main() {
             let app_clips = app.handle().clone();
             let _ = std::thread::Builder::new().name("recalage".into()).spawn(move || {
                 std::thread::sleep(std::time::Duration::from_secs(45));
+                jeux::garder_manches(&app_clips);
                 jeux::recaler_anciens(&app_clips);
             });
             maj::lancer(app.handle().clone());
@@ -928,6 +954,8 @@ fn main() {
             r6_partie_lue,
             r6_manches,
             r6_vue,
+            r6_video,
+            r6_videos_place,
             sauvegarde_envoyer,
             sauvegarde_lire,
             r6_duos,

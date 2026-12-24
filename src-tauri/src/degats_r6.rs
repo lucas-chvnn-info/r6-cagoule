@@ -1025,6 +1025,9 @@ pub struct Vue {
     pub coups: Vec<CoupPlace>,
 }
 
+/// À augmenter quand la vue change : les manches gardées dans une version d'avant sont relues si le replay est encore là
+pub const VERSION_VUE: u8 = 2;
+
 /// Valeurs du chrono à chaque saut : au début, au passage à l'action, à la pose du désamorceur
 fn sauts_chrono(b: &[u8]) -> Vec<(u32, u32)> {
     let (mut out, mut ecoule, mut precedent) = (Vec::new(), 0u32, None::<u32>);
@@ -1101,7 +1104,7 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
         .unwrap_or_default();
     // Le kill qui finit la manche tombe juste après la dernière seconde du chrono : il doit rester visible
     let duree = m.kills.iter().map(|k| k.t.ceil() as u32 + 1).max().unwrap_or(0).max(m.ecoule_fin).min(m.ecoule_fin + 2);
-    Some(Vue { v: 1, map: m.map.clone(), manche: m.manche, moi: m.moi.clone(), duree, gagnee: bilan.and_then(|x| x.gagnee), chrono: sauts_chrono(f.b), joueurs, gadgets, morts, coups })
+    Some(Vue { v: VERSION_VUE, map: m.map.clone(), manche: m.manche, moi: m.moi.clone(), duree, gagnee: bilan.and_then(|x| x.gagnee), chrono: sauts_chrono(f.b), joueurs, gadgets, morts, coups })
 }
 
 #[cfg(test)]

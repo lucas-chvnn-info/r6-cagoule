@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decorColle, tempsDeJeu } from '../ui/calage.js';
+import { decorColle, tempsDeJeu, tempsReel } from '../ui/calage.js';
 import { chronoA, phases, poses, debutAction, decoder } from '../ui/vue3d.js';
 
 test('un trou dans le chrono n\'est pas une pose du désamorceur', () => {
@@ -51,4 +51,9 @@ test('la 3D suit la vidéo malgré les pauses du chrono', () => {
   assert.equal(tempsDeJeu(100, p), 99);
   assert.equal(tempsDeJeu(150, p), 148.5);
   assert.equal(tempsDeJeu(150), 150);
+});
+
+test('temps de jeu et temps réel se correspondent', () => {
+  const p = [[44, 1], [130, 0.5]];
+  for (const t of [0, 20, 60, 129, 131, 200]) assert.equal(tempsDeJeu(tempsReel(t, p), p), t);
 });

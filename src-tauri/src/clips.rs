@@ -22,6 +22,8 @@ const FFMPEG_DANS_ZIP: &str = "ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe";
 /// Durée d'un morceau ; le tampon garde 4 min + une marge (une manche entière pour les clips automatiques)
 const MORCEAU_S: u32 = 2;
 const MORCEAUX: u32 = 240 / MORCEAU_S + 4;
+/// Avec la vidéo des rounds : une manche entière (préparation, 3 minutes, désamorceur) et la fin de la suivante
+const MORCEAUX_ROUND: u32 = 340 / MORCEAU_S + 4;
 /// Taille d'un paquet MPEG-TS : un morceau en cours d'écriture est coupé au dernier paquet complet
 const PAQUET_TS: usize = 188;
 
@@ -166,6 +168,8 @@ pub struct Qualite {
     pub ips: u32,
     /// Qualité constante de l'encodeur du processeur (plus petit = meilleur)
     pub crf: u32,
+    /// Morceaux gardés dans le tampon avant d'être réécrits
+    pub morceaux: u32,
 }
 
 impl Qualite {
@@ -180,7 +184,7 @@ impl Qualite {
             "ultra" => (40, 19),
             _ => (20, 23),
         };
-        Qualite { debit_mbps: if ips == 120 { base * 3 / 2 } else { base }, ips, crf }
+        Qualite { debit_mbps: if ips == 120 { base * 3 / 2 } else { base }, ips, crf, morceaux: MORCEAUX }
     }
 }
 
@@ -274,7 +278,7 @@ pub fn arguments(source_video: &str, audio: &[(crate::audio::Format, String)], e
     a.extend(
         [
             "-g", &gop, "-f", "segment", "-segment_time", &MORCEAU_S.to_string(), "-segment_format", "mpegts",
-            "-segment_wrap", &MORCEAUX.to_string(), "-reset_timestamps", "0",
+            "-segment_wrap", &qualite.morceaux.to_string(), "-reset_timestamps", "0",
         ]
         .iter()
         .map(|s| s.to_string()),
@@ -578,7 +582,8 @@ pub fn demarrer(stock: &Stockage, jeu: &str, exe: Option<&str>) -> Result<Enregi
     let base_us = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_micros() as i64);
     let qualite = {
         let r = &stock.donnees.lock().unwrap().reglages;
-        Qualite::depuis(&r.clips_qualite, r.clips_ips)
+        let q = Qualite::depuis(&r.clips_qualite, r.clips_ips);
+        Qualite { morceaux: if r.rounds_video { MORCEAUX_ROUND } else { q.morceaux }, ..q }
     };
     let derniere_erreur = Arc::new(Mutex::new(None));
     let choix = stock.donnees.lock().unwrap().reglages.clips_sons.clone();
@@ -1034,6 +1039,64 @@ pub fn sauver(stock: &Stockage, dossier_tampon: &Path, jeu: &str, secondes: u32,
     Ok(Sauve { chemin: sortie, duree, debut })
 }
 
+/// Vidéo d'une manche entière, copiée depuis le tampon sans réencodage (l'image reste celle du jeu, le son est mélangé).
+/// `debut` et `fin` : instants de la manche. Renvoie la vidéo et l'heure exacte de sa première image.
+pub fn sauver_manche(stock: &Stockage, dossier_tampon: &Path, debut: SystemTime, fin: SystemTime, sortie: &Path) -> Result<Sauve, String> {
+    let mut l: Vec<(SystemTime, String)> = fs::read_dir(dossier_tampon)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "ts"))
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.file_name().to_string_lossy().to_string())))
+        // L'heure d'un morceau est celle de sa dernière image
+        .filter(|(t, _)| *t >= debut && *t <= fin + Duration::from_secs(MORCEAU_S as u64))
+        .collect();
+    l.sort();
+    // Capture coupée au milieu : on garde la dernière partie d'un seul tenant
+    let depart = l.windows(2).rposition(|w| w[1].0.duration_since(w[0].0).is_ok_and(|d| d > Duration::from_secs(4 * MORCEAU_S as u64))).map_or(0, |i| i + 1);
+    let l = &l[depart..];
+    if l.len() < 3 {
+        return Err("pas assez d'images dans le tampon".into());
+    }
+    let pts_image = premiers_pts(&fs::read(dossier_tampon.join(&l[0].1)).map_err(|e| e.to_string())?).0;
+    let base = fs::read_to_string(dossier_tampon.join("base.txt")).unwrap_or_default();
+    let premiere = instant_image(&base, pts_image).ok_or("heure de la vidéo inconnue")?;
+    let pistes = fs::read_to_string(dossier_tampon.join("pistes.txt")).map_or(0, |t| t.lines().filter(|l| !l.trim().is_empty()).count());
+    let provisoire = sortie.with_extension("part.mp4");
+    let entree = format!("concat:{}", l.iter().map(|x| x.1.as_str()).collect::<Vec<_>>().join("|"));
+    let mut cmd = Command::new(ffmpeg(stock));
+    cmd.current_dir(dossier_tampon).args(["-hide_banner", "-loglevel", "error", "-y", "-i", &entree, "-map", "0:v:0", "-c:v", "copy"]);
+    if pistes >= 2 {
+        let entrees: String = (0..pistes).map(|i| format!("[0:a:{i}]")).collect();
+        cmd.args(["-filter_complex", &format!("{entrees}amix=inputs={pistes}:normalize=0:duration=longest,alimiter=limit=0.95:level=0:latency=1[son]"), "-map", "[son]", "-c:a", "aac", "-b:a", "160k"]);
+    } else {
+        cmd.args(["-map", "0:a:0?", "-c:a", "copy", "-bsf:a", "aac_adtstoasc"]);
+    }
+    // Lecture qui démarre tout de suite, et petite priorité : la manche suivante est peut-être lancée
+    let statut = cmd
+        .args(["-avoid_negative_ts", "make_zero", "-movflags", "+faststart"])
+        .arg(&provisoire)
+        .stdin(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW | 0x0000_4000) // BELOW_NORMAL_PRIORITY_CLASS
+        .status()
+        .map_err(|e| e.to_string())?;
+    let (image, duree) = infos_video(stock, &provisoire);
+    if !statut.success() || !image || duree < 5.0 {
+        let _ = fs::remove_file(&provisoire);
+        return Err("la vidéo n'a pas pu être écrite".into());
+    }
+    fs::rename(&provisoire, sortie).map_err(|e| e.to_string())?;
+    Ok(Sauve { chemin: sortie.to_path_buf(), duree, debut: premiere })
+}
+
+/// Place libre sur le disque d'un dossier (octets)
+pub fn place_libre(dossier: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    let chemin: Vec<u16> = dossier.as_os_str().encode_wide().chain([0]).collect();
+    let mut libre = 0u64;
+    let ok = unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(chemin.as_ptr(), &mut libre, std::ptr::null_mut(), std::ptr::null_mut()) };
+    (ok != 0).then_some(libre)
+}
+
 // --- Clips restés sur le PC (serveur injoignable au moment du clip) ---
 
 fn fichier_attente(stock: &Stockage) -> PathBuf {
@@ -1193,7 +1256,7 @@ fn fichier_vue_r6(stock: &Stockage, clip: &Path) -> PathBuf {
     stock.dossier().join("clips-infos").join(cle_clip(clip, "r6vue.json"))
 }
 
-pub fn ecrire_vue_r6(stock: &Stockage, clip: &Path, vue: &crate::degats_r6::Vue) {
+pub fn ecrire_vue_r6(stock: &Stockage, clip: &Path, vue: &impl Serialize) {
     let f = fichier_vue_r6(stock, clip);
     let _ = fs::create_dir_all(f.parent().unwrap());
     if let Ok(t) = serde_json::to_string(vue) {
@@ -2203,6 +2266,14 @@ mod tests {
         println!("{}", infos.lines().filter(|l| l.contains("Duration") || l.contains("Stream")).collect::<Vec<_>>().join("\n"));
         assert!(infos.contains("Video: h264") && infos.contains("Audio: aac"), "{infos}");
         assert!(liste(&stock, || {}).iter().any(|c| Path::new(&c.chemin) == clip && c.miniature.is_some()), "miniature absente");
+        // Vidéo d'une manche entière, tirée du même tampon
+        let round = dossier.join("round.mp4");
+        let m = sauver_manche(&stock, &dossier, SystemTime::now() - Duration::from_secs(60), SystemTime::now(), &round).expect("vidéo du round");
+        let age = m.debut.elapsed().unwrap().as_secs_f64();
+        println!("Round de {:.2} s, première image il y a {age:.2} s", m.duree);
+        assert!(round.is_file() && m.duree > 3.0 && age > m.duree - 0.5 && age < m.duree + 20.0);
+        assert!(!round.with_extension("part.mp4").exists());
+        assert!(place_libre(&dossier).is_some_and(|l| l > 1 << 20));
         // Montage : deux passages gardés, repère déplacé
         ajouter_marqueurs(&stock, &clip, &[Marqueur { t: 3.0, genre: "kill".into(), detail: "x".into(), headshot: true }]);
         let montage = exporter(&stock, &clip.to_string_lossy(), &[(0.0, 1.0), (2.5, 4.0)], false, None, |_| {}).expect("export du montage");
@@ -2383,7 +2454,7 @@ mod tests {
         assert_eq!(source_fenetre("FortniteClient-Win64-Shipping.exe", 120), "gfxcapture=window_exe=(?i)fortniteclient-win64-shipping.exe$:max_framerate=120:capture_cursor=0:display_border=0");
         assert!(texte.contains("-profile:v high") && texte.contains("-tune hq") && texte.contains("-bf 2") && texte.contains("-maxrate 60M"));
         assert!(!texte.contains("-tune ll") && !texte.contains("cbr"));
-        assert_eq!(Qualite::depuis("standard", 60), Qualite { debit_mbps: 12, ips: 60, crf: 26 });
+        assert_eq!(Qualite::depuis("standard", 60), Qualite { debit_mbps: 12, ips: 60, crf: 26, morceaux: MORCEAUX });
         assert_eq!(Qualite::depuis("inconnu", 90).debit_mbps, 20);
         assert!(a.last().unwrap().ends_with(r"m%03d.ts"));
     }

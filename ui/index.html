@@ -161,6 +161,7 @@
         <div class="choix-duree" id="pa-issues" aria-label="Filtrer par résultat"><button data-v="" class="actif">Toutes</button><button data-v="gagnee">Gagnées</button><button data-v="perdue">Perdues</button></div>
         <select id="pa-map" class="clips-menu" aria-label="Filtrer par map"></select>
       </div>
+      <button id="pa-rounds" class="carte pa-rounds" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-3v9l-5-3"/></svg><span><strong>Revoir aussi tes rounds en vraie vidéo</strong><small>Ils seront gardés à partir de ta prochaine partie</small></span><b>Activer</b></button>
       <div id="pa-liste"></div>
     </section>
 
@@ -249,6 +250,11 @@
               <div class="clips-ligne" id="discord-auto"><span class="etiquette-option" title="Le clip est partagé et posté dans ton salon Discord sans rien toucher">Sur Discord</span><div class="choix-duree" id="discord-kills" aria-label="Multi-kills postés tout seuls sur Discord">
               <button data-kills="2">2K</button><button data-kills="3">3K</button><button data-kills="4">4K</button><button data-kills="5">ACE</button>
             </div></div>
+              <label class="bascule clips-auto" title="Chaque manche est gardée en entier, avec la vraie image du jeu. Dans Parties 3D, clique sur toi pour la revoir. Les plus anciennes partent toutes seules."><input type="checkbox" id="rounds-video"><span></span> Vidéo de tous mes rounds</label>
+              <div class="clips-ligne" id="rounds-place"><span class="etiquette-option">Place au plus</span><div class="choix-duree" id="rounds-go" aria-label="Place pour les vidéos des rounds">
+              <button data-go="10">10 Go</button><button data-go="20">20 Go</button><button data-go="50">50 Go</button><button data-go="100">100 Go</button>
+            </div></div>
+              <small id="rounds-aide" class="clips-aide"></small>
               <small class="clips-aide">Le « Match Replay » doit être activé dans R6.</small>
             </section>
             <section class="clips-bloc clips-bloc-large">

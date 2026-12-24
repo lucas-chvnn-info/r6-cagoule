@@ -250,7 +250,7 @@ async function sauverReglages() {
   planifierSauvegarde();
 }
 
-const INTERRUPTEURS = { '#degats-fin-manche': 'degats_fin_manche', '#tableau-r6': 'tableau_r6', '#tracker-r6': 'tracker_r6', '#maj-auto': 'maj_auto', '#clips-auto': 'clips_auto' };
+const INTERRUPTEURS = { '#degats-fin-manche': 'degats_fin_manche', '#tableau-r6': 'tableau_r6', '#tracker-r6': 'tracker_r6', '#maj-auto': 'maj_auto', '#clips-auto': 'clips_auto', '#rounds-video': 'rounds_video' };
 function afficherReglages() {
   for (const [id, champ] of Object.entries(INTERRUPTEURS)) $(id).checked = reglages[champ];
   afficherAutresJeux();
@@ -678,6 +678,7 @@ function afficherClips() {
   const debit = { standard: 12, haute: 20, ultra: 40 }[reglages.clips_qualite] || 20;
   $('#clips-poids').textContent = `≈ ${Math.round((debit * 60) / 8 + 1)} Mo par minute`;
   document.querySelectorAll('#clips-kills button').forEach((b) => b.classList.toggle('actif', (reglages.clips_auto_kills || []).includes(Number(b.dataset.kills))));
+  afficherRounds(debit);
   const sons = (reglages.clips_sons || ['pc']).filter((s) => s !== 'discord');
   document.querySelectorAll('#clips-sons button').forEach((b) => b.classList.toggle('actif', sons.includes(b.dataset.son)));
   $('#clips-sons-aide').textContent = sons.length > 1 ? 'Jeu et micro sur deux pistes : volumes réglables dans l\'éditeur' : sons.length ? 'Discord est compris dans le son du jeu' : 'Clips sans son';
@@ -1039,6 +1040,33 @@ $('#clips-touche').addEventListener('click', (e) => {
     if (await reglerClips({ touche: { modificateurs, vk, nom } })) toast(`Touche des clips : ${nom}`);
   };
   window.addEventListener('keydown', ecouter, true);
+});
+
+/** Vidéo des rounds : place choisie, place prise, et ce que ça représente */
+async function afficherRounds(debit) {
+  const oui = !!reglages.rounds_video, go = reglages.rounds_go || 20;
+  $('#rounds-video').checked = oui;
+  $('#rounds-place').hidden = !oui;
+  document.querySelectorAll('#rounds-go button').forEach((b) => b.classList.toggle('actif', Number(b.dataset.go) === go));
+  $('#rounds-aide').textContent = oui ? `≈ ${Math.round((go * 1024) / ((debit * 210) / 8))} rounds` : '';
+  if (!oui) return;
+  const [n, octets] = await invoke('r6_videos_place').catch(() => null) || [0, 0];
+  if (n) $('#rounds-aide').textContent += ` · ${n} gardé${n > 1 ? 's' : ''} (${(octets / 2 ** 30).toFixed(1).replace('.', ',')} Go)`;
+}
+$('#rounds-video').addEventListener('change', () => { afficherClips(); if (reglages.rounds_video && clipsEtat?.enregistrement) toast('Tes rounds seront gardés dès ta prochaine partie.'); });
+$('#rounds-go').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-go]');
+  if (!b) return;
+  reglages.rounds_go = Number(b.dataset.go);
+  sauverReglages();
+  afficherClips();
+});
+$('#pa-rounds').addEventListener('click', () => {
+  reglages.rounds_video = true;
+  sauverReglages();
+  $('#pa-rounds').hidden = true;
+  if (!reglages.clips) { ouvrirReglages('clips'); return toast('Active « Enregistrer mes parties » pour garder tes rounds.', 6000); }
+  toast('Tes prochains rounds seront gardés en vidéo.');
 });
 
 $('#clips-qualite').addEventListener('click', (e) => {
@@ -2183,6 +2211,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.32.0': [
+    { icone: 'clips', titre: 'Tes rounds en vraie vidéo', texte: 'Active-le dans Parties 3D : chaque manche est gardée en entier. Clique sur toi pour la revoir, la 3D suit dans un coin.' },
+    { icone: 'sauvegarde', titre: 'Tes parties ne s’effacent plus', texte: 'Rainbow Six n’en garde que quelques-unes. L’app, elle, les garde toutes en 3D.' },
+  ],
   '1.31.0': [
     { icone: 'cube', titre: 'À travers ses yeux', texte: 'Dans une partie en 3D, clique sur un joueur : tu revois son round comme si tu étais lui. Échap pour revenir au-dessus.' },
     { icone: 'duo', titre: 'De vrais opérateurs', texte: 'Les pions sont remplacés par des personnages armés, et les morts restent au sol.' },
@@ -2686,16 +2718,17 @@ $('#r6-historique').addEventListener('click', (e) => {
 /** Une partie entière en 3D, manche par manche */
 async function revoirPartie(partie, titre, bouton) {
   const manches = await appel('r6_manches', { partie }, bouton);
-  if (!manches.length) return toast("Ce replay n'est plus sur ton PC.");
-  ouvrirRevoir({ titre, manches, premiere: manches[0], charger: (manche) => invoke('r6_vue', { partie, manche }), icone });
+  if (!manches.length) return toast("Cette partie n'a pas été gardée.");
+  ouvrirRevoir({ titre, manches, premiere: manches[0], charger: (manche) => invoke('r6_vue', { partie, manche }), video: async (manche) => { const v = await invoke('r6_video', { partie, manche }).catch(() => null); return v && { ...v, src: window.__TAURI__.core.convertFileSrc(v.chemin) }; }, icone });
 }
 
 /* ---------- Parties 3D : les replays encore sur le PC ---------- */
-const parties3d = { liste: [], map: '', issue: '', demande: 0, lues: new Map() };
+const parties3d = { vues: 36, liste: [], map: '', issue: '', demande: 0, lues: new Map() };
 async function chargerParties() {
   const demande = ++parties3d.demande;
   const [dossiers, parties] = await Promise.all([invoke('r6_replays').catch(() => []), invoke('r6_session', { depuisMs: 0 }).catch(() => [])]);
   if (demande !== parties3d.demande) return;
+  $('#pa-rounds').hidden = !!reglages.rounds_video || !dossiers.length;
   parties3d.liste = aRevoir(dossiers, parties).map((p) => completer(p, parties3d.lues.get(p.partie)));
   majMapsParties();
   afficherParties();
@@ -2720,11 +2753,11 @@ function majMapsParties() {
 }
 function afficherParties() {
   const { liste } = parties3d, vues = filtrer(liste, parties3d);
-  $('#pa-total').textContent = liste.length ? `${liste.length} sur ton PC` : '';
-  $('#pa-total').title = 'Rainbow Six efface lui-même les plus anciens replays';
+  $('#pa-total').textContent = liste.length ? `${liste.length} partie${liste.length > 1 ? 's' : ''} gardée${liste.length > 1 ? 's' : ''}` : '';
+  $('#pa-total').title = 'R6 Cagoule garde chaque partie en 3D, même quand Rainbow Six efface la sienne';
   document.querySelectorAll('#pa-issues button').forEach((b) => b.classList.toggle('actif', b.dataset.v === parties3d.issue));
   $('#pa-liste').innerHTML = vues.length
-    ? `<div class="pa-grille">${vues.map(cartePartie).join('')}</div>`
+    ? `<div class="pa-grille">${vues.slice(0, parties3d.vues).map(cartePartie).join('')}</div>${vues.length > parties3d.vues ? '<button class="petit tk-plus" data-plus>Voir plus</button>' : ''}`
     : `<div class="carte pa-vide"><p>${liste.length ? 'Aucune partie avec ces filtres.' : 'Aucun replay sur ce PC.'}</p>${liste.length ? '' : '<p class="discret">Dans Rainbow Six : Options → Général → Match Replay.</p>'}</div>`;
 }
 function cartePartie(p) {
@@ -2743,6 +2776,7 @@ $('#pa-issues').addEventListener('click', (e) => {
 });
 $('#pa-map').addEventListener('change', (e) => { parties3d.map = e.target.value; afficherParties(); });
 $('#pa-liste').addEventListener('click', (e) => {
+  if (e.target.closest('[data-plus]')) { parties3d.vues += 36; return afficherParties(); }
   const b = e.target.closest('[data-revoir]');
   if (b) revoirPartie(b.dataset.revoir, b.dataset.titre, b);
 });
