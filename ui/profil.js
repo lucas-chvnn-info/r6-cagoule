@@ -46,7 +46,7 @@ const tuile = (titre, valeur, detail = '', aide = '') => `<div class="r6-tuile"$
 function carteRang(titre, r, saison, file, actif, choix) {
   const p = r.points % 100, max = r.rang >= (saison >= 42 ? 40 : 36), pic = r.pic_saison;
   const dedans = `<span class="pr-logo">${logoRang(r.rang, saison, 74)}</span><span class="pr-texte"><small>${titre}</small><strong>${nomRang(r.rang, saison)}</strong>
-    <span class="pr-points">${r.rang && r.points ? `<b>${r.points}</b> points` : `${parties(r)} partie${s(parties(r))}`}</span>
+    <span class="pr-points">${r.rang && r.points ? `<b>${r.points}</b> points${r.place ? ` · ${topChampion(r.place)}` : ''}` : `${parties(r)} partie${s(parties(r))}`}</span>
     ${r.rang && r.points ? `<i class="pr-jauge" title="${max ? 'Rang le plus haut' : `Encore ${100 - p} points pour la division suivante`}"><i style="width:${max ? 100 : p}%"></i></i>` : ''}
     ${pic ? `<span class="pr-pic">Pic ${logoRang(pic, saison, 18)}${nomRang(pic, saison)}${r.details?.pic_points ? ` · ${r.details.pic_points}` : ''}</span>` : ''}</span>`;
   return choix ? `<button class="pr-rang${actif ? ' actif' : ''}" data-file="${file}" aria-pressed="${actif}">${dedans}</button>` : `<div class="pr-rang actif seul">${dedans}</div>`;
@@ -75,7 +75,7 @@ export function profilHtml({ pseudo, sousTitre, niveau, liste, choix, enCours, e
 /** Tableau des saisons ; une ligne par classement, un clic ouvre la saison dans le profil */
 export function saisonsHtml(liste, enCours, e) {
   const ligne = (x, r, file) => `<button class="r6-saison" data-saison="${x.saison}" data-file="${file}"><span class="pr-nom"><b>${e(nomSaison(x.saison, x.nom))}</b><small>${codeSaison(x.saison)}${x.solo_duo ? (file === 'flex' ? ' · Flex' : ' · Solo/duo') : ''}${x.saison === enCours ? ' · en cours' : ''}</small></span>
-    <span class="r6-rang">${logoRang(r.rang, x.saison, 22)}${nomRang(r.rang, x.saison)}</span><span class="r6-rang">${logoRang(r.pic_saison, x.saison, 22)}${nomRang(r.pic_saison, x.saison)}</span>
+    <span class="r6-rang">${logoRang(r.rang, x.saison, 22)}${nomRang(r.rang, x.saison)}${topChampion(r.place)}</span><span class="r6-rang">${logoRang(r.pic_saison, x.saison, 22)}${nomRang(r.pic_saison, x.saison)}</span>
     <span>${r.morts ? (r.kills / r.morts).toFixed(2) : '–'}</span><span>${pct(r.victoires, parties(r))}</span><span>${parties(r)}</span></button>`;
   return `<h2>Saisons</h2><div class="r6-saison entete"><span>Saison</span><span>Rang</span><span>Pic</span><span>KD</span><span>Victoires</span><span>Parties</span></div>
     ${liste.map((x) => ligne(x, x, 'flex') + (x.solo_duo ? ligne(x, x.solo_duo, 'solo_duo') : '')).join('')}`;

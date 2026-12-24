@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-Object.assign(globalThis, { logoRang: (r) => `[r${r}]`, nomRang: (r) => `Rang ${r}`, icone: (o) => `[${o}]` });
+Object.assign(globalThis, { logoRang: (r) => `[r${r}]`, nomRang: (r) => `Rang ${r}`, topChampion: (p) => (p > 0 ? `Top ${p}` : ''), icone: (o) => `[${o}]` });
 const { historique, suiviHtml, tendance } = await import('../ui/suivi-jeu.js');
 
 const x = (saison, kills, morts, plus = {}) => ({ saison, rang: 20, points: 2500, pic_saison: 22, kills, morts, victoires: 6, defaites: 4, abandons: 0, classe: true, ...plus });
@@ -30,4 +30,12 @@ test('fiche : toutes les saisons, avec rang et pic', () => {
   const html = suiviHtml({ joueurs: [j], moi: 'autre', monEquipe: 0, mode: 'flex', stats: { J: x(44, 90, 100) }, saisons: { p: Array.from({ length: 12 }, (_, i) => x(43 - i, 80, 100, { rang: 15 })) }, ubiOk: true, choisi: 'J', armes: { J: [{ operateur: 'Ash', arme: 'R4-C', fois: 1, kills: 1, degats: 50 }] } });
   assert.equal(html.match(/class="sj-ligne"/g).length, 13);
   assert.ok(html.includes('Rang 15') && html.includes('Rang 22'));
+});
+
+test('Champion : sa place, dans le classement joué seulement', () => {
+  const j = { pseudo: 'J', profil: 'P', equipe: 0, operateur: 'Ash' };
+  const duo = { rang: 40, points: 5100, place: 0, pic_saison: 40, kills: 30, morts: 10, victoires: 5, defaites: 1, abandons: 0 };
+  const vue = (mode) => suiviHtml({ joueurs: [j], moi: 'J', monEquipe: 0, mode, stats: { J: x(44, 90, 100, { rang: 38, place: 123, solo_duo: duo }) }, saisons: {}, ubiOk: true });
+  assert.equal(vue('flex').match(/Top 123/g).length, 3);
+  assert.ok(!vue('solo_duo').includes('Top'));
 });

@@ -1407,3 +1407,5 @@ button.r6-saison { cursor: pointer; } button.r6-saison:hover:not(:disabled) { ba
 .vr video { flex: 1; min-height: 0; width: 100%; border-radius: 12px; background: #000; } .vr video[hidden] { display: none; }
 .vr-absente { margin: auto; color: var(--discret); }
 .r6-video { padding: 5px 9px; } .r6-video svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; vertical-align: middle; }
+
+.top { color: #ff6b9d; font-weight: 700; white-space: nowrap; } .pr-points .top { color: #ff6b9d; } .r6-rang .top { font-size: 12.5px; }

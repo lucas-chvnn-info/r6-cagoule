@@ -30,6 +30,9 @@ pub struct StatsUbi {
     /// Rang actuel, pic de la saison et pic général (meilleur rang vu par l'app, toutes saisons) : identifiants de RANGS
     pub rang: u32,
     pub points: u32,
+    /// Place dans le classement des Champions (0 : pas dedans, ou inconnue)
+    #[serde(default)]
+    pub place: u32,
     pub pic_saison: u32,
     pub pic_general: u32,
     pub niveau: Option<u32>,
@@ -80,6 +83,9 @@ pub struct Details {
 pub struct RangFile {
     pub rang: u32,
     pub points: u32,
+    /// Place dans le classement des Champions (0 : pas dedans, ou inconnue)
+    #[serde(default)]
+    pub place: u32,
     pub pic_saison: u32,
     pub kills: u32,
     pub morts: u32,
@@ -465,6 +471,7 @@ pub fn lire_rangs(v: &Value, out: &mut HashMap<String, StatsUbi>) {
             let s = StatsUbi {
                 rang: n("/profile/rank").min(RANG_MAX),
                 points: n("/profile/rank_points"),
+                place: n("/profile/top_rank_position"),
                 pic_saison: n("/profile/max_rank").min(RANG_MAX),
                 pic_general: 0,
                 niveau: None,
@@ -482,7 +489,7 @@ pub fn lire_rangs(v: &Value, out: &mut HashMap<String, StatsUbi>) {
             if tableau == "ranked" {
                 out.insert(id, s);
             } else if tableau == "ranked_solo" {
-                duos.insert(id, RangFile { rang: s.rang, points: s.points, pic_saison: s.pic_saison, kills: s.kills, morts: s.morts, victoires: s.victoires, defaites: s.defaites, abandons: s.abandons, details: None });
+                duos.insert(id, RangFile { rang: s.rang, points: s.points, place: s.place, pic_saison: s.pic_saison, kills: s.kills, morts: s.morts, victoires: s.victoires, defaites: s.defaites, abandons: s.abandons, details: None });
             } else {
                 rapide.insert(id, s);
             }
@@ -653,7 +660,7 @@ mod tests {
               {"profile":{"id":"AAA","rank":19,"rank_points":2850,"max_rank":21,"season_id":40},"season_statistics":{"kills":120,"deaths":100,"match_outcomes":{"wins":12,"losses":8,"abandons":1}}},
               {"profile":{"id":"bbb","rank":0,"rank_points":1000,"max_rank":0,"season_id":40},"season_statistics":{"kills":0,"deaths":0,"match_outcomes":{"wins":0,"losses":0,"abandons":0}}}]},
             {"board_id":"ranked_solo","full_profiles":[
-              {"profile":{"id":"AAA","rank":23,"rank_points":3250,"max_rank":24,"season_id":40},"season_statistics":{"kills":30,"deaths":20,"match_outcomes":{"wins":5,"losses":1,"abandons":0}}}]},
+              {"profile":{"id":"AAA","rank":23,"rank_points":3250,"top_rank_position":123,"max_rank":24,"season_id":40},"season_statistics":{"kills":30,"deaths":20,"match_outcomes":{"wins":5,"losses":1,"abandons":0}}}]},
             {"board_id":"standard","full_profiles":[
               {"profile":{"id":"bbb","rank":0,"max_rank":0},"season_statistics":{"kills":50,"deaths":40,"match_outcomes":{"wins":6,"losses":4,"abandons":0}}}]},
             {"board_id":"event","full_profiles":[]}]}]}"#,
@@ -665,6 +672,7 @@ mod tests {
         assert_eq!((a.rang, a.pic_saison, a.kills, a.victoires, a.classe), (19, 21, 120, 12, true));
         // Les deux classements restent séparés
         assert_eq!(a.solo_duo.as_ref().map(|d| (d.rang, d.points, d.pic_saison, d.victoires)), Some((23, 3250, 24, 5)));
+        assert_eq!((a.place, a.solo_duo.as_ref().unwrap().place), (0, 123));
         assert_eq!(out["bbb"].solo_duo, None);
         // Pas de partie classée : KD et victoires de la partie rapide
         let b = &out["bbb"];

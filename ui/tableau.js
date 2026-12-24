@@ -50,8 +50,8 @@ function niveauEquipe(joueurs, ubisoft) {
 }
 
 // Rang : son logo seul (rangs.js), le nom au survol
-function badge(id, saison) {
-  return `<span class="rang">${logoRang(id, saison, 18)}</span>`;
+function badge(id, saison, place = 0) {
+  return `<span class="rang">${logoRang(id, saison, 18)}${topChampion(place)}</span>`;
 }
 
 // Ton historique, relu une fois par partie (il ne change qu'à la fin)
@@ -206,7 +206,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
     const parties = s.victoires + s.defaites + s.abandons;
     const kd = s.morts ? (s.kills / s.morts).toFixed(2) : s.kills ? s.kills.toFixed(2) : '–';
     const wr = parties ? Math.round((100 * s.victoires) / parties) + ' %' : '–';
-    return `${badge(s.rang, s.saison)}${badge(s.pic_saison, s.saison)}${badge(Math.max(s.pic_general, s.pic_saison), s.saison)}
+    return `${badge(s.rang, s.saison, s.place)}${badge(s.pic_saison, s.saison)}${badge(Math.max(s.pic_general, s.pic_saison), s.saison)}
       <div class="v${s.niveau ? '' : ' zero'}">${s.niveau ?? '–'}</div><div class="v">${kd}</div><div class="v">${wr}</div>`;
   };
   // Membres d'un groupe côte à côte, puis par score
@@ -314,7 +314,7 @@ async function ouvrirFiche(pseudo) {
   fiche.innerHTML = `
     <div class="fiche-tete">${s ? logoRang(s.rang, s.saison, 46) : icone(j.operateur)}<div><h3>${esc(pseudo)}</h3>
       <small>${s?.niveau ? `Niveau ${s.niveau}` : ''}${r && (r.contre || r.avec) ? `${s?.niveau ? ' · ' : ''}Contre ${r.contre}× · Avec ${r.avec}×` : `${s?.niveau ? ' · ' : ''}${pseudo === etat.b.moi ? 'Toi' : 'Jamais croisé'}`}</small></div></div>
-    ${s ? `<div class="tuiles">${tuile('Rang', rang(s.rang), s.rang ? `${s.points} points` : '')}${tuile('Pic saison', rang(s.pic_saison))}${s.flex ? tuile('En flex', rang(s.flex.rang), s.flex.rang ? `${s.flex.points} points` : '') : s.solo_duo ? tuile('En solo/duo', rang(s.solo_duo.rang), s.solo_duo.rang ? `${s.solo_duo.points} points` : '') : ''}
+    ${s ? `<div class="tuiles">${tuile('Rang', rang(s.rang), s.rang ? [`${s.points} points`, topChampion(s.place)].filter(Boolean).join(' · ') : '')}${tuile('Pic saison', rang(s.pic_saison))}${s.flex ? tuile('En flex', rang(s.flex.rang), s.flex.rang ? `${s.flex.points} points` : '') : s.solo_duo ? tuile('En solo/duo', rang(s.solo_duo.rang), s.solo_duo.rang ? `${s.solo_duo.points} points` : '') : ''}
       ${tuile('Pic', rang(Math.max(s.pic_general, s.pic_saison)))}${tuile('KD saison', s.morts ? (s.kills / s.morts).toFixed(2) : '–')}
       ${tuile('Victoires', parts ? Math.round((100 * s.victoires) / parts) + ' %' : '–', `${parts} parties`)}</div>`
       : `<p class="discret">${etat.ubiOk ? 'Stats Ubisoft en chemin…' : 'Tracker désactivé dans R6 Cagoule.'}</p>`}

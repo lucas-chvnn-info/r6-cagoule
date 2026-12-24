@@ -17,6 +17,11 @@ function nomRang(id, saison = 0) {
   return `${PALIERS[Math.min(7, Math.floor((id - 1) / 5))]} ${5 - ((id - 1) % 5)}`;
 }
 
+// Place dans le classement des Champions : « Top 123 », vide si elle n'est pas connue
+function topChampion(place) {
+  return place > 0 ? `<b class="top" title="Place dans le classement des Champions">Top ${place.toLocaleString('fr-CH')}</b>` : '';
+}
+
 // Logo d'un rang ; `taille` = largeur visée en pixels (la hauteur suit)
 function logoRang(id, saison = 0, taille = 22) {
   const serie = id ? serieRang(id, saison) : 'r2';

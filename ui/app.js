@@ -2215,6 +2215,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.78.0': [
+    { icone: 'recherche', titre: 'La place des Champions', texte: '« Top 123 » à côté du rang : scoreboard, tracker en jeu, et chaque saison de ton profil.' },
+  ],
   '1.77.0': [
     { icone: 'recherche', titre: 'Toutes ses saisons', texte: 'Dans le tracker en jeu : le rang, le pic, le KD et les victoires d’un joueur, saison par saison. Molette pour remonter.' },
   ],
