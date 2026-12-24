@@ -1,0 +1,87 @@
+// son3d.js : les tirs de la manche, à l'oreille. Des bruits fabriqués ici (souffle filtré), pas ceux du jeu.
+// Plus un tir est loin, plus il est faible et sourd ; dans les yeux d'un joueur, il vient du bon côté.
+import { regardLu } from './yeux.js';
+
+const PORTEE = 45;
+
+/** Tirs partis entre `de` et `a` (secondes), dans l'ordre : [{ t, i, arme }], `i` = rang du joueur */
+export function tirsEntre(joueurs, de, a) {
+  const out = [];
+  joueurs.forEach((j, i) => {
+    const f = j.f || [];
+    let x = 0, y = f.length / 2;
+    while (x < y) { const m = (x + y) >> 1; if (f[m * 2] <= de * 100) x = m + 1; else y = m; }
+    for (; x * 2 < f.length && f[x * 2] <= a * 100; x++) out.push({ t: f[x * 2] / 100, i, arme: f[x * 2 + 1] });
+  });
+  return out.sort((p, q) => p.t - q.t);
+}
+
+/** Force (0 à 1), côté (-1 gauche, 1 droite) et clarté (0 sourd, 1 net) d'un tir. `oreille` : { x, y, z, a } en mètres et radians, `a` null vu d'en haut */
+export function entendre(tir, oreille) {
+  const dx = tir.x - oreille.x, dy = tir.y - oreille.y, d = Math.hypot(dx, dy, (tir.z - oreille.z) * 1.8);
+  if (d > PORTEE) return null;
+  const pres = 1 - d / PORTEE, cote = oreille.a == null || d < 0.5 ? 0 : -Math.sin(Math.atan2(dy, dx) - oreille.a) * Math.min(1, d / 3);
+  return { force: 0.12 + 0.88 * pres * pres, cote: cote * 0.85, clarte: pres * pres };
+}
+
+/** `contexte` : remplacé dans les essais par un rendu hors ligne */
+export function creerSon(contexte = () => new AudioContext()) {
+  let ctx = null, bruit = null, sortie = null, avant = null, coupe = false;
+  function preparer() {
+    if (ctx) return;
+    ctx = contexte();
+    bruit = ctx.createBuffer(1, ctx.sampleRate * 0.4, ctx.sampleRate);
+    const d = bruit.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // Beaucoup de tirs à la fois ne doivent jamais saturer
+    const limite = ctx.createDynamicsCompressor();
+    sortie = ctx.createGain();
+    sortie.gain.value = 0.32;
+    sortie.connect(limite).connect(ctx.destination);
+  }
+  function tirer(quand, s, arme) {
+    const g = ctx.createGain(), f = ctx.createBiquadFilter(), p = ctx.createStereoPanner(), n = ctx.createBufferSource(), duree = 0.09 + 0.16 * (1 - s.clarte);
+    f.type = 'lowpass';
+    f.frequency.value = 350 + 5200 * s.clarte * (arme ? 1.25 : 1);
+    p.pan.value = s.cote;
+    g.gain.setValueAtTime(s.force, quand);
+    g.gain.exponentialRampToValueAtTime(0.001, quand + duree);
+    n.buffer = bruit;
+    n.playbackRate.value = (arme ? 1.25 : 1) * (0.94 + Math.random() * 0.12);
+    n.connect(f).connect(g).connect(p).connect(sortie);
+    n.start(quand, Math.random() * 0.1, duree + 0.02);
+    // Le coup sourd de la détonation
+    const o = ctx.createOscillator(), h = ctx.createGain();
+    o.frequency.setValueAtTime(arme ? 190 : 150, quand);
+    o.frequency.exponentialRampToValueAtTime(45, quand + 0.08);
+    h.gain.setValueAtTime(s.force * 0.7, quand);
+    h.gain.exponentialRampToValueAtTime(0.001, quand + 0.1);
+    o.connect(h).connect(p);
+    o.start(quand);
+    o.stop(quand + 0.11);
+  }
+  return {
+    /** À chaque image de la lecture. `place(i, t)` : où est le joueur ; `oreille(t)` : d'où on écoute */
+    suivre(joueurs, t, { joue, vitesse, place, oreille }) {
+      const de = avant;
+      avant = t;
+      // En pause, au ralenti ou après un saut : rien
+      if (coupe || !joue || vitesse > 2 || de == null || t <= de || t - de > 0.8) return;
+      const l = tirsEntre(joueurs, de, t);
+      if (!l.length) return;
+      preparer();
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const o = oreille(t);
+      if (!o) return;
+      for (const x of l.slice(0, 12)) {
+        const q = place(x.i, x.t), s = q && entendre(q, o);
+        if (s) tirer(ctx.currentTime + Math.max(0, (x.t - de) / vitesse), s, x.arme);
+      }
+    },
+    couper(oui) { coupe = oui; avant = null; },
+    fermer() { ctx?.close().catch(() => {}); ctx = null; },
+  };
+}
+
+/** Oreille d'un joueur dont on a les yeux */
+export const oreilleDe = (j, s, t) => (s ? { x: s.x / 10, y: s.y / 10, z: s.z / 10, a: regardLu(j.r, t)?.a ?? (s.r >= 0 ? (s.r * Math.PI) / 180 : null) } : null);

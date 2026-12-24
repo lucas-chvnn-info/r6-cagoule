@@ -60,3 +60,14 @@ test('ta visée : médianes, arme épaulée, conseil net seulement', () => {
   assert.equal(visee(m(30, 3), 'defense'), null);
   assert.match(viseeHtml(v, null), /4,0°/);
 });
+
+test('balles par kill et morts sans riposte', () => {
+  const l = (kill, balles) => ({ kill, moi: [0, 0, 0], lui: [50, 0, 0], t: 60, mire: 40, balles });
+  const m = Array.from({ length: 30 }, (_, i) => ({ attaque: true, lieux: [l(true, 3 + (i % 3)), l(false, i % 4 ? 0 : 2)], echanges: [[5, i % 2], [0, 0]] }));
+  const v = visee(m);
+  assert.deepEqual([v.balles.toi, v.balles.autres, v.surpris.autres], [4, 5, 0.5]);
+  assert.equal(Math.round(v.surpris.toi * 100), 73);
+  assert.match(conseilVisee(v), /73 % de tes morts/);
+  assert.match(viseeHtml(v, null), /balles par kill/);
+  assert.equal(visee(m.map((x) => ({ ...x, lieux: x.lieux.map((y) => ({ ...y, balles: undefined })), echanges: undefined }))).balles, null);
+});

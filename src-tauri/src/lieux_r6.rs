@@ -32,6 +32,9 @@ pub struct Lieu {
     /// Ton arme était-elle épaulée à ce premier coup ?
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vise: Option<bool>,
+    /// Tes balles tirées vers l'adversaire pendant ce duel (0 à ta mort : tu n'as pas pu riposter)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub balles: Option<u8>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -50,13 +53,16 @@ pub struct MancheLieux {
     /// Le même écart de mire pour les kills des autres joueurs de la manche, pour se comparer
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mires: Vec<u16>,
+    /// Pour les duels des autres joueurs : balles du tueur, balles de la victime
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub echanges: Vec<[u8; 2]>,
     /// Ce qui a été lu : 1 = avec les opérateurs adverses, 2 = avec les regards. En dessous, relue une fois si son replay est encore là
     #[serde(default)]
     pub lu: u8,
 }
 
-/// 3 : kills et morts à leur vraie seconde (une victime sur trois était notée en retard) ; 4 : placement de la mire
-const LU: u8 = 4;
+/// 3 : kills et morts à leur vraie seconde (une victime sur trois était notée en retard) ; 4 : placement de la mire ; 5 : balles tirées
+const LU: u8 = 5;
 
 /// Ce que tu as apporté à la manche, comme dans les outils des équipes pro
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -178,6 +184,37 @@ fn premier_coup(v: &crate::degats_r6::Vue, m: &crate::degats_r6::MortPlace) -> O
 
 const AVANT_COUP_S: f64 = 0.5;
 
+/// Balles tirées vers l'autre pendant le duel : de 2 s avant le premier coup reçu à la mort, l'arme pointée à moins de
+/// 12° de lui. None si aucun tir de ce joueur n'est connu dans la manche (arme non reconnue).
+fn balles_vers(de: &Trajet, vers: &Trajet, coup: f64, mort: f64) -> Option<u8> {
+    if de.f.is_empty() {
+        return None;
+    }
+    let vise = |t: f64| {
+        let (cap, _, _) = regard(de, t)?;
+        let (a, b) = (position(&de.p, (t * 10.0) as i32)?, position(&vers.p, (t * 10.0) as i32)?);
+        let e = ((b[1] - a[1]) as f64).atan2((b[0] - a[0]) as f64) - cap;
+        Some(e.sin().atan2(e.cos()).abs().to_degrees() < 12.0)
+    };
+    let l = de.f.chunks_exact(2).map(|x| x[0] as f64 / 100.0).filter(|t| *t >= coup - 2.0 && *t <= mort + 0.05);
+    Some(l.filter(|t| vise(*t) == Some(true)).count().min(255) as u8)
+}
+
+/// Balles échangées dans les duels des autres joueurs
+fn echanges_des_autres(v: &crate::degats_r6::Vue) -> Vec<[u8; 2]> {
+    let trajet = |pseudo: &str| v.joueurs.iter().find(|j| j.pseudo == pseudo);
+    let moi = v.moi.as_deref();
+    v.morts
+        .iter()
+        .filter(|m| moi != Some(&m.tueur) && moi != Some(&m.victime))
+        .filter_map(|m| {
+            let (a, b) = (trajet(&m.tueur)?, trajet(&m.victime)?);
+            let c = premier_coup(v, m)?;
+            (a.equipe != b.equipe).then(|| Some([balles_vers(a, b, c, m.t)?, balles_vers(b, a, c, m.t)?]))?
+        })
+        .collect()
+}
+
 /// Placement de la mire des autres joueurs avant leurs kills
 fn mires_des_autres(v: &crate::degats_r6::Vue) -> Vec<u16> {
     let trajet = |pseudo: &str| v.joueurs.iter().find(|j| j.pseudo == pseudo);
@@ -211,7 +248,8 @@ pub fn lieux(v: &crate::degats_r6::Vue) -> Vec<Lieu> {
             let coup = premier_coup(v, m);
             let ma_mire = autre.zip(coup).and_then(|(a, c)| mire(mien, a, c - AVANT_COUP_S)).map(|x| x.0);
             let vise = coup.and_then(|c| regard(mien, c)).map(|r| r.2 & 4 != 0);
-            Some(Lieu { mire: ma_mire, vise, kill, moi: position(&mien.p, t)?, lui: autre.and_then(|a| position(&a.p, t)), headshot: m.headshot, t: m.t as u32, op: autre.and_then(|a| a.operateur.clone()), angle })
+            let balles = autre.zip(coup).and_then(|(a, c)| balles_vers(mien, a, c, m.t));
+            Some(Lieu { mire: ma_mire, vise, balles, kill, moi: position(&mien.p, t)?, lui: autre.and_then(|a| position(&a.p, t)), headshot: m.headshot, t: m.t as u32, op: autre.and_then(|a| a.operateur.clone()), angle })
         })
         .collect()
 }
@@ -281,6 +319,7 @@ pub fn manche_lieux(flux: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&c
         lieux: lieux(&v),
         faits: faits(&v),
         mires: mires_des_autres(&v),
+        echanges: echanges_des_autres(&v),
         lu: LU,
     })
 }
@@ -319,6 +358,14 @@ mod tests {
             joueurs: vec![moi, lui],
         };
         assert_eq!((lieux(&v)[0].mire, lieux(&v)[0].vise), (Some(50), Some(true)));
+        // Trois tirs : trop tôt, pile sur lui, pendant le duel ; et lui, arme connue mais aucune balle vers moi
+        assert_eq!(lieux(&v)[0].balles, None);
+        let mut w = v.clone();
+        w.joueurs[0].f = vec![700, 0, 910, 0, 970, 0];
+        w.joueurs[1].f = vec![100, 0];
+        assert_eq!(lieux(&w)[0].balles, Some(2));
+        w.moi = Some("spectateur".into());
+        assert_eq!(echanges_des_autres(&w), vec![[2, 0]]);
         assert!(mires_des_autres(&v).is_empty());
         assert_eq!(mires_des_autres(&Vue { moi: Some("lui".into()), ..v }), vec![50]);
     }
@@ -330,15 +377,15 @@ mod tests {
         let l = lieux(&v);
         // Le tir allié et le kill d'un ami ne comptent pas ; l'adversaire plus vu depuis 20 s n'a pas de position
         assert_eq!(l, [
-            Lieu { kill: true, moi: [50, 60, 30], lui: Some([10, 20, 30]), headshot: false, t: 10, op: Some("Doc".into()), angle: None, mire: None, vise: None },
-            Lieu { kill: false, moi: [70, 80, 30], lui: None, headshot: false, t: 20, op: None, angle: None, mire: None, vise: None },
+            Lieu { kill: true, moi: [50, 60, 30], lui: Some([10, 20, 30]), headshot: false, t: 10, op: Some("Doc".into()), angle: None, mire: None, vise: None, balles: None },
+            Lieu { kill: false, moi: [70, 80, 30], lui: None, headshot: false, t: 20, op: None, angle: None, mire: None, vise: None, balles: None },
         ]);
     }
 
     #[test]
     fn duels_par_operateur() {
-        let l = |kill, op: Option<&str>| Lieu { kill, moi: [0; 3], lui: None, headshot: false, t: 0, op: op.map(Into::into), angle: None, mire: None, vise: None };
-        let m = |lieux| MancheLieux { partie: "a".into(), manche: 1, date_ms: 1, map: "Bank".into(), profil: "x".into(), operateur: "Ash".into(), attaque: None, lieux, faits: None, mires: vec![], lu: LU };
+        let l = |kill, op: Option<&str>| Lieu { kill, moi: [0; 3], lui: None, headshot: false, t: 0, op: op.map(Into::into), angle: None, mire: None, vise: None, balles: None };
+        let m = |lieux| MancheLieux { partie: "a".into(), manche: 1, date_ms: 1, map: "Bank".into(), profil: "x".into(), operateur: "Ash".into(), attaque: None, lieux, faits: None, mires: vec![], echanges: vec![], lu: LU };
         let d = duels([m(vec![l(true, Some("Doc")), l(false, None)]), m(vec![l(false, Some("Doc")), l(false, Some("Mute"))])].iter());
         assert_eq!(d.into_iter().collect::<Vec<_>>(), [("Doc".to_string(), (1, 1)), ("Mute".to_string(), (0, 1))]);
     }
@@ -363,7 +410,7 @@ mod tests {
     #[test]
     fn une_manche_une_seule_fois() {
         let mut l = Lieux { chemin: PathBuf::new(), manches: vec![] };
-        let m = MancheLieux { partie: "a".into(), manche: 1, date_ms: 1, map: "Bank".into(), profil: "x".into(), operateur: "Ash".into(), attaque: Some(true), lieux: vec![], faits: Some(Faits::default()), mires: vec![], lu: LU };
+        let m = MancheLieux { partie: "a".into(), manche: 1, date_ms: 1, map: "Bank".into(), profil: "x".into(), operateur: "Ash".into(), attaque: Some(true), lieux: vec![], faits: Some(Faits::default()), mires: vec![], echanges: vec![], lu: LU };
         assert!(l.noter(m.clone()) && !l.noter(m.clone()) && l.noter(MancheLieux { manche: 2, ..m.clone() }));
         // Rangée par une ancienne version, sans ses faits : remplacée, pas doublée
         l.manches[0].faits = None;

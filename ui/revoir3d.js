@@ -1,6 +1,7 @@
 // Revoir une manche en 3D : plein écran façon spectateur (joueurs des deux camps, chrono, barre de temps, étages)
 import { vieA } from './vie.js';
-import { creerVue3d, chargerPlan, chronoA, debutAction, poses } from './vue3d.js';
+import { creerVue3d, chargerPlan, chronoA, debutAction, etatJoueur, poses } from './vue3d.js';
+import { creerSon, oreilleDe } from './son3d.js';
 import { momentsCles, resumePartie } from './moments.js';
 import { filmer } from './film3d.js';
 import { tempsDeJeu, tempsReel } from './calage.js';
@@ -14,6 +15,7 @@ const S = {
   etages: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 4.5-9 4.5-9-4.5z"/><path d="M3 12l9 4.5 9-4.5M3 16.5L12 21l9-4.5"/></svg>',
   haut: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4z"/><path d="M12 21v-7M9 17l3-3 3 3"/></svg>',
   video: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-3v9l-5-3"/></svg>',
+  son: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="ondes" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="croix" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
   filmer: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle class="plein" cx="12" cy="12" r="4"/></svg>',
   centrer: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="2.5"/></svg>',
 };
@@ -51,6 +53,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     <div class="rv-bas">
       <button class="rv-bouton rv-lire" title="Lecture (Espace)" aria-label="Lecture">${S.lire}</button>
       <button class="rv-bouton rv-vitesse" title="Vitesse">1×</button>
+      <button class="rv-bouton rv-son" aria-label="Son des tirs">${S.son}</button>
       <div class="rv-temps"><div class="rv-prepa"></div><div class="rv-passe"></div><div class="rv-reperes"></div>
         <input type="range" min="0" max="100" step="0.1" value="0" aria-label="Moment de la manche"></div>
       <button class="rv-bouton rv-filmer" title="Filmer la 3D : une vidéo à partager (le résumé en entier, ou ce que tu regardes)" aria-label="Filmer la 3D" hidden>${S.filmer}</button>
@@ -195,9 +198,27 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
   }
 
   const curseur = $('input');
+  // Les tirs, à l'oreille ; ta vraie vidéo a déjà son propre son
+  const son = creerSon();
+  function reglerSon(oui) {
+    const b = $('.rv-son');
+    son.couper(!oui);
+    b.classList.toggle('muet', !oui);
+    b.setAttribute('aria-pressed', oui);
+    b.title = oui ? 'Couper le son des tirs' : 'Entendre les tirs';
+  }
+  reglerSon(localStorage.getItem('son3d') !== '0');
+  function ecouter(t) {
+    const v = etat.vue, v3 = etat.vue3d, place = (i, x) => { const s = etatJoueur(v.joueurs[i].p, x * 10); return s && (s.x || s.y) ? { x: s.x / 10, y: s.y / 10, z: s.z / 10 } : null; };
+    son.suivre(v.joueurs, t, {
+      joue: v3.joue && !enVideo(), vitesse: VITESSES[etat.vitesse], place,
+      oreille: (x) => { const j = v3.dansLesYeux && v.joueurs.find((q) => q.pseudo === v3.dansLesYeux); return (j && oreilleDe(j, etatJoueur(j.p, x * 10), x)) || v3.oreille; },
+    });
+  }
   function temps(t) {
     const v = etat.vue;
     if (!v) return;
+    if (etat.vue3d) ecouter(t);
     const r = etat.resume, x = r?.l[r.i];
     if (r?.prete && t >= x.de - 0.5) {
       boite.querySelectorAll('.rv-parts i')[r.i].style.width = `${Math.min(100, Math.max(0, ((t - x.de) / (x.a - x.de)) * 100))}%`;
@@ -321,6 +342,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     if (!b) return;
     const v = etat.vue3d;
     if (b.classList.contains('rv-fermer')) return fermerRevoir();
+    if (b.classList.contains('rv-son')) { const oui = b.classList.contains('muet'); try { localStorage.setItem('son3d', oui ? '1' : '0'); } catch {} return reglerSon(oui); }
     if (b.classList.contains('rv-resumer')) return etat.resume ? finirResume() : lancerResume();
     if (b.classList.contains('rv-filmer')) { if (etat.film3d) { if (etat.film3d.resume) finirResume(); return arreterFilm(); } return etat.vue3d && lancerFilm(); }
     if (b.dataset.part) return allerPart(Number(b.dataset.part));
@@ -397,6 +419,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     film.pause();
     film.removeAttribute('src');
     film.load();
+    son.fermer();
     etat.vue3d?.detruire();
     boite.classList.remove('visible');
     setTimeout(() => boite.remove(), 220);

@@ -2258,6 +2258,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.45.0': [
+    { icone: 'jouer', titre: 'Entends la manche', texte: 'En 3D, chaque tir fait du bruit, plus fort de près. Par les yeux d’un joueur, il vient du bon côté. Un bouton coupe le son.' },
+    { icone: 'recherche', titre: 'Balles par kill, morts sans riposte', texte: 'Dans « Ta visée » : combien de balles il te faut, et combien de fois tu tombes sans avoir pu tirer.' },
+  ],
   '1.44.0': [
     { icone: 'cube', titre: 'Toutes les balles dans la 3D', texte: 'Chaque tir de la manche est là, même raté : l’éclair du canon, la balle et le mur qu’elle touche.' },
   ],

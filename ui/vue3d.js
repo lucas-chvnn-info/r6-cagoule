@@ -791,6 +791,8 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     /** Noms affichés à l'écran, pour le film */
     get noms3d() { return joueurs.filter((j) => !j.e.hidden && j.vu).map((j) => j.vu); },
     get t() { return e.t; },
+    /** D'où on écoute la manche vue d'en haut : l'endroit regardé, un peu au-dessus */
+    get oreille() { return { x: e.cible[0], y: e.cible[1], z: e.cible[2] + e.dist * 0.12, a: null }; },
     get joue() { return e.joue; },
     get suivi() { return e.suivi; },
     detruire() {

@@ -75,11 +75,17 @@ export function visee(manches, camp = '') {
   const kills = l.filter((x) => x.kill && x.mire != null).map((x) => x.mire), morts = l.filter((x) => !x.kill && x.mire != null).map((x) => x.mire), autres = m.flatMap((x) => x.mires || []);
   if (kills.length < 15) return null;
   const part = (kill) => { const v = l.filter((x) => x.kill === kill && x.vise != null); return v.length >= 10 ? { n: v.length, part: v.filter((x) => x.vise).length / v.length } : null; };
-  return { n: kills.length, toi: deg(mediane(kills)), morts: morts.length >= 10 ? deg(mediane(morts)) : null, autres: autres.length >= 30 ? deg(mediane(autres)) : null, epaule: { kills: part(true), morts: part(false) } };
+  // Balles tirées vers l'ennemi pendant le duel ; une balle au moins pour un kill (0 : la rafale visait à côté, hors cône)
+  const bk = l.filter((x) => x.kill && x.balles).map((x) => x.balles), bm = l.filter((x) => !x.kill && x.balles != null).map((x) => x.balles), e = m.flatMap((x) => x.echanges || []).filter((x) => x[0]);
+  const zero = (t) => t.filter((x) => !x).length / t.length;
+  const balles = bk.length >= 15 ? { n: bk.length, toi: mediane(bk), autres: e.length >= 30 ? mediane(e.map((x) => x[0])) : null } : null;
+  const surpris = bm.length >= 15 ? { n: bm.length, toi: zero(bm), autres: e.length >= 30 ? zero(e.map((x) => x[1])) : null } : null;
+  return { balles, surpris, n: kills.length, toi: deg(mediane(kills)), morts: morts.length >= 10 ? deg(mediane(morts)) : null, autres: autres.length >= 30 ? deg(mediane(autres)) : null, epaule: { kills: part(true), morts: part(false) } };
 }
 export function conseilVisee(v) {
   if (!v) return null;
   if (v.epaule.morts?.n >= 20 && v.epaule.morts.part < 0.45) return `Dans ${Math.round(100 * (1 - v.epaule.morts.part))} % de tes duels perdus, ton arme n'était pas épaulée : vise avant d'ouvrir un angle.`;
+  if (v.surpris?.n >= 25 && v.surpris.autres != null && v.surpris.toi > v.surpris.autres + 0.12) return `Dans ${Math.round(100 * v.surpris.toi)} % de tes morts, tu n'as pas tiré une balle vers ton tueur : drone ou écoute avant d'avancer.`;
   if (v.autres && v.n >= 25 && v.toi > v.autres * 1.25) return 'Ta mire part de plus loin que celle des autres : garde-la à hauteur de tête, là où l\'ennemi va apparaître.';
   if (v.autres && v.n >= 25 && v.toi < v.autres * 0.8) return 'Très bon placement : ta mire est déjà presque sur l\'ennemi avant le duel.';
   return null;

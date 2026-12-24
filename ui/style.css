@@ -1540,3 +1540,6 @@ button.r6-saison { cursor: pointer; } button.r6-saison:hover:not(:disabled) { ba
 .tk-cible .toi { --c: var(--accent-clair); } .tk-cible .autres { --c: #9a9da6; } .tk-cible .morts { --c: var(--rouge); }
 .tk-cible svg > .toi, .tk-cible svg > .autres, .tk-cible svg > .morts { fill: var(--c); stroke: var(--fond, #1b1c1f); stroke-width: 2; stroke-dasharray: none; }
 .tk-sous { display: block; margin-bottom: 8px; color: var(--discret); font-size: 12px; }
+.tk-minis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+.tk-mini { padding: 10px 13px; border-radius: 10px; background: rgba(255, 255, 255, .035); } .tk-mini b { display: block; font-size: 20px; line-height: 1.25; } .tk-mini span { font-size: 13px; } .tk-mini small { display: block; margin-top: 2px; color: var(--discret); font-size: 12px; }
+.rv-son .croix { display: none; } .rv-son.muet .croix { display: inline; } .rv-son.muet .ondes { display: none; } .rv-son.muet { color: var(--discret); }
