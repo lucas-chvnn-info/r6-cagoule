@@ -2183,6 +2183,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.31.0': [
+    { icone: 'cube', titre: 'À travers ses yeux', texte: 'Dans une partie en 3D, clique sur un joueur : tu revois son round comme si tu étais lui. Échap pour revenir au-dessus.' },
+    { icone: 'duo', titre: 'De vrais opérateurs', texte: 'Les pions sont remplacés par des personnages armés, et les morts restent au sol.' },
+  ],
   '1.30.0': [
     { icone: 'clips', titre: 'Kills à leur place', texte: 'L’app lit le chrono du jeu dans la vidéo : chaque repère tombe sur le bon moment.' },
     { icone: 'sauvegarde', titre: 'Anciens clips recalés', texte: 'Tes clips R6 déjà enregistrés sont corrigés tout seuls, hors partie.' },

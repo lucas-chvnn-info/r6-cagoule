@@ -1005,6 +1005,7 @@ pub struct CoupPlace {
     pub tireur: String,
     pub victime: String,
     pub degats: u32,
+    pub tete: bool,
 }
 
 /// La manche vue du dessus : trajets des joueurs, gadgets et morts, sur le temps de jeu écoulé (préparation comprise)
@@ -1096,7 +1097,7 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
         .collect();
     let morts = m.kills.iter().map(|k| MortPlace { t: (k.t * 100.0).round() / 100.0, tueur: k.tueur.clone(), victime: k.victime.clone(), headshot: k.headshot }).collect();
     let coups = bilan
-        .map(|x| x.coups.iter().filter_map(|c| Some(CoupPlace { t: (ecoule_a(&h, c.tick)? * 100.0).round() / 100.0, tireur: c.tireur.clone()?, victime: c.victime.clone(), degats: c.degats })).collect())
+        .map(|x| x.coups.iter().filter_map(|c| Some(CoupPlace { t: (ecoule_precis(&h, c.tick)? * 100.0).round() / 100.0, tireur: c.tireur.clone()?, victime: c.victime.clone(), degats: c.degats, tete: c.tete > 0 })).collect())
         .unwrap_or_default();
     // Le kill qui finit la manche tombe juste après la dernière seconde du chrono : il doit rester visible
     let duree = m.kills.iter().map(|k| k.t.ceil() as u32 + 1).max().unwrap_or(0).max(m.ecoule_fin).min(m.ecoule_fin + 2);
