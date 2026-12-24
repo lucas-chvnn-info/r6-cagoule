@@ -2,6 +2,7 @@
 // Données : cartes/<map>.json (v3) et cartes/<map>-<n>.avif (0 = extérieur, 1… = étages du bas vers le haut), -mini.webp pour les vignettes.
 
 import { traversees } from './passages.js';
+import { creerVision } from './vision.js';
 
 export const HAUTEUR_MUR = 1.5;
 
@@ -429,5 +430,6 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
     }
     return l1;
   };
-  return { place, trous, niveaux: niveaux.map((n) => n.z), rdc, emprises: niveaux.map((n) => n.emprise), dessiner, detruire() { vivant = false; } };
+  const vision = creerVision(niveaux.map((n) => ({ zone: n.zone, murs: n.masques[0], cassables: n.masques[1] })), plan);
+  return { place, trous, vision, niveaux: niveaux.map((n) => n.z), rdc, emprises: niveaux.map((n) => n.emprise), dessiner, detruire() { vivant = false; } };
 }

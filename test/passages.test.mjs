@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { traversees } from '../ui/passages.js';
 import { trousDe } from '../ui/carte3d.js';
+import { creerVision } from '../ui/vision.js';
 
 // 20 × 20 m, une case tous les 10 cm, un mur plein à y = 0 de x = -6 à x = 6
 const l = 200, h = 200, plan = { zone: [-10, -10, 20, 20], l, h }, mur = () => { const m = new Uint8Array(l * h); for (let j = 99; j <= 101; j++) for (let i = 40; i < 160; i++) m[j * l + i] = 1; return m; };
@@ -26,4 +27,10 @@ test('mur plein : porte ouverte depuis le début, sans trace de brûlé ; mur ca
   assert.ok(Math.abs(porte.dx) > 0.99);
   assert.ok(trou.t > 9.5 && trou.t < 10.8);
   assert.equal(trou.brut, 1);
+});
+test('champ de vision : arrêté par un mur, libre à travers un trou', () => {
+  const voir = creerVision(plein, plan), haut = Math.PI / 2;
+  assert.ok(Math.abs(voir(0, 1, -3, haut, 9) - 2.9) < 0.2);
+  assert.equal(voir(0, 1, -3, -haut, 5), 5);
+  assert.equal(voir(0, 1, -3, haut, 9, [{ etage: 0, x: 1, y: 0, dx: 1, dy: 0, demi: 0.5 }]), 9);
 });

@@ -2258,6 +2258,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.36.0': [
+    { icone: 'recherche', titre: 'De vrais champs de vision', texte: 'En 3D, le regard de chaque joueur s’arrête aux murs et passe par les portes et les trous.' },
+    { icone: 'cube', titre: 'Fortress au complet', texte: 'Son rez-de-chaussée manquait : il est là, avec ses murs cassables.' },
+  ],
   '1.35.0': [
     { icone: 'cube', titre: 'Chacun à sa place', texte: 'Les 14 maps 3D sont recalées étage par étage : fini les joueurs dans les murs ou dans la mauvaise pièce.' },
     { icone: 'recherche', titre: 'Les portes manquantes', texte: 'Plus de 270 portes bouchées sur les plans sont ouvertes, et un mur traversé pendant la manche s’ouvre aussi.' },

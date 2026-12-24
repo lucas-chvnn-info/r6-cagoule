@@ -525,6 +525,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     const tri = [];
     const quad = (a, b, c, d, k, ka = k) => { for (const [p, q] of [[a, k], [b, ka], [c, ka], [a, k], [c, ka], [d, k]]) tri.push(...p, ...q); };
     const ruban = (a, b, l, k, ka) => { const u = norme([b[1] - a[1], a[0] - b[0], 0]).map((x) => x * l); quad([a[0] - u[0], a[1] - u[1], a[2]], [b[0] - u[0], b[1] - u[1], b[2]], [b[0] + u[0], b[1] + u[1], b[2]], [a[0] + u[0], a[1] + u[1], a[2]], k, ka); };
+    const percesIci = ouverts();
     joueurs.forEach((j, i) => {
       const s = etats[i], c = COULEURS[j.camp];
       if (!s || s.x == null || (vueYeux && i === iYeux)) return;
@@ -547,10 +548,13 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
           avant = pt;
         }
         if (s.r >= 0 && !s.age) {
-          const z = leve(s.z / 10) + 0.05, o = [s.x / 10, s.y / 10, z], R = 5.5;
-          for (let k = 0; k < 8; k++) {
-            const a = ((s.r - 32 + k * 8) * Math.PI) / 180, b = ((s.r - 24 + k * 8) * Math.PI) / 180;
-            tri.push(...o, ...c, 0.3 * v, o[0] + Math.cos(a) * R, o[1] + Math.sin(a) * R, z, ...c, 0, o[0] + Math.cos(b) * R, o[1] + Math.sin(b) * R, z, ...c, 0);
+          // Champ de vision, arrêté par les murs ; plus loin pour le joueur suivi
+          const z = leve(s.z / 10) + 0.05, o = [s.x / 10, s.y / 10, z], R = !vraie ? 5.5 : e.suivi === j.pseudo ? 16 : 9, fort = 0.32 * v, N = vraie ? 36 : 8, etage = etageDe(s.z / 10);
+          let avant = null;
+          for (let k = 0; k <= N; k++) {
+            const a = ((s.r - 34 + (k * 68) / N) * Math.PI) / 180, d = vraie ? vraie.vision(etage, o[0], o[1], a, R, percesIci) : R, pt = [o[0] + Math.cos(a) * d, o[1] + Math.sin(a) * d, z, ...c, fort * (1 - d / R)];
+            if (avant) tri.push(...o, ...c, fort, ...avant, ...pt);
+            avant = pt;
           }
         }
       } else {
