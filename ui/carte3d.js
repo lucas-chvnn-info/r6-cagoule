@@ -199,7 +199,7 @@ void main(){ float brule = 0.;
    matiere *= 1. - .5 * smoothstep(.022 + w, .0, abs(y - .13)) - .35 * smoothstep(.02 + w, .0, abs(y - haut + .12));
   }
   float s_ = (fract(u / 3.4) - .5) * 3.4, dy = y - 1.95, cone = exp(-s_ * s_ / (.1 + dy * dy * .55)) * exp(-abs(dy) * .75);
-  lumiere = mix(vec3(dot(lumiere, vec3(.3, .59, .11))), lumiere, .5) * (1.02 + .2 * smoothstep(.1, haut * .9, y)) + vec3(.95, .8, .58) * cone * .55 * piece;
+  lumiere = mix(vec3(dot(lumiere, vec3(.3, .59, .11))), lumiere, .35); lumiere = mix(vec3(.5), lumiere, .42) * (1.02 + .2 * smoothstep(.1, haut * .9, y)) + vec3(.95, .8, .58) * cone * .55 * piece;
  }
  matiere *= 1. - .8 * brule;
  vec3 fin = matiere * lumiere * mix(.8, 1.12, s) * mix(pres > .5 ? .78 : .62, 1.05, smoothstep(0., .85, k)); o = vec4(pres > .5 ? ton(fin * 1.12) : fin, a); }`;
@@ -558,7 +558,7 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
         dessus(HAUTEUR_MUR, [0, 1, 0, 0], CASSABLE[1], 1, grands);
       }
       if (!n.fenetres.n) return;
-      dessus(appui, [0, 0, 0, 1], MUR[1], 1);
+      dessus(appui, [0, 0, 0, 1], dedans ? (bas || ton).map((x) => x * 0.62) : MUR[1], 1);
       // Vitres : en dernier, sans cacher ce qu'il y a derrière
       gl.depthMask(false);
       gl.useProgram(pBloc.p);
