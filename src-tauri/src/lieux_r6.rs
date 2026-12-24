@@ -62,6 +62,9 @@ pub struct TirsArme {
     pub tirs: u32,
     pub touches: u32,
     pub degats: u32,
+    /// Arme secondaire (deuxième emplacement)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub secondaire: bool,
 }
 
 /// Ce que tu as fait avec chacune de tes armes
@@ -72,7 +75,7 @@ pub fn mes_armes(v: &crate::degats_r6::Vue) -> Vec<TirsArme> {
     for (k, nom) in moi.armes.iter().enumerate() {
         let (Some(nom), tirs) = (nom, moi.f.chunks_exact(2).filter(|x| x[1] == k as i32).count() as u32) else { continue };
         if tirs > 0 {
-            l.push(TirsArme { nom: nom.to_string(), tirs, touches: 0, degats: 0 });
+            l.push(TirsArme { nom: nom.to_string(), tirs, touches: 0, degats: 0, secondaire: k == 1 });
         }
     }
     for c in v.coups.iter().filter(|c| c.par.is_none() && c.tireur == moi.pseudo && adverse(&c.victime)) {
@@ -129,8 +132,8 @@ pub struct MancheLieux {
     pub lu: u8,
 }
 
-/// 3 : kills et morts à leur vraie seconde (une victime sur trois était notée en retard) ; 4 : placement de la mire ; 5 : balles tirées ; 6 : flicks et balles uniques ; 7 : kills et morts par un gadget ; 8 : armes
-const LU: u8 = 8;
+/// 3 : kills et morts à leur vraie seconde (une victime sur trois était notée en retard) ; 4 : placement de la mire ; 5 : balles tirées ; 6 : flicks et balles uniques ; 7 : kills et morts par un gadget ; 8 : armes ; 9 : arme principale ou secondaire
+const LU: u8 = 9;
 
 /// Ce que tu as apporté à la manche, comme dans les outils des équipes pro
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]

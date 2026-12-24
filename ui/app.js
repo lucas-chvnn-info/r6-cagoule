@@ -16,7 +16,7 @@ import { creerChaleur, pointsDe, resumer } from './chaleur.js';
 import { NIVEAUX, calculer, comparer, resumerR6 } from './trophees.js';
 import { creerTrophees3d } from './trophees3d.js';
 import { detailKill, exploit } from './exploit.js';
-import { mesArmes, conseilArmes, visee, conseilVisee, impact, conseilImpact, conseilTemps, conseilDuels, duels, parTemps } from './impact.js';
+import { mesArmes, armesParAgent, conseilArmes, visee, conseilVisee, impact, conseilImpact, conseilTemps, conseilDuels, duels, parTemps } from './impact.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -2215,6 +2215,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.82.0': [
+    { icone: 'recherche', titre: 'Quelle arme prendre', texte: 'Pour chaque agent joué avec plusieurs armes : tes dégâts par manche avec chacune, et celle qui te réussit le mieux.' },
+  ],
   '1.81.0': [
     { icone: 'recherche', titre: 'Les vrais logos des Champions classés', texte: 'Le numéro dans sa bande noire, comme dans le jeu : un logo pour le Ranked 3.0, un pour les saisons d’avant.' },
   ],
@@ -2970,7 +2973,7 @@ function afficherImpact(manches) {
   if (duel) $('#r6-duels').innerHTML = duelsHtml(duel, conseilDuels(duel));
   const armes = mesArmes(manches, campImpact);
   $('#r6-armes').hidden = !armes;
-  if (armes) $('#r6-armes').innerHTML = armesHtml(armes, conseilArmes(armes));
+  if (armes) $('#r6-armes').innerHTML = armesHtml(armes, conseilArmes(armes), armesParAgent(manches, campImpact));
   const mire = visee(manches, campImpact);
   $('#r6-visee').hidden = !mire;
   if (mire) $('#r6-visee').innerHTML = viseeHtml(mire, conseilVisee(mire));

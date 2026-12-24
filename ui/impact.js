@@ -117,6 +117,33 @@ export function mesArmes(manches, camp = '') {
   if (armes.reduce((t, a) => t + a.kills + a.morts, 0) < 10) return null;
   return { armes, elles: Object.entries(elles).sort((a, b) => b[1] - a[1]), morts, recharge };
 }
+/** Pour chaque agent joué avec plusieurs armes au choix : laquelle te réussit. Les secondaires ne comptent pas ; deux armes tirées dans la même manche (manches lues
+ *  avant ce détail) ne sont pas un choix. `mieux` seulement avec 8 manches de chaque et 20 % de dégâts d'écart, kills d'accord. */
+export function armesParAgent(manches, camp = '') {
+  const agents = {};
+  for (const m of manches) {
+    if (!m.operateur || !m.armes?.length || (camp && m.attaque !== (camp === 'attaque'))) continue;
+    const a = (agents[m.operateur] ||= { armes: {}, ensemble: new Set() });
+    for (const x of m.armes.filter((z) => !z.secondaire)) {
+      const y = (a.armes[x.nom] ||= { nom: x.nom, manches: 0, kills: 0, degats: 0 });
+      y.manches++; y.degats += x.degats;
+      y.kills += m.lieux.filter((k) => k.kill && k.arme === x.nom).length;
+      for (const z of m.armes) if (z !== x) a.ensemble.add(`${x.nom}|${z.nom}`);
+    }
+  }
+  const l = [];
+  for (const [operateur, a] of Object.entries(agents)) {
+    const toutes = Object.values(a.armes).filter((x) => x.manches >= 3).sort((x, y) => y.manches - x.manches), choix = [];
+    for (const x of toutes) if (choix.every((y) => !a.ensemble.has(`${x.nom}|${y.nom}`))) choix.push(x);
+    if (choix.length < 2) continue;
+    const d = (x) => x.degats / x.manches, k = (x) => x.kills / x.manches;
+    const surs = choix.filter((x) => x.manches >= 8).sort((x, y) => d(y) - d(x));
+    const mieux = surs.length > 1 && d(surs[0]) >= 1.2 * d(surs[1]) && k(surs[0]) >= k(surs[1]) ? surs[0].nom : null;
+    l.push({ operateur, manches: choix.reduce((t, x) => t + x.manches, 0), armes: choix.sort((x, y) => d(y) - d(x)), mieux });
+  }
+  return l.sort((a, b) => !!b.mieux - !!a.mieux || b.manches - a.manches);
+}
+
 export function conseilArmes(a) {
   if (!a) return null;
   if (a.recharge >= 5 && a.recharge / a.morts >= 0.12) return `Tu es mort ${a.recharge} fois en rechargeant : mets-toi à couvert avant, ou sors ton arme secondaire.`;

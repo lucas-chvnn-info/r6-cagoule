@@ -1410,3 +1410,8 @@ button.r6-saison { cursor: pointer; } button.r6-saison:hover:not(:disabled) { ba
 
 .logo-place { position: relative; display: inline-block; line-height: 0; } .logo-place b { position: absolute; left: 50%; top: 61%; transform: translate(-50%, -50%); color: #fff; line-height: 1; font-family: Bahnschrift, "Arial Narrow", "Segoe UI", sans-serif; font-stretch: condensed; font-weight: 700; font-variant-numeric: tabular-nums; } .logo-place.r3 b { top: 42.5%; }
 .legende { color: #f5d36c; font-weight: 700; white-space: nowrap; }
+.tk-choix-titre { margin: 18px 0 8px; font-size: 14px; }
+.tk-choix { display: grid; gap: 8px; } .tk-choix > div { display: grid; grid-template-columns: 34px repeat(3, minmax(0, 1fr)); gap: 8px; align-items: center; } .tk-choix .op { width: 32px; height: 32px; }
+.tk-choix span { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 6px 10px; border-radius: 8px; background: var(--fond); border: 1px solid transparent; } .tk-choix span strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; } .tk-choix span small { grid-column: 1 / -1; color: var(--discret); font-size: 11.5px; }
+.tk-choix .mieux { border-color: var(--accent); } .tk-choix .mieux b { color: var(--accent); }
+.tk-choix em { font-style: normal; font-weight: 400; font-size: 11.5px; color: var(--discret); }

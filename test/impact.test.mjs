@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mesArmes, conseilArmes, conseilVisee, visee, conseilDuels, duels, impact, conseilImpact, conseilTemps, nomTranche, parTemps } from '../ui/impact.js';
+import { mesArmes, armesParAgent, conseilArmes, conseilVisee, visee, conseilDuels, duels, impact, conseilImpact, conseilTemps, nomTranche, parTemps } from '../ui/impact.js';
 import { viseeHtml } from '../ui/tracker-vues.js';
 
 const m = (f, attaque = true) => ({ attaque, lieux: [], faits: { gagnee: false, kills: 0, mort: true, premier: null, vengee: false, venges: 0, clutch: null, ...f } });
@@ -95,4 +95,13 @@ test('tes armes : kills et morts par arme, ce qui te tue, morts en rechargeant',
   assert.equal(mesArmes(l, 'defense'), null);
   // Manches lues avant que l'arme soit connue : rien
   assert.equal(mesArmes([{ attaque: true, lieux: Array.from({ length: 20 }, () => ({ kill: true })) }]), null);
+});
+
+test('quelle arme prendre : seulement de vrais choix, et un avis avec assez de manches', () => {
+  const m = (operateur, armes, kills = 0) => ({ operateur, attaque: true, armes: armes.map(([nom, degats]) => ({ nom, tirs: 10, touches: 2, degats })), lieux: Array.from({ length: kills }, () => ({ kill: true, arme: armes[0][0] })) });
+  const n = (k, f) => Array.from({ length: k }, f);
+  const l = [...n(9, () => m('Ash', [['R4-C', 90], ['M45', 10]], 1)), ...n(8, () => m('Ash', [['G36C', 50]])), ...n(9, () => m('Ace', [['AK-12', 80]], 1)), ...n(4, () => m('Ace', [['M1014', 20]])), ...n(9, () => m('Doc', [['MP5', 60]])), ...n(9, () => { const x = m('Doc', [['Bailiff 410', 90]]); x.armes[0].secondaire = true; return x; })];
+  const r = armesParAgent(l);
+  assert.deepEqual(r.map((x) => [x.operateur, x.armes.map((a) => a.nom), x.mieux]), [['Ash', ['R4-C', 'G36C'], 'R4-C'], ['Ace', ['AK-12', 'M1014'], null]]);
+  assert.deepEqual(armesParAgent(l, 'defense'), []);
 });
