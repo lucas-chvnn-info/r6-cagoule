@@ -8,6 +8,7 @@ import { ouvrirRevoir } from './revoir3d.js';
 import { clipsDe, contreOperateurs, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
 import { MODES } from './tableau-calculs.js';
 import { choisir, nomSaison, profilHtml, saisonEnCours, saisonsDe, saisonsHtml } from './profil.js';
+import { genreClip, parFrequence, parJour } from './clips-jours.js';
 import { viseeHtml, calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, duelsHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
 import { aRevoir, completer, fusionner, filtrer, issue as issuePartie } from './parties.js';
@@ -512,7 +513,7 @@ function afficherClipsTableau(liste) {
   $('#tb-clips-resume').textContent = semaineClips.length ? `${semaineClips.length} cette semaine${multi.length ? ' · ' + multi.map(([g, n]) => `${n} ${g}`).join(' · ') : ''}` : '';
   accueil.clipsRecents = recents.slice(0, 8);
   $('#tb-clips').innerHTML = recents.length
-    ? accueil.clipsRecents.map((c, i) => `<button class="tb-clip" data-i="${i}" title="${esc(c.nom)}"${c.miniature ? ` style="background-image:url('${esc(c.miniature)}')"` : ''}>${genreClip(c) ? `<b>${genreClip(c)}</b>` : ''}<span>${esc(c.nom)}</span></button>`).join('')
+    ? accueil.clipsRecents.map((c, i) => `<button class="tb-clip" data-i="${i}" title="${esc(c.nom)}"${c.miniature ? ` style="background-image:url('${esc(c.miniature)}')"` : ''}>${genreClip(c) ? `<b>${genreClip(c)}</b>` : ''}<span>${esc(nomCourt(c))}</span></button>`).join('')
     : `<p class="tb-vide">${reglages?.clips ? 'Pas encore de clip : en jeu, appuie sur ' + esc(reglages.clips_touche?.nom || 'F8') + '.' : 'Active l\'enregistrement pour garder tes meilleurs moments.'}</p>`;
 }
 $('#tb-clips').addEventListener('click', (e) => {
@@ -717,49 +718,27 @@ function afficherClips() {
   document.querySelectorAll('#clips-filtres button').forEach((b) => b.classList.toggle('actif', b.dataset.filtre === vueClips.filtre));
   $('#clips-favoris').classList.toggle('actif', vueClips.favoris);
   $('#clips-favoris').setAttribute('aria-pressed', String(vueClips.favoris));
+  // Un onglet par jeu, seulement s'il y en a plusieurs
+  const jeux = parFrequence(clipsListe.map((c) => c.jeu));
+  if (jeux.length < 2 || !jeux.some(([j]) => j === vueClips.jeu)) vueClips.jeu = null;
   remplirMenus(clipsListe.filter((c) => !vueClips.jeu || c.jeu === vueClips.jeu));
-  // Accueil de la galerie : un dossier par jeu (sauf pendant une recherche ou un filtre)
-  if (!vueClips.jeu && !recherche && !vueClips.filtre && !vueClips.carte && !vueClips.operateur && !vueClips.favoris) {
-    $('#clips-fil').innerHTML = `<strong>Tous les jeux</strong><span class="discret">${clipsListe.length} clip${clipsListe.length > 1 ? 's' : ''}</span>`;
-    const jeux = [...new Set(clipsListe.map((c) => c.jeu))];
-    jeux.forEach((jeu, i) => grille.append(dossierJeu(jeu, clipsListe.filter((c) => c.jeu === jeu), i)));
-    return;
-  }
-  const visibles = clipsListe.filter((c) => (!vueClips.jeu || c.jeu === vueClips.jeu) && filtres(c));
-  $('#clips-fil').innerHTML = `<button class="petit discret-btn" data-retour>← Tous les jeux</button><strong>${esc(vueClips.jeu || (vueClips.favoris ? 'Favoris' : 'Résultats'))}</strong><span class="discret">${visibles.length} clip${visibles.length > 1 ? 's' : ''}</span>`;
+  const visibles = clipsListe.filter((c) => (!vueClips.jeu || c.jeu === vueClips.jeu) && filtres(c)).sort((x, y) => y.date - x.date);
+  const onglet = (jeu, nom, n) => `<button class="${vueClips.jeu === jeu ? 'actif' : ''}" data-jeu="${esc(jeu || '')}" role="tab" aria-selected="${vueClips.jeu === jeu}">${esc(nom)} <small>${n}</small></button>`;
+  $('#clips-fil').innerHTML = jeux.length > 1
+    ? `<div class="onglets-r6" role="tablist">${onglet(null, 'Tous', clipsListe.length)}${jeux.map(([j, n]) => onglet(j, j, n)).join('')}</div>`
+    : `<strong>${visibles.length} clip${visibles.length > 1 ? 's' : ''}</strong>`;
   if (!visibles.length) {
     grille.innerHTML = `<div class="clips-vide"><span>${vueClips.favoris && !clipsListe.some((c) => c.favori) ? 'Pas encore de favori : clique sur le cœur d\'un clip.' : 'Aucun clip ne correspond.'}</span></div>`;
     return;
   }
-  visibles.forEach((c, i) => grille.append(tuileClip(c, i)));
-}
-
-/** Type de multi-kill d'après le nom du clip (« 3K · Ace · … ») */
-const genreClip = (c) => c.nom.match(/^(2K|3K|4K|ACE)\b/)?.[1] || '';
-
-/** Dossier d'un jeu : image du jeu (ou de son dernier clip) et nombre de clips */
-function dossierJeu(jeu, clips, i) {
-  const tuile = document.createElement('button');
-  tuile.className = 'dossier-jeu';
-  tuile.style.animationDelay = `${Math.min(i, 12) * 50}ms`;
-  const v = vignettes.get(jeu);
-  const image = v?.image && v.genre !== 'icone' ? v.image : clips.find((c) => c.miniature)?.miniature;
-  const fond = document.createElement('span');
-  fond.className = 'dossier-image';
-  if (image) fond.style.backgroundImage = `url("${image}")`;
-  const multi = ['ACE', '4K', '3K', '2K'].map((g) => [g, clips.filter((c) => genreClip(c) === g).length]).filter(([, n]) => n);
-  const aimes = clips.filter((c) => c.favori).length;
-  if (aimes) multi.unshift(['♥', aimes]);
-  const pied = document.createElement('span');
-  pied.className = 'dossier-pied';
-  pied.innerHTML = `<strong></strong><small>${clips.length} clip${clips.length > 1 ? 's' : ''}${multi.length ? ' · ' + multi.map(([g, n]) => `${n} ${g}`).join(' · ') : ''}</small>`;
-  pied.querySelector('strong').textContent = jeu;
-  tuile.append(fond, pied);
-  tuile.addEventListener('click', () => {
-    vueClips.jeu = jeu;
-    afficherClips();
-  });
-  return tuile;
+  // Rangés par jour, le plus récent en premier
+  let i = 0;
+  for (const j of parJour(visibles)) {
+    const titre = document.createElement('h2');
+    titre.className = 'clips-jour';
+    titre.innerHTML = `${esc(j.nom)}<small>${j.resume}</small>`;
+    grille.append(titre, ...j.clips.map((c) => tuileClip(c, i++)));
+  }
 }
 
 const COEUR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.2-9.4C1.6 7.6 3.9 4.5 7.2 4.5c2 0 3.7 1.1 4.8 2.8 1.1-1.7 2.8-2.8 4.8-2.8 3.3 0 5.6 3.1 4.4 6.6-1.7 4.8-9.2 9.4-9.2 9.4z"/></svg>';
@@ -768,13 +747,15 @@ function tuileClip(c, i) {
   const tuile = document.createElement('div');
   tuile.className = 'clip';
   tuile.style.animationDelay = `${Math.min(i, 12) * 40}ms`;
+  // Clip auto de R6 : multi-kill en badge, opérateur et map en titre, compte en dessous
+  const genre = c.nom.match(/^(2K|3K|4K|ACE|Flick \d+°|Tir parfait) · /)?.[1], de = genre ? detailsClip(c) : {}, titre = [de.operateur, de.carte].filter(Boolean).join(' · ');
   const visuel = document.createElement('button');
   visuel.className = 'clip-visuel';
   visuel.title = 'Regarder et monter';
   if (c.miniature) visuel.style.backgroundImage = `url("${c.miniature}")`;
   const compte = (g) => c.marqueurs.filter((m) => m.genre === g).length;
   const resume = [['kill', compte('kill')], ['ko', compte('ko')], ['mort', compte('mort')]].filter(([, n]) => n);
-  visuel.innerHTML = `<span class="clip-lecture">${JOUER}</span>${
+  visuel.innerHTML = `${titre ? `<span class="clip-genre${genre === 'ACE' ? ' ace' : ''}">${esc(genre)}</span>` : ''}<span class="clip-lecture">${JOUER}</span>${
     resume.length
       ? `<span class="clip-reperes">${resume.map(([g, n]) => `<span class="pastille-repere ${g}" title="${n} ${NOMS_REPERES[g]}${n > 1 && g !== 'ko' ? 's' : ''}">${n}</span>`).join('')}</span>`
       : ''
@@ -807,13 +788,14 @@ function tuileClip(c, i) {
   pied.className = 'clip-pied';
   const textes = document.createElement('div');
   const nom = document.createElement('strong');
-  nom.textContent = c.nom;
+  nom.textContent = titre || c.nom;
   nom.title = c.nom;
   const infos = document.createElement('small');
   const d = new Date(c.date * 1000);
-  // Dans le dossier d'un jeu, son nom est déjà en haut : pas besoin de le répéter sur chaque clip
-  infos.textContent = `${vueClips.jeu ? '' : `${c.jeu} · `}${d.toLocaleDateString('fr-CH', { day: '2-digit', month: '2-digit' })} ${d.toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' })} · ${taillePetite(c.octets)}`;
+  // Le jour est au-dessus ; le jeu ne compte que s'il y en a plusieurs à l'écran
+  infos.textContent = `${titre ? `${c.nom.split(' · ').at(-1)} · ` : vueClips.jeu || clipsListe.every((x) => x.jeu === c.jeu) ? '' : `${c.jeu} · `}${d.toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' })} · ${taillePetite(c.octets)}`;
   textes.append(nom, infos);
+  if (de.operateur) pied.insertAdjacentHTML('beforeend', icone(de.operateur));
   const suppr = document.createElement('button');
   suppr.className = 'petit discret-btn clip-suppr';
   suppr.title = 'Supprimer';
@@ -833,7 +815,10 @@ function tuileClip(c, i) {
     await partagerClip(c, partager);
     partager.classList.toggle('actif', !!c.lien);
   });
-  pied.append(textes, partager, suppr);
+  const actions = document.createElement('div');
+  actions.className = 'clip-actions';
+  actions.append(partager, suppr);
+  pied.append(textes, actions);
   tuile.append(visuel, pied);
   return tuile;
 }
@@ -925,6 +910,9 @@ function detailsClip(c) {
   return { carte, operateur };
 }
 
+/** « Doc · Oregon » pour un clip auto, sinon son nom */
+const nomCourt = (c) => { const d = detailsClip(c); return [d.operateur, d.carte].filter(Boolean).join(' · ') || c.nom; };
+
 /** Menus Carte / Opérateur : remplis avec ce qu'il y a dans les clips (du jeu ouvert), les plus fréquents d'abord */
 function remplirMenus(clips) {
   for (const [cle, id, tous] of [['carte', '#clips-carte', 'Toutes les cartes'], ['operateur', '#clips-operateur', 'Tous les opérateurs']]) {
@@ -963,9 +951,9 @@ $('#clips-filtres').addEventListener('click', (e) => {
   afficherClips();
 });
 $('#clips-fil').addEventListener('click', (e) => {
-  if (!e.target.closest('[data-retour]')) return;
-  Object.assign(vueClips, { jeu: null, filtre: '', recherche: '', carte: '', operateur: '', favoris: false });
-  $('#clips-recherche').value = '';
+  const b = e.target.closest('[data-jeu]');
+  if (!b) return;
+  vueClips.jeu = b.dataset.jeu || null;
   afficherClips();
 });
 
@@ -2264,6 +2252,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.65.0': [
+    { icone: 'clips', titre: 'Tes clips, tout de suite', texte: 'Plus de dossiers à ouvrir : ils sont rangés par jour, avec l’opérateur et la map.' },
+  ],
   '1.64.0': [
     { icone: 'courbe', titre: 'Tué par quoi ?', texte: 'C4, piège, gaz, grenade : le gadget s’affiche dans les kills en 3D, dans tes clips et dans « Mes morts ».' },
     { icone: 'courbe', titre: 'Kills et morts au gadget', texte: 'Tracker → Tes duels : comptés à part. Ils ne faussent plus tes duels ni ta visée.' },
@@ -2846,7 +2837,7 @@ $('#r6-operateurs').addEventListener('click', (e) => {
 /** Clips de la partie ouverte dans l'historique */
 function clipsHtml(p) {
   tk.clips = clipsDe(p, tk.toutes, clipsListe.length ? clipsListe : tk.clipsTous || []);
-  return tk.clips.length ? `<h3>Tes clips</h3><div class="tb-clips-grille">${tk.clips.map((c, i) => `<button class="tb-clip" data-clip="${i}" title="${esc(c.nom)}"${c.miniature ? ` style="background-image:url('${esc(c.miniature)}')"` : ''}>${genreClip(c) ? `<b>${genreClip(c)}</b>` : ''}<span>${esc(c.nom)}</span></button>`).join('')}</div>` : '';
+  return tk.clips.length ? `<h3>Tes clips</h3><div class="tb-clips-grille">${tk.clips.map((c, i) => `<button class="tb-clip" data-clip="${i}" title="${esc(c.nom)}"${c.miniature ? ` style="background-image:url('${esc(c.miniature)}')"` : ''}>${genreClip(c) ? `<b>${genreClip(c)}</b>` : ''}<span>${esc(nomCourt(c))}</span></button>`).join('')}</div>` : '';
 }
 async function afficherHistorique(c, demande) {
   const histo = $('#r6-historique'), parties = tk.parties.slice(0, tk.vues), message = $('#r6-message');

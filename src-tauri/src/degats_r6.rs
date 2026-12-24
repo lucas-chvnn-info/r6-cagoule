@@ -418,12 +418,12 @@ fn gadgets(f: &Flux, tr: &HashMap<u32, Trace>, m: &crate::replays_r6::Manche, co
             unique.push(g);
         }
     }
-    // Une grenade qui finit sans exploser près d'un ADS ou d'un Mag-NET a été interceptée (11 fragmentations sur 12) ; ailleurs, elle a explosé
-    let defenses: Vec<(u32, [i32; 3])> = unique.iter().filter(|g| matches!(g.nom, "ADS" | "Mag-NET")).map(|g| (g.tick, g.fin)).collect();
+    // Une grenade qui finit sans exploser près d'un ADS ou d'un Mag-NET encore en place a été interceptée (11 fragmentations sur 12) ; ailleurs, elle a explosé
+    let fin_de = |g: &GadgetVu| tr.get(&g.objet)?.fins.iter().copied().find(|x| *x >= g.vol.dernier.unwrap_or(g.tick));
+    let defenses: Vec<(u32, u32, [i32; 3])> = unique.iter().filter(|g| matches!(g.nom, "ADS" | "Mag-NET")).map(|g| (g.tick, fin_de(g).unwrap_or(u32::MAX), g.fin)).collect();
     for g in unique.iter_mut() {
-        let depuis = g.vol.dernier.unwrap_or(g.tick);
-        g.arret = tr.get(&g.objet).and_then(|t| t.fins.iter().find(|x| **x >= depuis)).map(|&x| {
-            let intercepte = || defenses.iter().any(|(t, q)| *t < x && (0..3).map(|i| f64::from(q[i] - g.fin[i]).powi(2)).sum::<f64>() < 3600.0);
+        g.arret = fin_de(g).map(|x| {
+            let intercepte = || defenses.iter().any(|(de, a, q)| (*de..=a.saturating_add(20)).contains(&x) && (0..3).map(|i| f64::from(q[i] - g.fin[i]).powi(2)).sum::<f64>() < 3600.0);
             (x, explose(f, g.nom, x) || (GRENADES.contains(&g.nom) && !intercepte()))
         });
     }

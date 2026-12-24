@@ -667,8 +667,10 @@ main { position: relative; }
 }
 .clip-lecture svg { width: 22px; height: 22px; fill: #fff; margin-left: 3px; }
 .clip:hover .clip-lecture, .clip-visuel:focus-visible .clip-lecture { opacity: 1; transform: none; }
-.clip-pied { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
-.clip-pied > div { min-width: 0; flex: 1; }
+.clip-actions { position: absolute; right: 8px; bottom: 100%; margin-bottom: 8px; display: flex; gap: 6px; }
+.clip-actions button { height: 28px; min-width: 30px; padding: 0 7px; border-radius: 8px; background: rgba(12, 14, 20, .82); }
+.clip-pied { position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.clip-pied > div:first-of-type { min-width: 0; flex: 1; }
 .clip-pied strong {
   font-size: 13.5px; line-height: 1.3; overflow: hidden; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
@@ -688,6 +690,8 @@ kbd { font: 600 12px/1 inherit; padding: 3px 7px; border-radius: 6px; background
 .chemin-dossier { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texte); font-family: Consolas, monospace; font-size: 12.5px; }
 .chemin-dossier.injoignable { color: var(--orange); }
 .chemin-dossier.injoignable::after { content: " · injoignable"; font-family: inherit; }
+.clip-genre { position: absolute; left: 8px; top: 8px; padding: 3px 10px; border-radius: 99px; background: rgba(12, 14, 20, .82); color: var(--accent-clair); font-size: 12px; font-weight: 700; } .clip-genre.ace { color: #ffc845; }
+.clip-pied .op { width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0; }
 .clip-reperes { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 4px; }
 .pastille-repere { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; backdrop-filter: blur(6px); }
 .pastille-repere.kill { background: rgba(255, 84, 104, .85); }
@@ -750,18 +754,9 @@ kbd { font: 600 12px/1 inherit; padding: 3px 7px; border-radius: 6px; background
 .recherche svg { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: var(--discret); stroke-width: 2; stroke-linecap: round; }
 .recherche input { border: 0; background: none; padding: 8px 0; width: 210px; outline: none; }
 .recherche input:focus { outline: none; }
-.dossier-jeu {
-  position: relative; display: flex; flex-direction: column; padding: 0; text-align: left; overflow: hidden; border-radius: 14px;
-  background: var(--carte); animation: apparition .35s ease both; transition: transform .25s, box-shadow .25s, border-color .25s;
-}
-.dossier-jeu:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 0 24px rgba(47, 111, 237, .3); background: var(--carte); }
-.dossier-image { display: block; aspect-ratio: 16 / 9; background: linear-gradient(135deg, #1b2236, #18191c) center / cover no-repeat; position: relative; }
-.dossier-image::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 50%, rgba(10, 12, 18, .7)); }
-/* Effet « dossier » : deux cartes empilées derrière */
-.dossier-jeu::before { content: ""; position: absolute; inset: 6px 10px auto; height: 10px; border-radius: 10px 10px 0 0; background: rgba(111, 157, 255, .25); z-index: -1; }
-.dossier-pied { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; }
-.dossier-pied strong { font-size: 14.5px; }
-.dossier-pied small { color: var(--discret); font-size: 12px; }
+.clips-jour { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 10px; margin: 12px 0 -4px; font-size: 15px; font-weight: 650; } .clips-jour:first-child { margin-top: 0; }
+.clips-jour small { font-size: 12.5px; font-weight: 500; color: var(--discret); }
+.clips-fil .onglets-r6 { overflow-x: auto; } .clips-fil .onglets-r6 button { white-space: nowrap; } .clips-fil .onglets-r6 small { margin-left: 4px; opacity: .7; font-weight: 500; }
 .clip-pied small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .clips-dossier-edition { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .clips-dossier-edition input { flex: 1; min-width: 260px; font-family: Consolas, monospace; font-size: 13px; }
@@ -1317,7 +1312,7 @@ button.coach-conseil:hover:not(:disabled) { border-color: var(--c); box-shadow: 
 .tr-paliers span { display: block; margin-top: 6px; font-size: 12px; color: var(--discret); font-variant-numeric: tabular-nums; } .tr-paliers .gagne span { color: var(--metal); }
 .tr-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .tr-tuile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 12px 14px; border-radius: 14px; background: var(--carte); border: 1px solid var(--bordure); text-align: center; }
-.tr-tuile img { margin-bottom: 4px; } .tr-tuile small { color: var(--discret); font-variant-numeric: tabular-nums; } .tr-tuile i { width: 100%; margin-top: 8px; }
+.tr-tuile img { margin-bottom: 4px; } .tr-tuile small { margin-bottom: 8px; color: var(--discret); font-variant-numeric: tabular-nums; } .tr-tuile i { width: 100%; margin-top: auto; }
 .tr-tuile[aria-pressed="true"] { border-color: var(--accent-clair); background: var(--accent-fond); }
 nav button.tr-nouveau::before { content: ''; position: absolute; top: 7px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: #f3c552; }
 @media (max-width: 900px) { .tr-hero { grid-template-columns: 1fr; } .tr-fiche { padding: 0 24px 24px; } }
