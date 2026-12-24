@@ -2,6 +2,7 @@ import { lignesSuivi, rediger, suivi } from './diagnostic.js';
 import { resumerSemaine, dessinerSemaineCarte } from './carte-semaine.js';
 import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
+import { tempsDeJeu } from './calage.js';
 import { AVEC_DECOR, creerVue3d, chargerPlan, slug } from './vue3d.js';
 import { ouvrirRevoir } from './revoir3d.js';
 import { clipsDe, contreOperateurs, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
@@ -1244,15 +1245,15 @@ async function chargerFicheR6(c) {
   // Seconde de jeu au début du clip ; pour les fiches d'avant la 3D, retrouvée avec un kill du clip
   const k = (f.kills || []).find((x) => x.t != null && vue.morts.some((m) => m.victime === x.victime));
   const debut = f.debut ?? (k ? vue.morts.find((m) => m.victime === k.victime).t - k.t : null);
-  if (debut == null) return;
-  ed.vue = { vue, debut };
+  if (debut == null || f.coupe) return;
+  ed.vue = { vue, temps: (t) => tempsDeJeu(debut + t, f.pauses) };
   $('#ed-3d-bouton').hidden = false;
   if (localStorage.getItem('clip3d') === '1') ouvrir3dClip();
 }
 
 /* La manche en 3D à côté de la vidéo, au même moment */
 async function ouvrir3dClip() {
-  const { vue, debut } = ed.vue, c = ed.clip;
+  const { vue, temps } = ed.vue, c = ed.clip;
   const plan = await chargerPlan(vue.map, vue);
   if (ed.clip !== c || ed.v3) return;
   const zone = $('#ed-3d');
@@ -1260,7 +1261,7 @@ async function ouvrir3dClip() {
   $('#ed-fiche').hidden = true;
   $('#ed-haut').classList.replace('avec-fiche', 'avec-3d');
   try {
-    ed.v3 = creerVue3d(zone, { vue, plan, icone, debutA: debut + video.currentTime });
+    ed.v3 = creerVue3d(zone, { vue, plan, icone, debutA: temps(video.currentTime) });
   } catch (e) {
     toast(String(e.message || e));
     return fermer3dClip(true);
@@ -1268,14 +1269,14 @@ async function ouvrir3dClip() {
   zone.insertAdjacentHTML('beforeend', '<div class="ed-3d-outils"><button class="petit" title="Voir toute la manche en grand">Agrandir</button></div>');
   zone.querySelector('.ed-3d-outils button').addEventListener('click', () => {
     video.pause();
-    ouvrirRevoir({ titre: `${vue.map || 'Rainbow Six'} · manche ${vue.manche}`, manches: [vue.manche], charger: async () => vue, debut: debut + video.currentTime, premiere: vue.manche, icone });
+    ouvrirRevoir({ titre: `${vue.map || 'Rainbow Six'} · manche ${vue.manche}`, manches: [vue.manche], charger: async () => vue, debut: temps(video.currentTime), premiere: vue.manche, icone });
   });
   if (vue.moi) ed.v3.suivre(vue.moi);
   $('#ed-3d-bouton').classList.add('actif');
   $('#ed-3d-bouton').setAttribute('aria-pressed', 'true');
   const suivre = () => {
     if (!ed.v3) return;
-    if (ed.v3t !== video.currentTime) ed.v3.caler(debut + (ed.v3t = video.currentTime));
+    if (ed.v3t !== video.currentTime) ed.v3.caler(temps(ed.v3t = video.currentTime));
     ed.v3boucle = requestAnimationFrame(suivre);
   };
   suivre();
@@ -2182,6 +2183,11 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.30.0': [
+    { icone: 'clips', titre: 'Kills à leur place', texte: 'L’app lit le chrono du jeu dans la vidéo : chaque repère tombe sur le bon moment.' },
+    { icone: 'sauvegarde', titre: 'Anciens clips recalés', texte: 'Tes clips R6 déjà enregistrés sont corrigés tout seuls, hors partie.' },
+    { icone: 'montage', titre: 'La fiche suit tes montages', texte: 'Un clip raccourci garde ses kills et sa vue 3D au bon endroit.' },
+  ],
   '1.29.0': [
     { icone: 'cube', titre: 'Des maps bien plus belles', texte: 'Les 14 maps refaites comme des maquettes : sols nets, murs éclairés, fenêtres vitrées, trappes et murs cassables en bois.' },
     { icone: 'courbe', titre: 'Flex, solo/duo et saisons', texte: 'Tracker : choisis la saison par son nom et ton classement. Headshots, clutchs et premiers sangs en plus.' },

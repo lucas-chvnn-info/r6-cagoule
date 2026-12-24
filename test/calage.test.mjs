@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decorColle } from '../ui/calage.js';
+import { decorColle, tempsDeJeu } from '../ui/calage.js';
 import { chronoA, phases, poses, debutAction, decoder } from '../ui/vue3d.js';
 
 test('un trou dans le chrono n\'est pas une pose du désamorceur', () => {
@@ -42,4 +42,13 @@ test('décor bien placé : gardé ; map posée ailleurs ou plus haut : refusé ;
   assert.equal(decorColle(p, partie(p, [180, -95, 0]), decoder), false);
   assert.equal(decorColle(p, partie(p, [0, 0, 60]), decoder), false);
   assert.equal(decorColle(p, { joueurs: [], chrono: [[0, 150]] }, decoder), true);
+});
+
+test('la 3D suit la vidéo malgré les pauses du chrono', () => {
+  const p = [[44, 1], [130, 0.5]];
+  assert.equal(tempsDeJeu(30, p), 30);
+  assert.equal(tempsDeJeu(44.6, p), 44);
+  assert.equal(tempsDeJeu(100, p), 99);
+  assert.equal(tempsDeJeu(150, p), 148.5);
+  assert.equal(tempsDeJeu(150), 150);
 });

@@ -584,6 +584,8 @@ pub fn demarrer(stock: &Stockage, jeu: &str, exe: Option<&str>) -> Result<Enregi
     let choix = stock.donnees.lock().unwrap().reglages.clips_sons.clone();
     let sons = sons_choisis(&choix, crate::audio::pid_discord().is_some());
     // Noms des pistes, lus à la sauvegarde d'un clip
+    // Instant zéro des morceaux, lu à la sauvegarde pour dater la première image du clip
+    let _ = fs::write(dossier.join("base.txt"), base_us.to_string());
     let _ = fs::write(dossier.join("pistes.txt"), sons.pistes.iter().map(|p| p.titre()).collect::<Vec<_>>().join("\n"));
     noter(stock, &format!("Pistes son : {}", if sons.pistes.is_empty() { "aucune".to_string() } else { sons.pistes.iter().map(|p| p.titre()).collect::<Vec<_>>().join(", ") }));
     for encodeur in [encodeur_conseille(), Encodeur::Logiciel] {
@@ -842,9 +844,82 @@ pub fn alignement_son(decalage: f64) -> Option<String> {
     }
 }
 
+/// Avance que FFmpeg donne aux horodatages MPEG-TS (2 × muxdelay de 0,7 s), mesurée avec la version livrée
+const AVANCE_TS_S: f64 = 1.4;
+
+/// Clip sauvegardé
+pub struct Sauve {
+    pub chemin: PathBuf,
+    /// Durée réelle, en secondes
+    pub duree: f64,
+    /// Instant de la première image (horloge du PC) : la fin de l'encodage, elle, a plusieurs secondes de retard
+    pub debut: SystemTime,
+}
+
+/// Instant de la première image, d'après son horodatage et l'instant zéro de l'enregistrement
+fn instant_image(base: &str, pts: Option<u64>) -> Option<SystemTime> {
+    let base: u64 = base.trim().parse().ok()?;
+    let t = pts? as f64 / 90_000.0 - AVANCE_TS_S;
+    UNIX_EPOCH.checked_add(Duration::from_micros(base))?.checked_add(Duration::from_secs_f64(t.max(0.0)))
+}
+
+/// Zone du chrono de R6 dans un passage du clip : images grises de chrono_video, à la suite (vide si illisible)
+pub fn images_chrono(stock: &Stockage, clip: &Path, debut: f64, duree: f64) -> Vec<u8> {
+    Command::new(ffmpeg(stock))
+        .args(["-hide_banner", "-loglevel", "error", "-threads", "2", "-ss", &format!("{debut:.3}"), "-i"])
+        .arg(clip)
+        .args(["-t", &format!("{duree:.3}"), "-an", "-vf", crate::chrono_video::FILTRE, "-f", "rawvideo", "pipe:1"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        // Petite priorité : ne prend rien au jeu
+        .creation_flags(CREATE_NO_WINDOW | 0x0000_4000) // BELOW_NORMAL_PRIORITY_CLASS
+        .output()
+        .map(|o| o.stdout)
+        .unwrap_or_default()
+}
+
+/// Remplace les repères d'un clip (replacés à l'image près)
+pub fn remplacer_marqueurs(stock: &Stockage, clip: &Path, liste: &[Marqueur]) {
+    let f = fichier_marqueurs(stock, clip);
+    let _ = fs::create_dir_all(f.parent().unwrap());
+    if let Ok(t) = serde_json::to_string(liste) {
+        let _ = fs::write(f, t);
+    }
+}
+
+/// Copie des repères d'avant le recalage (« .avant »), pour pouvoir revenir en arrière
+pub fn garder_avant(stock: &Stockage, clip: &Path) {
+    for f in [fichier_marqueurs(stock, clip), fichier_fiche_r6(stock, clip)] {
+        let copie = f.with_extension("json.avant");
+        if f.is_file() && !copie.exists() {
+            let _ = fs::copy(&f, copie);
+        }
+    }
+}
+
+/// Clips avec une fiche R6 pas encore calée sur l'image, du plus récent au plus ancien
+pub fn a_recaler(stock: &Stockage) -> Vec<PathBuf> {
+    let mut l: Vec<(SystemTime, PathBuf)> = Vec::new();
+    for racine in dossiers_clips(stock) {
+        for (p, _) in videos(&racine) {
+            if fichier_vue_r6(stock, &p).is_file() && fiche_r6(stock, &p).is_some_and(|f| f["cale"].is_null() && f["coupe"].is_null()) {
+                l.push((fs::metadata(&p).and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH), p));
+            }
+        }
+    }
+    l.sort_by(|a, b| b.0.cmp(&a.0));
+    l.dedup_by(|a, b| a.1 == b.1);
+    l.into_iter().map(|x| x.1).collect()
+}
+
+pub fn duree_clip(stock: &Stockage, clip: &Path) -> f64 {
+    infos_video(stock, clip).1
+}
+
 /// Sauvegarde les `secondes` dernières secondes de la partie (en morceaux entiers : le clip commence sur une image
 /// complète, le son aligné dessus). Renvoie le chemin du clip et sa durée réelle.
-pub fn sauver(stock: &Stockage, dossier_tampon: &Path, jeu: &str, secondes: u32, titre: Option<&str>) -> Result<(PathBuf, f64), String> {
+pub fn sauver(stock: &Stockage, dossier_tampon: &Path, jeu: &str, secondes: u32, titre: Option<&str>) -> Result<Sauve, String> {
+    let demande = SystemTime::now();
     let morceaux = morceaux_recents(dossier_tampon, secondes);
     if morceaux.is_empty() {
         return Err("Rien d'enregistré pour l'instant".into());
@@ -948,7 +1023,15 @@ pub fn sauver(stock: &Stockage, dossier_tampon: &Path, jeu: &str, secondes: u32,
     if sur_le_pc {
         mettre_en_attente(stock, &sortie);
     }
-    Ok((sortie, if duree > 0.0 { duree } else { secondes as f64 }))
+    let duree = if duree > 0.0 { duree } else { secondes as f64 };
+    let debut = fs::read_to_string(dossier_tampon.join("base.txt"))
+        .ok()
+        .and_then(|b| instant_image(&b, pts_image))
+        // Garde-fou : un horodatage incohérent (tampon d'une autre partie) ne doit pas déplacer les repères
+        .filter(|t| demande.duration_since(*t).is_ok_and(|d| (d.as_secs_f64() - duree).abs() < 15.0))
+        .or_else(|| demande.checked_sub(Duration::from_secs_f64(duree)))
+        .unwrap_or(demande);
+    Ok(Sauve { chemin: sortie, duree, debut })
 }
 
 // --- Clips restés sur le PC (serveur injoignable au moment du clip) ---
@@ -1818,9 +1901,22 @@ pub fn exporter(stock: &Stockage, chemin: &str, morceaux: &[(f64, f64)], remplac
                     r
                 }))
                 .collect();
+            let fiche = fiche_r6(stock, &source).map(|mut f| {
+                crate::fiche_clip::monter(&mut f, |t| deplacer_repere(t, &m), (m.len() == 1).then(|| m[0].0));
+                f
+            });
+            let vue = fichier_vue_r6(stock, &source);
             let fin = if remplacer { remplacer_original(stock, &source, &sortie) } else { sortie };
             miniature(stock, &fin);
             ajouter_marqueurs(stock, &fin, &reperes);
+            // La fiche et la 3D suivent le montage
+            if let Some(f) = fiche {
+                ecrire_fiche_r6(stock, &fin, &f);
+                let nouvelle = fichier_vue_r6(stock, &fin);
+                if vue.is_file() && vue != nouvelle {
+                    let _ = fs::copy(&vue, nouvelle);
+                }
+            }
             return Ok(fin);
         }
         let _ = fs::remove_file(&sortie);
@@ -2013,7 +2109,7 @@ mod tests {
         let _ = enfant.kill();
         let mut erreur = String::new();
         let _ = enfant.stderr.take().unwrap().read_to_string(&mut erreur);
-        let (clip, _) = clip.unwrap_or_else(|e| panic!("{e} / FFmpeg : {erreur}"));
+        let clip = clip.unwrap_or_else(|e| panic!("{e} / FFmpeg : {erreur}")).chemin;
         let (titres, volumes) = pistes_son(stock, &clip);
         println!("Pistes du clip : {titres:?} {volumes:?}");
         assert_eq!(titres, vec!["Tout", "Jeu et PC", "Discord", "Micro"]);
@@ -2090,7 +2186,15 @@ mod tests {
         let _ = enfant.kill();
         let mut erreur = String::new();
         let _ = enfant.stderr.take().unwrap().read_to_string(&mut erreur);
-        let (clip, duree) = clip.unwrap_or_else(|e| panic!("{e} / FFmpeg : {erreur}"));
+        let Sauve { chemin: clip, duree, debut: premiere } = clip.unwrap_or_else(|e| panic!("{e} / FFmpeg : {erreur}"));
+        // Première image datée : la sauvegarde vient d'avoir lieu, `duree` secondes après elle (à l'encodage près)
+        let age = premiere.elapsed().unwrap().as_secs_f64();
+        println!("Clip de {duree:.2} s, première image il y a {age:.2} s");
+        assert!(age > duree - 0.5 && age < duree + 12.0, "première image il y a {age} s pour {duree} s");
+        // Zone du chrono extraite d'un clip : 30 images par seconde
+        let images = images_chrono(&stock, &clip, 0.5, 2.0);
+        assert!((50..=62).contains(&(images.len() / crate::chrono_video::IMAGE)), "{} octets", images.len());
+        assert_eq!(images.len() % crate::chrono_video::IMAGE, 0);
         // Morceaux entiers : au moins les 4 s demandées, au plus un morceau de plus
         assert!((3.5..=8.5).contains(&duree), "durée {duree}");
         // FFmpeg décrit le clip : il faut une vidéo et un son

@@ -4,6 +4,7 @@
 mod audio;
 mod bestof;
 mod bibliotheques;
+mod chrono_video;
 mod clips;
 mod config;
 mod degats_r6;
@@ -11,6 +12,7 @@ mod demarrage;
 mod diagnostic;
 mod dossiers;
 mod fenetres;
+mod fiche_clip;
 mod gadgets_r6;
 mod gpu;
 mod images;
@@ -864,6 +866,12 @@ fn main() {
                 fenetres::ouvrir_principale(app.handle());
             }
             jeux::lancer(app.handle().clone());
+            // Anciens clips : repères remis en place sur la vidéo, sans se presser après le démarrage
+            let app_clips = app.handle().clone();
+            let _ = std::thread::Builder::new().name("recalage".into()).spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(45));
+                jeux::recaler_anciens(&app_clips);
+            });
             maj::lancer(app.handle().clone());
             // Touche des clips : la sauvegarde se fait dans son propre fil
             let app_touche = app.handle().clone();

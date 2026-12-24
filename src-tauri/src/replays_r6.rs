@@ -211,14 +211,20 @@ pub struct Kill {
     /// elles ne repartent pas de 0:45 quand le désamorceur est posé
     pub ecoule: u32,
     pub ko_ecoule: Option<u32>,
+    /// Les mêmes moments avec leurs décimales (voir degats_r6::dater), pour les placer sur la vidéo
+    pub t: f64,
+    pub ko_t: Option<f64>,
+    /// Place du kill et de la mise à terre dans le flux du replay
+    #[serde(skip)]
+    pub places: (usize, Option<usize>),
 }
 
 /// Moment de la manche à marquer sur la vidéo
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Evenement {
     pub chrono: u32,
-    /// Secondes de jeu écoulées
-    pub ecoule: u32,
+    /// Secondes de jeu écoulées, avec leurs décimales
+    pub t: f64,
     /// « kill », « ko » ou « mort »
     pub genre: &'static str,
     /// Victime (kill, KO) ou tueur (mort)
@@ -243,6 +249,14 @@ pub struct Manche {
     pub ecoule_fin: u32,
     /// Fin de la manche (ms depuis 1970, horloge du PC), écrite dans l'en-tête du replay ; 0 si absente
     pub fin_ms: u64,
+    /// Début de l'enregistrement de la manche (même horloge) ; 0 si absent
+    pub debut_ms: u64,
+    /// Secondes réelles que le chrono ne compte pas (passage à l'action, pose du désamorceur) :
+    /// (secondes de jeu écoulées à ce moment, secondes perdues)
+    pub pauses: Vec<(u32, f64)>,
+    /// Chrono affiché à l'écran : (secondes réelles, secondes restantes), voir degats_r6::affichage
+    #[serde(skip)]
+    pub affiche: Vec<(f64, u32)>,
     /// Manches gagnées par les équipes 0 et 1 de l'en-tête, avant et après cette manche
     pub scores_avant: [u32; 2],
     pub scores: [u32; 2],
@@ -284,14 +298,14 @@ impl Manche {
         for k in &self.kills {
             if &k.tueur == moi {
                 if let Some(ko) = k.ko {
-                    e.push(Evenement { chrono: ko, ecoule: k.ko_ecoule.unwrap_or(k.ecoule), genre: "ko", detail: k.victime.clone(), headshot: false });
+                    e.push(Evenement { chrono: ko, t: k.ko_t.unwrap_or(k.t), genre: "ko", detail: k.victime.clone(), headshot: false });
                 }
-                e.push(Evenement { chrono: k.chrono, ecoule: k.ecoule, genre: "kill", detail: k.victime.clone(), headshot: k.headshot });
+                e.push(Evenement { chrono: k.chrono, t: k.t, genre: "kill", detail: k.victime.clone(), headshot: k.headshot });
             } else if &k.victime == moi {
-                e.push(Evenement { chrono: k.chrono, ecoule: k.ecoule, genre: "mort", detail: k.tueur.clone(), headshot: k.headshot });
+                e.push(Evenement { chrono: k.chrono, t: k.t, genre: "mort", detail: k.tueur.clone(), headshot: k.headshot });
             }
         }
-        e.sort_by_key(|x| x.ecoule);
+        e.sort_by(|a, b| a.t.total_cmp(&b.t));
         e
     }
 
@@ -473,6 +487,9 @@ fn lire_interne(fichier: &[u8], limite: usize) -> Result<(Manche, Vec<u8>), Stri
         chrono_fin: 0,
         ecoule_fin: 0,
         fin_ms: 0,
+        debut_ms: 0,
+        pauses: Vec::new(),
+        affiche: Vec::new(),
         scores_avant: [0; 2],
         scores: [0; 2],
         mon_equipe_entete: None,
@@ -483,8 +500,12 @@ fn lire_interne(fichier: &[u8], limite: usize) -> Result<(Manche, Vec<u8>), Stri
     manche.scores = [nombre("teamscore0").unwrap_or(0), nombre("teamscore1").unwrap_or(0)];
     manche.scores_avant = [nombre("startingteamscore0").unwrap_or(0), nombre("startingteamscore1").unwrap_or(0)];
     manche.fin_ms = prop("endtime").and_then(|v| v.parse().ok()).unwrap_or(0);
+    manche.debut_ms = prop("starttime").and_then(|v| v.parse().ok()).unwrap_or(0);
     let donnees = decompresser(&fichier[c.pos..], limite)?;
     lire_paquets(&donnees, &mut manche, !profil_moi.is_empty());
+    if limite == usize::MAX {
+        crate::degats_r6::dater(&donnees, &mut manche);
+    }
     manche.joueurs.retain(|j| !j.pseudo.is_empty());
     for j in &mut manche.joueurs {
         j.operateur = nom_operateur(j.operateur_id).map(String::from).or_else(|| nom_lisible(&j.role_entete));
@@ -560,7 +581,7 @@ fn lire_paquets(b: &[u8], m: &mut Manche, profils: bool) {
                 }
             }
             _ => {
-                let _ = lire_kill(&mut c, m, chrono, ecoule);
+                let _ = lire_kill(&mut c, m, chrono, ecoule, i);
             }
         }
         i += 1;
@@ -646,7 +667,7 @@ fn lire_changement(c: &mut Curseur, m: &mut Manche) -> Option<()> {
     None
 }
 
-fn lire_kill(c: &mut Curseur, m: &mut Manche, chrono: u32, ecoule: u32) -> Option<()> {
+fn lire_kill(c: &mut Curseur, m: &mut Manche, chrono: u32, ecoule: u32, place: usize) -> Option<()> {
     if m.code < Y9S1_UPDATE3 {
         return None;
     }
@@ -668,33 +689,42 @@ fn lire_kill(c: &mut Curseur, m: &mut Manche, chrono: u32, ecoule: u32) -> Optio
         Some(k) if k.ecoule != ecoule && k.ko.is_none() => {
             k.ko = Some(k.chrono);
             k.ko_ecoule = Some(k.ecoule);
+            k.ko_t = Some(k.t);
+            k.places = (place, Some(k.places.0));
+            k.t = ecoule as f64 + 0.5;
             k.chrono = chrono;
             k.ecoule = ecoule;
             k.headshot |= headshot;
         }
         Some(_) => {}
-        None => m.kills.push(Kill { tueur, victime, headshot, chrono, ko: None, ecoule, ko_ecoule: None }),
+        None => m.kills.push(Kill { tueur, victime, headshot, chrono, ko: None, ecoule, ko_ecoule: None, t: ecoule as f64 + 0.5, ko_t: None, places: (place, None) }),
     }
     Some(())
 }
 
-/// Délai supposé entre le dernier chrono de la manche et l'écriture du replay (à confirmer sur de vraies parties)
 /// Écart entre le dernier mouvement du chrono (fin de la manche) et l'heure de fin écrite dans le replay
-/// (4 à 5 s pour 168 manches sur 181)
-pub const FIN_APRES_CHRONO_S: f64 = 4.5;
+/// (3,6 s en médiane sur 225 manches)
+pub const FIN_APRES_CHRONO_S: f64 = 3.6;
 
 /// Sans heure de fin dans l'en-tête : la fin de la manche est prise ~2 s avant l'écriture du fichier
 pub const DECALAGE_ECRITURE_S: f64 = 2.0;
 
-/// Instant réel d'un moment de la manche (`ecoule` : secondes de jeu écoulées), d'après l'heure de fin
-/// de la manche écrite dans le replay, sinon d'après la date d'écriture du fichier
-pub fn instant(m: &Manche, ecoule: u32, ecriture: std::time::SystemTime) -> Option<std::time::SystemTime> {
+/// Secondes réelles depuis le début de l'enregistrement, pauses du chrono comprises
+pub fn reel(m: &Manche, t: f64) -> f64 {
+    t + m.pauses.iter().filter(|(e, _)| t > *e as f64).map(|(_, p)| p).sum::<f64>()
+}
+
+/// Instant réel d'un moment de la manche (`t` : secondes de jeu écoulées), d'après l'heure de début écrite dans le
+/// replay, sinon son heure de fin, sinon la date d'écriture du fichier
+pub fn instant(m: &Manche, t: f64, ecriture: std::time::SystemTime) -> Option<std::time::SystemTime> {
     use std::time::{Duration, UNIX_EPOCH};
-    let recul = m.ecoule_fin.saturating_sub(ecoule) as f64;
+    let depuis = reel(m, t).max(0.0);
+    if m.debut_ms > 0 {
+        return UNIX_EPOCH.checked_add(Duration::from_millis(m.debut_ms))?.checked_add(Duration::from_secs_f64(depuis));
+    }
+    let recul = (reel(m, m.ecoule_fin as f64) - depuis).max(0.0);
     if m.fin_ms > 0 {
-        // L'heure de fin tombe ~4,5 s après le dernier mouvement du chrono (mesuré sur 181 manches)
-        let recul = recul + FIN_APRES_CHRONO_S;
-        (UNIX_EPOCH + Duration::from_millis(m.fin_ms)).checked_sub(Duration::from_secs_f64(recul))
+        (UNIX_EPOCH + Duration::from_millis(m.fin_ms)).checked_sub(Duration::from_secs_f64(recul + FIN_APRES_CHRONO_S))
     } else {
         ecriture.checked_sub(Duration::from_secs_f64(recul + DECALAGE_ECRITURE_S))
     }
@@ -702,7 +732,7 @@ pub fn instant(m: &Manche, ecoule: u32, ecriture: std::time::SystemTime) -> Opti
 
 /// Durée du clip automatique pour qu'il commence 15 s avant le premier kill (`maintenant` : moment de la sauvegarde)
 pub fn duree_clip(m: &Manche, ecriture: std::time::SystemTime, maintenant: std::time::SystemTime) -> u32 {
-    let premier = m.mes_kills().iter().map(|k| k.ko_ecoule.unwrap_or(k.ecoule)).min();
+    let premier = m.mes_kills().iter().map(|k| k.ko_t.unwrap_or(k.t)).min_by(f64::total_cmp);
     let depuis = premier
         .and_then(|e| instant(m, e, ecriture))
         .and_then(|t| maintenant.duration_since(t).ok())
@@ -853,10 +883,13 @@ mod tests {
             manche: 5,
             moi: Some("Cagoule".into()),
             joueurs: vec![Joueur { pseudo: "Cagoule".into(), equipe: 0, operateur_id: op, operateur: nom_operateur(op).map(String::from), profil: String::new(), id_entete: 0, id_dissect: vec![], id_ui: 0, role_entete: String::new() }],
-            kills: kills.iter().enumerate().map(|(i, (t, c))| Kill { tueur: t.to_string(), victime: format!("ennemi{i}"), headshot: false, chrono: *c, ko: None, ecoule: 180 - c, ko_ecoule: None }).collect(),
+            kills: kills.iter().enumerate().map(|(i, (t, c))| Kill { tueur: t.to_string(), victime: format!("ennemi{i}"), headshot: false, chrono: *c, ko: None, ecoule: 180 - c, ko_ecoule: None, t: (180 - c) as f64, ko_t: None, places: (0, None) }).collect(),
             chrono_fin,
             ecoule_fin: 180 - chrono_fin,
             fin_ms: 0,
+            debut_ms: 0,
+            pauses: vec![],
+            affiche: vec![],
             scores_avant: [0; 2],
             scores: [0; 2],
             mon_equipe_entete: None,
@@ -905,6 +938,7 @@ mod tests {
         m.kills[1].victime = "Cagoule".into();
         m.kills[0].ko = Some(160);
         m.kills[0].ko_ecoule = Some(20);
+        m.kills[0].ko_t = Some(20.4);
         let e = m.mes_evenements();
         assert_eq!(e.iter().map(|x| (x.genre, x.chrono)).collect::<Vec<_>>(), vec![("ko", 160), ("kill", 150), ("mort", 90)]);
         assert_eq!(e[2].detail, "Ennemi");
@@ -920,9 +954,14 @@ mod tests {
         // Avec l'heure de fin écrite dans le replay : elle fait foi
         let mut m = m;
         m.fin_ms = 1_000_000_000 - 10_000;
-        assert_eq!(duree_clip(&m, ecriture, ecriture + Duration::from_secs(3)), 90 + 4 + 10 + 3 + 15);
-        let t = instant(&m, m.kills[1].ecoule, ecriture).unwrap();
-        assert_eq!(t, UNIX_EPOCH + Duration::from_millis(m.fin_ms) - Duration::from_millis(64_500));
+        assert_eq!(duree_clip(&m, ecriture, ecriture + Duration::from_secs(3)), 90 + 3 + 10 + 3 + 15);
+        let t = instant(&m, m.kills[1].t, ecriture).unwrap();
+        assert_eq!(t, UNIX_EPOCH + Duration::from_millis(m.fin_ms) - Duration::from_millis(60_000 + (FIN_APRES_CHRONO_S * 1000.0) as u64));
+        // Avec l'heure de début : plus précis, le chrono perd 1 s au passage à l'action (45 s de préparation)
+        m.debut_ms = 1_000_000_000;
+        m.pauses = vec![(45, 1.0)];
+        assert_eq!(instant(&m, 30.0, ecriture).unwrap(), UNIX_EPOCH + Duration::from_millis(1_000_030_000));
+        assert_eq!(instant(&m, 60.5, ecriture).unwrap(), UNIX_EPOCH + Duration::from_millis(1_000_061_500));
     }
 
     #[test]

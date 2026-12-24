@@ -356,6 +356,75 @@ pub fn ecoule_a(horloge: &[(u32, u32)], tick: u32) -> Option<f64> {
     Some(a.1 as f64 + part * (b.1 as f64 - a.1 as f64))
 }
 
+/// Ticks par seconde autour d'un point de l'horloge (médiane des 13 secondes voisines : les ticks suivent les images
+/// du jeu, 150 à 210 par seconde, jamais réguliers)
+fn ticks_par_seconde(h: &[(u32, u32)], i: usize) -> Option<f64> {
+    let l = &h[i.saturating_sub(6)..(i + 7).min(h.len())];
+    let mut v: Vec<f64> = l.windows(2).filter(|w| w[1].1 == w[0].1 + 1).map(|w| (w[1].0 - w[0].0) as f64).collect();
+    v.sort_by(f64::total_cmp);
+    v.get(v.len() / 2).copied().filter(|x| *x > 0.0)
+}
+
+/// Comme `ecoule_a`, mais continue après la dernière seconde du chrono : il s'arrête net sur le kill qui finit la manche
+pub fn ecoule_precis(h: &[(u32, u32)], tick: u32) -> Option<f64> {
+    match h.last() {
+        Some(d) if tick > d.0 => Some(d.1 as f64 + ticks_par_seconde(h, h.len() - 1).map_or(0.0, |v| ((tick - d.0) as f64 / v).min(1.0))),
+        _ => ecoule_a(h, tick),
+    }
+}
+
+/// Date les kills au dixième de seconde (tick du fil des kills) et mesure les secondes que le chrono ne compte pas
+pub fn dater(donnees: &[u8], m: &mut crate::replays_r6::Manche) {
+    let Some(f) = Flux::ouvrir(donnees) else { return };
+    let h = horloge(&f);
+    if h.len() < 3 {
+        return;
+    }
+    let date = |place: usize| f.tick(place).and_then(|t| ecoule_precis(&h, t));
+    for k in &mut m.kills {
+        // Le tick ne doit pas contredire le chrono lu juste avant le kill
+        let sur = |t: Option<f64>, e: u32| t.filter(|t| (*t - e as f64).abs() < 2.0).unwrap_or(e as f64 + 0.5);
+        k.t = sur(date(k.places.0), k.ecoule);
+        if let (Some(p), Some(e)) = (k.places.1, k.ko_ecoule) {
+            k.ko_t = Some(sur(date(p), e));
+        }
+    }
+    // Un saut du chrono (0:00 → 3:00, puis 1:12 → 0:45 à la pose) : temps réel entre les deux secondes voisines,
+    // moins la seconde comptée
+    m.pauses = sauts_chrono(f.b)
+        .into_iter()
+        .skip(1)
+        .filter_map(|(e, valeur)| {
+            let i = h.iter().position(|x| x.1 > e).filter(|i| *i > 0)?;
+            let reel = (h[i].0 - h[i - 1].0) as f64 / ticks_par_seconde(&h, i)?;
+            let perdu = (reel - (h[i].1 - h[i - 1].1) as f64).clamp(0.0, 3.0);
+            // Passage à l'action : le jeu affiche 0:00 puis 3:00, une seconde pile
+            Some((e, if valeur > 45 { perdu.round() } else { perdu }))
+        })
+        .collect();
+    m.affiche = affichage(&h, &sauts_chrono(f.b), m);
+}
+
+/// Chrono affiché à l'écran pendant la manche : (secondes réelles depuis son début, secondes restantes), pour le
+/// retrouver sur la vidéo (voir chrono_video). Rien après la pose du désamorceur : le jeu montre un autre compteur.
+fn affichage(h: &[(u32, u32)], sauts: &[(u32, u32)], m: &crate::replays_r6::Manche) -> Vec<(f64, u32)> {
+    let mut out = Vec::new();
+    for (i, &(e0, valeur)) in sauts.iter().enumerate() {
+        let debut = if i == 0 { e0 as f64 } else { crate::replays_r6::reel(m, e0 as f64 + 0.01) - 0.01 };
+        if i > 0 && valeur <= 45 {
+            out.push((debut, crate::chrono_video::RIEN));
+            break;
+        }
+        out.push((debut, valeur));
+        let fin = sauts.get(i + 1).map_or(u32::MAX, |s| s.0);
+        out.extend(h.iter().filter(|x| x.1 > e0 && x.1 <= fin && x.1 - e0 <= valeur).map(|x| (debut + (x.1 - e0) as f64, valeur - (x.1 - e0))));
+    }
+    // Manche finie : le chrono laisse la place à un « ∞ »
+    out.push((crate::replays_r6::reel(m, m.ecoule_fin as f64) + 1.5, crate::chrono_video::RIEN));
+    out.dedup_by(|b, a| b.0 <= a.0);
+    out
+}
+
 /// Joueurs d'une partie avant la fin de la première manche (replay en cours d'écriture)
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct Lobby {
@@ -993,7 +1062,7 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
             let mut p: Vec<i32> = Vec::new();
             // Dernier point gardé : (centièmes, x, y, z, regard)
             let mut avant: Option<(i32, i32, i32, i32, i32)> = None;
-            let mort = m.kills.iter().find(|k| k.victime == a.pseudo).map(|k| k.ecoule as i32 * 100 + 100);
+            let mort = m.kills.iter().find(|k| k.victime == a.pseudo).map(|k| (k.t * 100.0) as i32 + 30);
             let points = a.corps.and_then(|o| tr.get(&o)).map(|t| t.points.as_slice()).unwrap_or(&[]);
             for q in points {
                 let Some(t) = ecoule_a(&h, q.tick).map(|t| (t * 100.0) as i32) else { continue };
@@ -1025,11 +1094,13 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
         .into_iter()
         .filter_map(|g| Some(GadgetPlace { t: arrondi(ecoule_a(&h, g.tick)?), nom: g.nom, operateur: g.operateur, joueur: g.joueur, fin: g.fin }))
         .collect();
-    let morts = m.kills.iter().map(|k| MortPlace { t: k.ecoule as f64, tueur: k.tueur.clone(), victime: k.victime.clone(), headshot: k.headshot }).collect();
+    let morts = m.kills.iter().map(|k| MortPlace { t: (k.t * 100.0).round() / 100.0, tueur: k.tueur.clone(), victime: k.victime.clone(), headshot: k.headshot }).collect();
     let coups = bilan
         .map(|x| x.coups.iter().filter_map(|c| Some(CoupPlace { t: (ecoule_a(&h, c.tick)? * 100.0).round() / 100.0, tireur: c.tireur.clone()?, victime: c.victime.clone(), degats: c.degats })).collect())
         .unwrap_or_default();
-    Some(Vue { v: 1, map: m.map.clone(), manche: m.manche, moi: m.moi.clone(), duree: m.ecoule_fin, gagnee: bilan.and_then(|x| x.gagnee), chrono: sauts_chrono(f.b), joueurs, gadgets, morts, coups })
+    // Le kill qui finit la manche tombe juste après la dernière seconde du chrono : il doit rester visible
+    let duree = m.kills.iter().map(|k| k.t.ceil() as u32 + 1).max().unwrap_or(0).max(m.ecoule_fin).min(m.ecoule_fin + 2);
+    Some(Vue { v: 1, map: m.map.clone(), manche: m.manche, moi: m.moi.clone(), duree, gagnee: bilan.and_then(|x| x.gagnee), chrono: sauts_chrono(f.b), joueurs, gadgets, morts, coups })
 }
 
 #[cfg(test)]

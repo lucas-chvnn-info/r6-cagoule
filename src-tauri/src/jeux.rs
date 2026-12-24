@@ -22,7 +22,7 @@ pub struct EnCours {
     debut_systeme: SystemTime,
     /// Compte Ubisoft qui joue (lu dans le premier replay de la partie), pour nommer les clips de la touche
     pseudo_r6: Option<String>,
-    /// Clips faits à la touche pendant la partie : (fichier, fin, durée en s), pour y ajouter les repères des kills
+    /// Clips faits à la touche pendant la partie : (fichier, instant de la première image, durée en s), pour y ajouter les repères des kills
     clips_manuels: Vec<(PathBuf, SystemTime, f64)>,
     /// Dossiers « MatchReplay » de R6 trouvés pour cette partie
     dossiers_replays: Vec<PathBuf>,
@@ -646,11 +646,17 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                 }
             };
             // Repères des kills, KO et morts sur les clips faits à la touche pendant cette manche
-            for (clip, fin, secondes) in manuels {
-                let reperes = reperes_manche(&manche, modifie, fin, secondes);
+            for (clip, debut, secondes) in manuels {
+                // Déjà rangé avec une manche d'avant, ou rien de cette manche dedans : inutile de lire la vidéo
+                let Some(origine) = origine_clip(&manche, modifie, debut) else { continue };
+                if reperes_manche(&manche, origine, secondes + 3.0).is_empty() && reperes_manche(&manche, origine - 3.0, secondes).is_empty() {
+                    continue;
+                }
+                let Some(calage) = caler_clip(&etat.stock, &clip, &manche, modifie, debut, secondes) else { continue };
+                let reperes = reperes_manche(&manche, calage.0, secondes);
                 if !reperes.is_empty() {
                     crate::clips::ajouter_marqueurs(&etat.stock, &clip, &reperes);
-                    crate::clips::ecrire_fiche_r6(&etat.stock, &clip, &fiche_r6(&manche, bilan().as_ref(), modifie, fin, secondes));
+                    crate::clips::ecrire_fiche_r6(&etat.stock, &clip, &fiche_r6(&manche, bilan().as_ref(), calage, secondes));
                     ranger_vue(&clip);
                 }
             }
@@ -661,12 +667,13 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                 return crate::clips::noter(&etat.stock, &format!("{nom} : {kills} kills, pas dans les clips auto choisis"));
             }
             let secondes = crate::replays_r6::duree_clip(&manche, modifie, SystemTime::now());
-            let fin = SystemTime::now();
             match crate::clips::sauver(&etat.stock, &tampon, &jeu, secondes, Some(&titre)) {
-                Ok((chemin, duree)) => {
+                Ok(crate::clips::Sauve { chemin, duree, debut }) => {
                     crate::clips::noter(&etat.stock, &format!("{nom} : clip auto « {titre} » ({duree:.0} s) → {}", chemin.display()));
-                    crate::clips::ajouter_marqueurs(&etat.stock, &chemin, &reperes_manche(&manche, modifie, fin, duree));
-                    crate::clips::ecrire_fiche_r6(&etat.stock, &chemin, &fiche_r6(&manche, bilan().as_ref(), modifie, fin, duree));
+                    if let Some(calage) = caler_clip(&etat.stock, &chemin, &manche, modifie, debut, duree) {
+                        crate::clips::ajouter_marqueurs(&etat.stock, &chemin, &reperes_manche(&manche, calage.0, duree));
+                        crate::clips::ecrire_fiche_r6(&etat.stock, &chemin, &fiche_r6(&manche, bilan().as_ref(), calage, duree));
+                    }
                     signaler_clip(&app, &etat.stock, &chemin);
                     ranger_vue(&chemin);
                     poster_auto(&app, &etat.stock, &chemin, &titre, kills);
@@ -827,20 +834,113 @@ pub fn relire_lieux(etat: &Etat, avance: impl Fn(usize, usize)) -> usize {
     lues
 }
 
+/// Secondes réelles de la manche au début du clip, d'après les horloges (`debut` : instant de sa première image)
+fn origine_clip(manche: &crate::replays_r6::Manche, ecriture: SystemTime, debut: SystemTime) -> Option<f64> {
+    let zero = crate::replays_r6::instant(manche, 0.0, ecriture)?;
+    Some(match debut.duration_since(zero) {
+        Ok(d) => d.as_secs_f64(),
+        Err(e) => -e.duration().as_secs_f64(),
+    })
+}
+
+/// Origine exacte, lue sur le chrono affiché dans la vidéo (12 s autour d'un moment fort, 3 essais au plus).
+/// None : chrono illisible (interface masquée, désamorceur posé…), les horloges servent alors.
+fn lire_origine(stock: &crate::config::Stockage, clip: &std::path::Path, affiche: &[(f64, u32)], attendue: f64, marge: f64, duree: f64, autour: &[f64]) -> Option<crate::chrono_video::Calage> {
+    const EXTRAIT_S: f64 = 12.0;
+    let mut vus: Vec<f64> = Vec::new();
+    for t in autour.iter().map(|t| t - 8.0).chain([0.0, duree / 2.0, duree - EXTRAIT_S]) {
+        let debut = t.clamp(0.0, (duree - EXTRAIT_S).max(0.0));
+        if vus.len() >= 3 || vus.iter().any(|v| (v - debut).abs() < 6.0) {
+            continue;
+        }
+        vus.push(debut);
+        let images = crate::clips::images_chrono(stock, clip, debut, EXTRAIT_S);
+        if let Some(c) = crate::chrono_video::caler(&images, debut, affiche, attendue, marge).filter(|c| c.sur()) {
+            return Some(c);
+        }
+    }
+    None
+}
+
+/// Origine d'un nouveau clip : les horloges, corrigées par le chrono de la vidéo. Le booléen dit si l'image a servi.
+fn caler_clip(stock: &crate::config::Stockage, clip: &std::path::Path, manche: &crate::replays_r6::Manche, ecriture: SystemTime, debut: SystemTime, duree: f64) -> Option<(f64, bool)> {
+    let origine = origine_clip(manche, ecriture, debut)?;
+    let moments: Vec<f64> = manche.mes_evenements().iter().map(|e| crate::replays_r6::reel(manche, e.t) - origine).filter(|t| (0.0..=duree).contains(t)).collect();
+    let nom = clip.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    match lire_origine(stock, clip, &manche.affiche, origine, 8.0, duree, &moments) {
+        Some(c) => {
+            // L'image donne le dixième de seconde ; l'heure de la première image, sûre à moins d'une demi-seconde, garde
+            // la main sur un écart d'une seconde pile
+            let ecart = origine - c.origine;
+            let exacte = if ecart.abs() < 1.3 { c.origine + ecart.round() } else { c.origine };
+            crate::clips::noter(stock, &format!("« {nom} » : calé sur le chrono de la vidéo (horloge {ecart:+.2} s, netteté {:.2})", c.score));
+            Some((exacte, true))
+        }
+        None => {
+            crate::clips::noter(stock, &format!("« {nom} » : chrono illisible sur la vidéo, repères placés avec l'heure"));
+            Some((origine, false))
+        }
+    }
+}
+
+/// Anciens clips : leurs repères étaient placés avec l'heure (jusqu'à plusieurs secondes d'écart). Le chrono de la
+/// vidéo les remet à leur place, un clip à la fois et jamais pendant une partie. Renvoie le nombre de clips corrigés.
+pub fn recaler_anciens(app: &AppHandle) -> usize {
+    let etat = app.state::<Arc<Etat>>();
+    let stock = &etat.stock;
+    if !crate::clips::installe(stock) {
+        return 0;
+    }
+    let mut corriges = 0;
+    for clip in crate::clips::a_recaler(stock) {
+        while etat.session.lock().unwrap().is_some() {
+            thread::sleep(Duration::from_secs(60));
+        }
+        let (Some(mut fiche), Some(vue)) = (crate::clips::fiche_r6(stock, &clip), crate::clips::vue_r6(stock, &clip)) else { continue };
+        let duree = crate::clips::duree_clip(stock, &clip);
+        let calage = crate::fiche_clip::affichage(&vue).zip(crate::fiche_clip::ancien_debut(&fiche, &vue)).filter(|_| duree > 5.0).and_then(|((affiche, pauses), avant)| {
+            let attendue = crate::fiche_clip::reel(&pauses, avant);
+            let moments: Vec<f64> = fiche["kills"].as_array()?.iter().filter(|k| k["tueur"] == fiche["moi"]).filter_map(|k| k["t"].as_f64()).collect();
+            let c = lire_origine(stock, &clip, &affiche, attendue, 10.0, duree, &moments)?;
+            // Clip raccourci ou découpé après coup : les deux bouts ne donneraient pas le même décalage
+            let bout = (duree - 12.0).max(0.0);
+            let autre = crate::chrono_video::caler(&crate::clips::images_chrono(stock, &clip, bout, 12.0), bout, &affiche, c.origine, 10.0).filter(|a| a.sur());
+            autre.is_none_or(|a| (a.origine - c.origine).abs() < 0.15).then_some((c, pauses, attendue))
+        });
+        match calage {
+            Some((c, pauses, attendue)) => {
+                let mut liste = crate::clips::marqueurs(stock, &clip);
+                let mut reperes: Vec<crate::fiche_clip::Repere> = liste.iter().map(|m| (m.t, m.genre.clone(), m.detail.clone())).collect();
+                if crate::fiche_clip::recaler(&mut fiche, &vue, &pauses, &mut reperes, c.origine, duree).is_none() {
+                    continue;
+                }
+                crate::clips::garder_avant(stock, &clip);
+                for (m, r) in liste.iter_mut().zip(&reperes) {
+                    m.t = r.0;
+                }
+                liste.sort_by(|a, b| a.t.total_cmp(&b.t));
+                crate::clips::remplacer_marqueurs(stock, &clip, &liste);
+                corriges += 1;
+                crate::clips::noter(stock, &format!("« {} » : anciens repères recalés sur la vidéo ({:+.1} s)", clip.file_stem().unwrap_or_default().to_string_lossy(), attendue - c.origine));
+            }
+            // Illisible : noté pour ne pas recommencer à chaque lancement
+            None => fiche["cale"] = serde_json::json!(false),
+        }
+        crate::clips::ecrire_fiche_r6(stock, &clip, &fiche);
+        thread::sleep(Duration::from_millis(500));
+    }
+    if corriges > 0 {
+        let _ = app.emit("clips_miniatures", ());
+    }
+    corriges
+}
+
 /// Fiche R6 d'un clip, montrée à côté de la vidéo : la manche (map, score, camp, résultat), tous ses kills
 /// avec leur moment dans le clip (None s'il tombe hors du clip), les joueurs et le bilan des dégâts
-fn fiche_r6(manche: &crate::replays_r6::Manche, bilan: Option<&crate::degats_r6::Bilan>, ecriture: SystemTime, fin: SystemTime, secondes: f64) -> serde_json::Value {
-    let debut = fin.checked_sub(Duration::from_secs_f64(secondes));
-    // Moment dans le clip (secondes, négatif avant son début)
-    let moment = |ecoule: u32| -> Option<f64> {
-        let quand = crate::replays_r6::instant(manche, ecoule, ecriture)?;
-        let debut = debut?;
-        Some(match quand.duration_since(debut) {
-            Ok(d) => d.as_secs_f64(),
-            Err(e) => -e.duration().as_secs_f64(),
-        })
-    };
-    let dans_le_clip = |ecoule: u32| -> Option<f64> { moment(ecoule).filter(|t| (0.0..=secondes).contains(t)) };
+/// `origine` : secondes réelles de la manche au début du clip (voir `caler_clip`)
+fn fiche_r6(manche: &crate::replays_r6::Manche, bilan: Option<&crate::degats_r6::Bilan>, (origine, cale): (f64, bool), secondes: f64) -> serde_json::Value {
+    let moment = |t: f64| crate::replays_r6::reel(manche, t) - origine;
+    let dans_le_clip = |t: f64| Some(moment(t)).filter(|t| (0.0..=secondes).contains(t));
     let mon_equipe = manche.mon_operateur().map(|j| j.equipe);
     let kills: Vec<serde_json::Value> = manche
         .kills
@@ -851,8 +951,8 @@ fn fiche_r6(manche: &crate::replays_r6::Manche, bilan: Option<&crate::degats_r6:
                 "victime": k.victime,
                 "headshot": k.headshot,
                 "ko": k.ko.is_some(),
-                "t": dans_le_clip(k.ecoule),
-                "t_ko": k.ko_ecoule.and_then(dans_le_clip),
+                "t": dans_le_clip(k.t),
+                "t_ko": k.ko_t.and_then(dans_le_clip),
             })
         })
         .collect();
@@ -873,11 +973,8 @@ fn fiche_r6(manche: &crate::replays_r6::Manche, bilan: Option<&crate::degats_r6:
                     .iter()
                     .filter(|c| c.tireur.as_ref() == Some(moi) || &c.victime == moi)
                     .filter_map(|c| {
-                        let e = crate::degats_r6::ecoule_a(&b.horloge, c.tick)?;
-                        let t = moment(e.floor() as u32)? + e.fract();
-                        (0.0..=secondes).contains(&t).then(|| {
-                            serde_json::json!({ "t": t, "tireur": c.tireur, "victime": c.victime, "degats": c.degats, "final": c.final_, "tete": c.tete > 0 })
-                        })
+                        let t = dans_le_clip(crate::degats_r6::ecoule_precis(&b.horloge, c.tick)?)?;
+                        Some(serde_json::json!({ "t": t, "tireur": c.tireur, "victime": c.victime, "degats": c.degats, "final": c.final_, "tete": c.tete > 0 }))
                     })
                     .collect(),
             )
@@ -889,8 +986,7 @@ fn fiche_r6(manche: &crate::replays_r6::Manche, bilan: Option<&crate::degats_r6:
             b.gadgets
                 .iter()
                 .map(|g| {
-                    let t = crate::degats_r6::ecoule_a(&b.horloge, g.tick).and_then(|e| Some(moment(e.floor() as u32)? + e.fract()));
-                    let t = t.filter(|t| (0.0..=secondes).contains(t));
+                    let t = crate::degats_r6::ecoule_precis(&b.horloge, g.tick).and_then(dans_le_clip);
                     serde_json::json!({ "t": t, "operateur": g.operateur, "nom": g.nom, "joueur": g.joueur })
                 })
                 .collect()
@@ -902,7 +998,9 @@ fn fiche_r6(manche: &crate::replays_r6::Manche, bilan: Option<&crate::degats_r6:
     };
     serde_json::json!({
         "v": 1,
-        "debut": moment(0).map(|t| -t),
+        "debut": origine,
+        "pauses": manche.pauses,
+        "cale": cale,
         "map": manche.map,
         "manche": manche.manche,
         "moi": manche.moi,
@@ -918,16 +1016,14 @@ fn fiche_r6(manche: &crate::replays_r6::Manche, bilan: Option<&crate::degats_r6:
     })
 }
 
-/// Repères d'une manche qui tombent dans un clip couvrant les `secondes` avant `fin`
-fn reperes_manche(manche: &crate::replays_r6::Manche, ecriture: SystemTime, fin: SystemTime, secondes: f64) -> Vec<crate::clips::Marqueur> {
-    let Some(debut) = fin.checked_sub(Duration::from_secs_f64(secondes)) else { return vec![] };
+/// Repères d'une manche qui tombent dans un clip de `secondes` commencé à `origine` (secondes réelles de la manche)
+fn reperes_manche(manche: &crate::replays_r6::Manche, origine: f64, secondes: f64) -> Vec<crate::clips::Marqueur> {
     manche
         .mes_evenements()
         .into_iter()
         .filter_map(|e| {
-            let quand = crate::replays_r6::instant(manche, e.ecoule, ecriture)?;
-            let t = quand.duration_since(debut).ok()?.as_secs_f64();
-            (t <= secondes).then(|| crate::clips::Marqueur { t, genre: e.genre.into(), detail: e.detail, headshot: e.headshot })
+            let t = crate::replays_r6::reel(manche, e.t) - origine;
+            (0.0..=secondes).contains(&t).then(|| crate::clips::Marqueur { t: (t * 1000.0).round() / 1000.0, genre: e.genre.into(), detail: e.detail, headshot: e.headshot })
         })
         .collect()
 }
@@ -1005,10 +1101,10 @@ pub fn touche_clips(app: &AppHandle) {
     // Dans R6, le compte joué est ajouté au nom : « Rainbow Six Siege · Pseudo 2026-11-17 21h42m05 »
     let titre = pseudo.map(|p| format!("{jeu} · {p} {}", crate::clips::date_texte()));
     match crate::clips::sauver(&etat.stock, &dossier, &jeu, duree, titre.as_deref()) {
-        Ok((chemin, duree_reelle)) => {
+        Ok(crate::clips::Sauve { chemin, duree, debut }) => {
             unsafe { MessageBeep(MB_OK) };
             if let Some(s) = etat.session.lock().unwrap().as_mut() {
-                s.clips_manuels.push((chemin.clone(), SystemTime::now(), duree_reelle));
+                s.clips_manuels.push((chemin.clone(), debut, duree));
             }
             signaler_clip(app, &etat.stock, &chemin);
         }

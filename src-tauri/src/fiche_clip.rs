@@ -1,0 +1,182 @@
+// Fiche R6 d'un clip (JSON rangé à côté) : la recaler quand on connaît le vrai décalage, la suivre dans un montage.
+use serde_json::{json, Value};
+
+/// Pauses du chrono : (secondes de jeu écoulées, secondes réelles perdues)
+pub type Pauses = Vec<(u32, f64)>;
+
+pub fn reel(pauses: &[(u32, f64)], t: f64) -> f64 {
+    t + pauses.iter().filter(|(e, _)| t > *e as f64).map(|(_, p)| p).sum::<f64>()
+}
+
+/// Chrono affiché et pauses d'une manche, d'après la vue 3D rangée avec le clip (sauts du chrono et durée)
+pub fn affichage(vue: &Value) -> Option<(Vec<(f64, u32)>, Pauses)> {
+    let sauts: Vec<(u32, u32)> = vue["chrono"].as_array()?.iter().filter_map(|s| Some((s[0].as_u64()? as u32, s[1].as_u64()? as u32))).collect();
+    let duree = vue["duree"].as_u64()? as u32;
+    // Le passage à l'action coûte une seconde ; à la pose, le chrono disparaît
+    let pauses: Pauses = sauts.iter().skip(1).filter(|s| s.1 > 45).map(|s| (s.0, 1.0)).collect();
+    let mut out = Vec::new();
+    for (i, &(e0, valeur)) in sauts.iter().enumerate() {
+        let debut = if i == 0 { e0 as f64 } else { reel(&pauses, e0 as f64 + 0.01) - 0.01 };
+        if i > 0 && valeur <= 45 {
+            out.push((debut, crate::chrono_video::RIEN));
+            return Some((out, pauses));
+        }
+        let fin = sauts.get(i + 1).map_or(duree, |s| s.0);
+        out.extend((0..=fin.saturating_sub(e0).min(valeur)).map(|k| (debut + k as f64, valeur - k)));
+    }
+    out.push((reel(&pauses, duree as f64) + 1.5, crate::chrono_video::RIEN));
+    (out.len() > 5).then_some((out, pauses))
+}
+
+/// Temps de jeu au début du clip dans une fiche faite avant le calage (retrouvé avec un kill si elle n'en a pas)
+pub fn ancien_debut(fiche: &Value, vue: &Value) -> Option<f64> {
+    fiche["debut"].as_f64().or_else(|| {
+        let morts = vue["morts"].as_array()?;
+        fiche["kills"].as_array()?.iter().find_map(|k| Some(morts.iter().find(|m| m["victime"] == k["victime"])?["t"].as_f64()? - k["t"].as_f64()?))
+    })
+}
+
+/// Moment précis de la chute de chaque victime (KO compris) : tick du fil des kills et horloge du bilan
+fn chute(fiche: &Value, victime: &Value) -> Option<f64> {
+    let b = &fiche["bilan"];
+    let tick = b["feed"].as_array()?.iter().find(|f| f[1] == *victime)?[0].as_u64()? as u32;
+    let h: Vec<(u32, u32)> = b["horloge"].as_array()?.iter().filter_map(|x| Some((x[0].as_u64()? as u32, x[1].as_u64()? as u32))).collect();
+    crate::degats_r6::ecoule_precis(&h, tick)
+}
+
+/// Repère d'un clip : (secondes, genre, détail)
+pub type Repere = (f64, String, String);
+
+/// Replace les kills, les coups, les gadgets et les repères d'une ancienne fiche.
+/// `origine` : secondes réelles de la manche au début du clip, lues sur la vidéo.
+pub fn recaler(fiche: &mut Value, vue: &Value, pauses: &Pauses, reperes: &mut [Repere], origine: f64, duree: f64) -> Option<()> {
+    let avant = ancien_debut(fiche, vue)?;
+    let place = |t: f64| reel(pauses, t) - origine;
+    let dedans = |t: f64| (0.0..=duree).contains(&t).then(|| (t * 1000.0).round() / 1000.0);
+    let moi = fiche["moi"].clone();
+    let morts = vue["morts"].as_array().cloned().unwrap_or_default();
+    let mut poses: Vec<(&str, Value, f64)> = Vec::new();
+    for i in 0..fiche["kills"].as_array().map_or(0, |k| k.len()) {
+        let k = fiche["kills"][i].clone();
+        let ko = k["ko"].as_bool().unwrap_or(false);
+        // Dans les anciennes vues, la mort est à la seconde près : au milieu de cette seconde
+        let mort = morts.iter().find(|m| m["victime"] == k["victime"]).and_then(|m| m["t"].as_f64()).map(|t| if t.fract() == 0.0 { t + 0.5 } else { t });
+        let chute = chute(fiche, &k["victime"]);
+        let (t, t_ko) = if ko { (mort, chute) } else { (chute.or(mort), None) };
+        if k["tueur"] == moi {
+            if let Some(t) = t_ko {
+                poses.push(("ko", k["victime"].clone(), place(t)));
+            }
+            if let Some(t) = t {
+                poses.push(("kill", k["victime"].clone(), place(t)));
+            }
+        } else if let Some(t) = t.filter(|_| k["victime"] == moi) {
+            poses.push(("mort", k["tueur"].clone(), place(t)));
+        }
+        fiche["kills"][i]["t"] = json!(t.and_then(|t| dedans(place(t))));
+        fiche["kills"][i]["t_ko"] = json!(t_ko.and_then(|t| dedans(place(t))));
+    }
+    for liste in ["touches", "gadgets"] {
+        for x in fiche[liste].as_array_mut().into_iter().flatten() {
+            if let Some(t) = x["t"].as_f64() {
+                x["t"] = json!(dedans(place(t + avant)));
+            }
+        }
+    }
+    // Un coup sorti du clip n'a plus de place sur la barre
+    if let Some(l) = fiche["touches"].as_array_mut() {
+        l.retain(|x| x["t"].is_f64());
+    }
+    for r in reperes.iter_mut() {
+        let pose = poses.iter().filter(|p| p.0 == r.1 && p.1 == r.2.as_str()).map(|p| p.2).next();
+        r.0 = pose.unwrap_or_else(|| place(r.0 + avant)).clamp(0.0, duree);
+    }
+    fiche["debut"] = json!(origine);
+    fiche["pauses"] = json!(pauses);
+    fiche["cale"] = json!(true);
+    Some(())
+}
+
+/// Fiche d'un montage : les moments gardés suivent la coupe. `place` : nouveau moment, None s'il est coupé ;
+/// `debut` : secondes retirées au début quand un seul passage est gardé, None si le clip a été découpé.
+pub fn monter(fiche: &mut Value, place: impl Fn(f64) -> Option<f64>, debut: Option<f64>) {
+    for liste in ["kills", "touches", "gadgets"] {
+        for x in fiche[liste].as_array_mut().into_iter().flatten() {
+            for cle in ["t", "t_ko"] {
+                if let Some(t) = x[cle].as_f64() {
+                    x[cle] = json!(place(t));
+                }
+            }
+        }
+    }
+    if let Some(l) = fiche["touches"].as_array_mut() {
+        l.retain(|x| x["t"].is_f64());
+    }
+    match (debut, fiche["debut"].as_f64()) {
+        (Some(d), Some(avant)) => fiche["debut"] = json!(avant + d),
+        // Plusieurs passages : la 3D ne peut plus suivre la vidéo
+        _ => {
+            fiche["debut"] = Value::Null;
+            fiche["coupe"] = json!(true);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn exemple() -> (Value, Value) {
+        let h: Vec<(u32, u32)> = (1..=120).map(|s| (s * 180, s)).collect();
+        let fiche = json!({
+            "moi": "Moi", "debut": 80.0,
+            "kills": [
+                { "tueur": "Moi", "victime": "A", "ko": false, "t": 10.0, "t_ko": null },
+                { "tueur": "Moi", "victime": "B", "ko": true, "t": 25.0, "t_ko": 20.0 },
+                { "tueur": "C", "victime": "Moi", "ko": false, "t": 39.0, "t_ko": null }
+            ],
+            "touches": [{ "t": 9.9, "degats": 40 }, { "t": 0.2, "degats": 5 }],
+            "gadgets": [{ "t": null }, { "t": 5.0 }],
+            "bilan": { "feed": [[90 * 180 + 90, "A"], [100 * 180 + 45, "B"], [119 * 180 + 18, "Moi"]], "horloge": h }
+        });
+        let vue = json!({ "duree": 120, "chrono": [[0, 45], [44, 180]], "morts": [{ "t": 90, "victime": "A" }, { "t": 105, "victime": "B" }, { "t": 119, "victime": "Moi" }] });
+        (fiche, vue)
+    }
+
+    #[test]
+    fn chrono_de_la_vue() {
+        let (_, vue) = exemple();
+        let (a, p) = affichage(&vue).unwrap();
+        assert_eq!(p, vec![(44, 1.0)]);
+        // 0:01 à 44 s, 3:00 une seconde plus tard, 2:59 encore une seconde après
+        let v = |t: f64| a.iter().rev().find(|x| x.0 <= t).unwrap().1;
+        assert_eq!((v(0.5), v(44.5), v(45.5), v(46.5), v(100.5)), (45, 1, 180, 179, 125));
+        assert_eq!(v(123.0), crate::chrono_video::RIEN);
+        assert!(a.windows(2).all(|w| w[0].0 < w[1].0));
+    }
+
+    #[test]
+    fn anciens_reperes_replaces() {
+        let (mut f, vue) = exemple();
+        let (_, p) = affichage(&vue).unwrap();
+        let mut r: Vec<Repere> = vec![(10.0, "kill".into(), "A".into()), (20.0, "ko".into(), "B".into()), (25.0, "kill".into(), "B".into()), (39.0, "mort".into(), "C".into())];
+        // La vidéo commence en vrai à 78 s de la manche
+        recaler(&mut f, &vue, &p, &mut r, 78.0, 60.0).unwrap();
+        let t: Vec<f64> = r.iter().map(|x| (x.0 * 100.0).round() / 100.0).collect();
+        assert_eq!(t, vec![13.5, 23.25, 28.5, 42.1]);
+        assert_eq!((f["kills"][0]["t"].as_f64(), f["kills"][1]["t_ko"].as_f64()), (Some(13.5), Some(23.25)));
+        assert_eq!((f["touches"][0]["t"].as_f64(), f["gadgets"][1]["t"].as_f64()), (Some(12.9), Some(8.0)));
+        assert_eq!((f["debut"].as_f64(), f["cale"].as_bool()), (Some(78.0), Some(true)));
+    }
+
+    #[test]
+    fn montage() {
+        let (mut f, _) = exemple();
+        // Un seul passage gardé, à partir de 8 s
+        monter(&mut f, |t| (t >= 8.0).then_some(t - 8.0), Some(8.0));
+        assert_eq!((f["kills"][0]["t"].as_f64(), f["debut"].as_f64()), (Some(2.0), Some(88.0)));
+        assert_eq!(f["touches"].as_array().unwrap().len(), 1);
+        monter(&mut f, Some, None);
+        assert!(f["debut"].is_null() && f["coupe"] == true);
+    }
+}

@@ -36,3 +36,10 @@ export function decorColle(plan, vue, decoder) {
   if (parts[0].length + parts[1].length < 4) return true;
   return parts.some((p) => p.length && p.reduce((s, x) => s + x, 0) / p.length >= 0.6);
 }
+
+/** Secondes réelles de la manche → secondes de jeu : le chrono s'arrête un instant au passage à l'action et à la pose */
+export function tempsDeJeu(reel, pauses = []) {
+  let t = reel;
+  for (const [e, perdu] of pauses || []) if (t > e) t = Math.max(e, t - perdu);
+  return t;
+}
