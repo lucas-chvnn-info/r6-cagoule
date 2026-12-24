@@ -433,9 +433,10 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     dessiner();
   });
   let molettePrise = molette;
+  const lacher = () => (molettePrise = false);
   if (!molette) {
     toile.addEventListener('pointerdown', () => (molettePrise = true));
-    boite.addEventListener('pointerleave', () => (molettePrise = false));
+    boite.addEventListener('pointerleave', lacher);
   }
   toile.addEventListener('wheel', (x) => { if (!molettePrise) return; x.preventDefault(); if (e.yeux) { e.fov = Math.min(1.3, Math.max(0.35, e.fov * Math.exp(x.deltaY * 0.0009))); return dessiner(); } e.vDist = Math.min(DIST_MAX, Math.max(DIST_MIN, (e.vDist ?? e.dist) * Math.exp(x.deltaY * 0.0011))); dessiner(); }, { passive: false });
   function survoler(x) {
@@ -864,6 +865,8 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       veille.disconnect();
       taille.disconnect();
       toile.removeEventListener('webglcontextlost', perte);
+      // Le cadre reste d'une scène à l'autre : son écouteur gardait toute la scène fermée en mémoire
+      boite.removeEventListener('pointerleave', lacher);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       // Une scène plus récente a pu prendre la place : on n'efface que la sienne
       if (toile.parentElement === boite) boite.innerHTML = '';
