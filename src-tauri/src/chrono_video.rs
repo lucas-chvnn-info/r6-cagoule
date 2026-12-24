@@ -12,6 +12,13 @@ pub const IPS: f64 = 30.0;
 /// Le chrono est centré en haut ; sur un écran plus large que le 16:9, l'interface du jeu garde la taille du 16:9
 pub const FILTRE: &str = "fps=30,crop='if(gt(iw/ih,1.8),ih/9,iw/16)':'ih*0.0444':'(iw-if(gt(iw/ih,1.8),ih/9,iw/16))/2':'ih*0.1056',scale=120:48,format=gray";
 
+/// Tout le haut de l'écran, au centre : sert quand le chrono n'est pas à sa place habituelle (marge d'interface
+/// changée dans R6, image 4:3 ou 16:10 étirée). Mêmes points que FILTRE, 1,5 fois plus large et sur 18 % de la hauteur.
+pub const LARGE_L: usize = 180;
+pub const LARGE_H: usize = 194;
+pub const IMAGE_LARGE: usize = LARGE_L * LARGE_H;
+pub const FILTRE_LARGE: &str = "fps=30,crop='if(gt(iw/ih,1.8),ih/6,iw*0.09375)':'ih*0.18':'(iw-if(gt(iw/ih,1.8),ih/6,iw*0.09375))/2':0,scale=180:194,format=gray";
+
 // Modèles des chiffres (moyennés sur de vrais clips), 12 × 16 points : minutes 0 à 3, dizaines 0 à 5, unités 0 à 9
 const CHIFFRES: &[u8; 20 * 192] = include_bytes!("chiffres.bin");
 const L: usize = 12;
@@ -64,6 +71,57 @@ fn ressemblances(image: &[u8], modeles: &[Vec<f32>]) -> [f32; 20] {
         }
     }
     r
+}
+
+/// Découpe la zone du chrono dans une image large : `fx`, `fy` = étirement, `y0` = première ligne
+fn decouper(large: &[u8], fx: f32, fy: f32, y0: usize) -> Vec<u8> {
+    let gauche = (LARGE_L as f32 - LARGEUR as f32 * fx) / 2.0;
+    let mut out = Vec::with_capacity(IMAGE);
+    for y in 0..HAUTEUR {
+        let v = (y0 as f32 + (y as f32 + 0.5) * fy - 0.5).clamp(0.0, LARGE_H as f32 - 1.001);
+        for x in 0..LARGEUR {
+            let u = (gauche + (x as f32 + 0.5) * fx - 0.5).clamp(0.0, LARGE_L as f32 - 1.001);
+            let (i, j, a, b) = (u as usize, v as usize, u.fract(), v.fract());
+            let p = |x: usize, y: usize| large[y * LARGE_L + x] as f32;
+            out.push(((p(i, j) * (1.0 - a) + p(i + 1, j) * a) * (1.0 - b) + (p(i, j + 1) * (1.0 - a) + p(i + 1, j + 1) * a) * b) as u8);
+        }
+    }
+    out
+}
+
+/// Cherche le chrono dans les images larges et rend les mêmes zones que FILTRE. None : aucun chrono lisible.
+pub fn trouver_chrono(larges: &[u8]) -> Option<Vec<u8>> {
+    // 16:9, 16:10, 3:2, 4:3, 5:4 : chiffres élargis, ou moins hauts, selon la façon dont le jeu pose son interface
+    const ETIREMENTS: [f32; 5] = [1.0, 1.111, 1.185, 1.333, 1.422];
+    let m = modeles();
+    let images: Vec<&[u8]> = larges.chunks_exact(IMAGE_LARGE).collect();
+    if images.is_empty() {
+        return None;
+    }
+    let temoins: Vec<&[u8]> = (0..8).map(|i| images[(images.len() - 1) * i / 7]).collect();
+    // Ce que vaut une place : les meilleurs chiffres possibles, en moyenne sur quelques images
+    let valeur = |fx: f32, fy: f32, y0: usize| -> f32 {
+        let s: f32 = temoins.iter().map(|t| {
+            let r = ressemblances(&decouper(t, fx, fy, y0), &m);
+            PLACES.iter().map(|&(p, n)| r[p..p + n].iter().copied().fold(f32::MIN, f32::max)).sum::<f32>() / 3.0
+        }).sum();
+        s / temoins.len() as f32
+    };
+    let formes: Vec<(f32, f32)> = ETIREMENTS.iter().map(|e| (*e, 1.0)).chain(ETIREMENTS[1..].iter().map(|e| (1.0, 1.0 / e))).collect();
+    let mut mieux = (f32::MIN, 1.0, 1.0, 0usize);
+    for &(fx, fy) in &formes {
+        let bas = LARGE_H - (HAUTEUR as f32 * fy).ceil() as usize;
+        for y0 in (0..=bas).step_by(2) {
+            let v = valeur(fx, fy, y0);
+            if v > mieux.0 {
+                mieux = (v, fx, fy, y0);
+            }
+        }
+    }
+    let (_, fx, fy, y) = mieux;
+    let bas = LARGE_H - (HAUTEUR as f32 * fy).ceil() as usize;
+    let (v, y0) = (y.saturating_sub(1)..=(y + 1).min(bas)).map(|k| (valeur(fx, fy, k), k)).max_by(|a, b| a.0.total_cmp(&b.0))?;
+    (v >= 0.7).then(|| images.iter().flat_map(|i| decouper(i, fx, fy, y0)).collect())
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -164,6 +222,27 @@ mod tests {
         // À cheval sur le passage à l'action
         let c = caler(&filmer(&a, 40.7, 0.0, 300), 0.0, &a, 43.0, 6.0).unwrap();
         assert!((c.origine - 40.7).abs() < 0.05 && c.sur(), "{c:?}");
+    }
+
+    #[test]
+    fn retrouve_un_chrono_ailleurs_ou_etire() {
+        let a = manche();
+        // Même film, chrono élargi de 4/3 et posé tout en haut
+        let larges: Vec<u8> = filmer(&a, 83.4, 0.0, 200)
+            .chunks_exact(IMAGE)
+            .flat_map(|i| {
+                let mut g = vec![60u8; IMAGE_LARGE];
+                for y in 0..HAUTEUR {
+                    for x in 0..160 {
+                        g[(12 + y) * LARGE_L + 10 + x] = i[y * LARGEUR + x * 3 / 4];
+                    }
+                }
+                g
+            })
+            .collect();
+        let c = caler(&trouver_chrono(&larges).unwrap(), 0.0, &a, 80.0, 6.0).unwrap();
+        assert!((c.origine - 83.4).abs() < 0.05 && c.sur(), "{c:?}");
+        assert!(trouver_chrono(&vec![90u8; IMAGE_LARGE * 40]).is_none());
     }
 
     #[test]

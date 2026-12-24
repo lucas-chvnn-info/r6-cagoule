@@ -964,9 +964,22 @@ fn origine_clip(manche: &crate::replays_r6::Manche, ecriture: SystemTime, debut:
     })
 }
 
-/// Origine exacte, lue sur le chrono affiché dans la vidéo (12 s autour d'un moment fort, 3 essais au plus).
+/// Origine exacte, lue sur le chrono affiché dans la vidéo (12 s autour d'un moment fort, 3 essais au plus), et s'il a
+/// fallu le chercher ailleurs qu'à sa place habituelle.
 /// None : chrono illisible (interface masquée, désamorceur posé…), les horloges servent alors.
-fn lire_origine(stock: &crate::config::Stockage, clip: &std::path::Path, affiche: &[(f64, u32)], attendue: f64, marge: f64, duree: f64, autour: &[f64]) -> Option<crate::chrono_video::Calage> {
+fn lire_origine(stock: &crate::config::Stockage, clip: &std::path::Path, affiche: &[(f64, u32)], attendue: f64, marge: f64, duree: f64, autour: &[f64]) -> Option<(crate::chrono_video::Calage, bool)> {
+    [false, true].into_iter().find_map(|ailleurs| Some((chercher_origine(stock, clip, affiche, attendue, marge, duree, autour, ailleurs)?, ailleurs)))
+}
+
+/// Images de la zone du chrono ; `ailleurs` : il n'est pas à sa place habituelle (marge d'interface, image étirée), on le cherche
+fn images_du_chrono(stock: &crate::config::Stockage, clip: &std::path::Path, debut: f64, duree: f64, ailleurs: bool) -> Vec<u8> {
+    use crate::chrono_video::{trouver_chrono, FILTRE, FILTRE_LARGE};
+    let images = crate::clips::images_chrono(stock, clip, debut, duree, if ailleurs { FILTRE_LARGE } else { FILTRE });
+    if ailleurs { trouver_chrono(&images).unwrap_or_default() } else { images }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn chercher_origine(stock: &crate::config::Stockage, clip: &std::path::Path, affiche: &[(f64, u32)], attendue: f64, marge: f64, duree: f64, autour: &[f64], ailleurs: bool) -> Option<crate::chrono_video::Calage> {
     const EXTRAIT_S: f64 = 12.0;
     let mut vus: Vec<f64> = Vec::new();
     for t in autour.iter().map(|t| t - 8.0).chain([0.0, duree / 2.0, duree - EXTRAIT_S]) {
@@ -975,7 +988,7 @@ fn lire_origine(stock: &crate::config::Stockage, clip: &std::path::Path, affiche
             continue;
         }
         vus.push(debut);
-        let images = crate::clips::images_chrono(stock, clip, debut, EXTRAIT_S);
+        let images = images_du_chrono(stock, clip, debut, EXTRAIT_S, ailleurs);
         if let Some(c) = crate::chrono_video::caler(&images, debut, affiche, attendue, marge).filter(|c| c.sur()) {
             return Some(c);
         }
@@ -989,7 +1002,7 @@ fn caler_clip(stock: &crate::config::Stockage, clip: &std::path::Path, manche: &
     let moments: Vec<f64> = manche.mes_evenements().iter().map(|e| crate::replays_r6::reel(manche, e.t) - origine).filter(|t| (0.0..=duree).contains(t)).collect();
     let nom = clip.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     match lire_origine(stock, clip, &manche.affiche, origine, 8.0, duree, &moments) {
-        Some(c) => {
+        Some((c, _)) => {
             // L'image donne le dixième de seconde ; l'heure de la première image, sûre à moins d'une demi-seconde, garde
             // la main sur un écart d'une seconde pile
             let ecart = origine - c.origine;
@@ -1020,19 +1033,24 @@ pub fn recaler_anciens(app: &AppHandle) -> usize {
         let (Some(mut fiche), Some(vue)) = (crate::clips::fiche_r6(stock, &clip), crate::clips::vue_r6(stock, &clip)) else { continue };
         let duree = crate::clips::duree_clip(stock, &clip);
         let calage = crate::fiche_clip::affichage(&vue).zip(crate::fiche_clip::ancien_debut(&fiche, &vue)).filter(|_| duree > 5.0).and_then(|((affiche, pauses), avant)| {
-            let attendue = crate::fiche_clip::reel(&pauses, avant);
+            // Une fiche récente note déjà des secondes réelles, une ancienne du temps de jeu
+            let attendue = if fiche["pauses"].is_null() { crate::fiche_clip::reel(&pauses, avant) } else { avant };
             let moments: Vec<f64> = fiche["kills"].as_array()?.iter().filter(|k| k["tueur"] == fiche["moi"]).filter_map(|k| k["t"].as_f64()).collect();
-            let c = lire_origine(stock, &clip, &affiche, attendue, 10.0, duree, &moments)?;
+            let (c, ailleurs) = lire_origine(stock, &clip, &affiche, attendue, 10.0, duree, &moments)?;
             // Clip raccourci ou découpé après coup : les deux bouts ne donneraient pas le même décalage
             let bout = (duree - 12.0).max(0.0);
-            let autre = crate::chrono_video::caler(&crate::clips::images_chrono(stock, &clip, bout, 12.0), bout, &affiche, c.origine, 10.0).filter(|a| a.sur());
+            let autre = crate::chrono_video::caler(&images_du_chrono(stock, &clip, bout, 12.0, ailleurs), bout, &affiche, c.origine, 10.0).filter(|a| a.sur());
             autre.is_none_or(|a| (a.origine - c.origine).abs() < 0.15).then_some((c, pauses, attendue))
         });
         match calage {
             Some((c, pauses, attendue)) => {
                 let mut liste = crate::clips::marqueurs(stock, &clip);
                 let mut reperes: Vec<crate::fiche_clip::Repere> = liste.iter().map(|m| (m.t, m.genre.clone(), m.detail.clone())).collect();
-                if crate::fiche_clip::recaler(&mut fiche, &vue, &pauses, &mut reperes, c.origine, duree).is_none() {
+                if !fiche["pauses"].is_null() {
+                    let dt = attendue - c.origine;
+                    crate::fiche_clip::decaler(&mut fiche, dt);
+                    reperes.iter_mut().for_each(|r| r.0 = (r.0 + dt).clamp(0.0, duree));
+                } else if crate::fiche_clip::recaler(&mut fiche, &vue, &pauses, &mut reperes, c.origine, duree).is_none() {
                     continue;
                 }
                 crate::clips::garder_avant(stock, &clip);
@@ -1045,7 +1063,7 @@ pub fn recaler_anciens(app: &AppHandle) -> usize {
                 crate::clips::noter(stock, &format!("« {} » : anciens repères recalés sur la vidéo ({:+.1} s)", clip.file_stem().unwrap_or_default().to_string_lossy(), attendue - c.origine));
             }
             // Illisible : noté pour ne pas recommencer à chaque lancement
-            None => fiche["cale"] = serde_json::json!(false),
+            None => fiche["cale"] = serde_json::json!("illisible"),
         }
         crate::clips::ecrire_fiche_r6(stock, &clip, &fiche);
         thread::sleep(Duration::from_millis(500));

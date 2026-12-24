@@ -2258,6 +2258,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.38.0': [
+    { icone: 'recherche', titre: 'Kills à leur place, même en 4:3', texte: 'L’app retrouve le chrono du jeu où qu’il soit : image étirée ou interface déplacée. Les clips jugés illisibles sont relus.' },
+  ],
   '1.37.0': [
     { icone: 'recherche', titre: 'Les tirs à travers les murs', texte: 'Par les yeux d’un joueur, un mur en bois traversé par une balle montre son trou, à la bonne hauteur.' },
     { icone: 'cube', titre: 'Vue par les yeux plus claire', texte: 'Le nom de la map reste lisible et les boutons ne se recouvrent plus.' },

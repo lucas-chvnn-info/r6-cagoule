@@ -868,12 +868,13 @@ fn instant_image(base: &str, pts: Option<u64>) -> Option<SystemTime> {
     UNIX_EPOCH.checked_add(Duration::from_micros(base))?.checked_add(Duration::from_secs_f64(t.max(0.0)))
 }
 
-/// Zone du chrono de R6 dans un passage du clip : images grises de chrono_video, à la suite (vide si illisible)
-pub fn images_chrono(stock: &Stockage, clip: &Path, debut: f64, duree: f64) -> Vec<u8> {
+/// Zone du chrono de R6 dans un passage du clip : images grises de chrono_video, à la suite (vide si illisible).
+/// `filtre` : FILTRE, ou FILTRE_LARGE pour chercher le chrono dans tout le haut de l'écran
+pub fn images_chrono(stock: &Stockage, clip: &Path, debut: f64, duree: f64, filtre: &str) -> Vec<u8> {
     Command::new(ffmpeg(stock))
         .args(["-hide_banner", "-loglevel", "error", "-threads", "2", "-ss", &format!("{debut:.3}"), "-i"])
         .arg(clip)
-        .args(["-t", &format!("{duree:.3}"), "-an", "-vf", crate::chrono_video::FILTRE, "-f", "rawvideo", "pipe:1"])
+        .args(["-t", &format!("{duree:.3}"), "-an", "-vf", filtre, "-f", "rawvideo", "pipe:1"])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         // Petite priorité : ne prend rien au jeu
@@ -917,12 +918,13 @@ pub fn decaler(stock: &Stockage, clip: &Path, dt: f64) -> Vec<Marqueur> {
     l
 }
 
-/// Clips avec une fiche R6 pas encore calée sur l'image, du plus récent au plus ancien
+/// Clips avec une fiche R6 pas encore calée sur l'image, du plus récent au plus ancien (`false` : chrono illisible avant
+/// qu'on sache le chercher ailleurs dans l'image ; « illisible » : cherché partout, on n'y revient plus)
 pub fn a_recaler(stock: &Stockage) -> Vec<PathBuf> {
     let mut l: Vec<(SystemTime, PathBuf)> = Vec::new();
     for racine in dossiers_clips(stock) {
         for (p, _) in videos(&racine) {
-            if fichier_vue_r6(stock, &p).is_file() && fiche_r6(stock, &p).is_some_and(|f| f["cale"].is_null() && f["coupe"].is_null()) {
+            if fichier_vue_r6(stock, &p).is_file() && fiche_r6(stock, &p).is_some_and(|f| (f["cale"].is_null() || f["cale"] == false) && f["coupe"].is_null()) {
                 l.push((fs::metadata(&p).and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH), p));
             }
         }
@@ -2311,7 +2313,7 @@ mod tests {
         println!("Clip de {duree:.2} s, première image il y a {age:.2} s");
         assert!(age > duree - 0.5 && age < duree + 12.0, "première image il y a {age} s pour {duree} s");
         // Zone du chrono extraite d'un clip : 30 images par seconde
-        let images = images_chrono(&stock, &clip, 0.5, 2.0);
+        let images = images_chrono(&stock, &clip, 0.5, 2.0, crate::chrono_video::FILTRE);
         assert!((50..=62).contains(&(images.len() / crate::chrono_video::IMAGE)), "{} octets", images.len());
         assert_eq!(images.len() % crate::chrono_video::IMAGE, 0);
         // Morceaux entiers : au moins les 4 s demandées, au plus un morceau de plus
