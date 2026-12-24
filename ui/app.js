@@ -2265,7 +2265,7 @@ const ICONES_NOUVEAUTES = {
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
   '1.52.0': [
-    { icone: 'cube', titre: 'Les grenades volent', texte: 'Grenades, C4 et gadgets lancés suivent leur vrai trajet en 3D, puis explosent ou s’ouvrent à l’instant exact du jeu.' },
+    { icone: 'cube', titre: 'Les grenades volent', texte: 'Grenades, C4 et gadgets lancés suivent leur vrai trajet en 3D. L’heure d’explosion vient du replay ; pour les grenades à fragmentation, c’est une estimation.' },
     { icone: 'recherche', titre: 'Gadgets à leur vraie place', texte: 'Certains C4, barrières de Kiba et miroirs noirs s’affichaient au milieu de la map.' },
     { icone: 'chaud', titre: 'Éclairs', texte: 'Les grenades incapacitantes et IEM font un éclair au bon endroit.' },
   ],
