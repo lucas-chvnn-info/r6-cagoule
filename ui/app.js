@@ -15,6 +15,7 @@ import { choisirMoments } from './bestof.js';
 import { creerChaleur, pointsDe, resumer } from './chaleur3d.js';
 import { NIVEAUX, calculer, comparer, resumerR6 } from './trophees.js';
 import { creerTrophees3d } from './trophees3d.js';
+import { exploit } from './moments.js';
 import { visee, conseilVisee, impact, conseilImpact, conseilTemps, conseilDuels, duels, parTemps } from './impact.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -1273,6 +1274,11 @@ async function chargerFicheR6(c) {
   // La manche en 3D : rangée avec le clip, ou relue si son replay est encore là
   const vue = await invoke('clips_vue_r6', { chemin: c.chemin }).catch(() => null);
   if (ed.clip !== c || !vue) return;
+  // Ce que ces kills ont d'exceptionnel, lu dans la manche : flick, une seule balle (les gadgets suivent, avec le même style)
+  zone.querySelectorAll('.fr-kill').forEach((e, i) => {
+    const k = f.kills?.[i], m = k && vue.morts.find((x) => x.tueur === k.tueur && x.victime === k.victime), x = m && exploit(vue, m);
+    if (x) e.querySelector('.fr-arme').insertAdjacentHTML('beforeend', x.genre === 'flick' ? `<small class="fr-exploit" title="Tourné de ${x.angle}° dans la demi-seconde avant le tir">Flick ${x.angle}°</small>` : '<small class="fr-exploit" title="Une seule balle tirée, en pleine tête">1 balle</small>');
+  });
   // Seconde de jeu au début du clip ; pour les fiches d'avant la 3D, retrouvée avec un kill du clip
   const k = (f.kills || []).find((x) => x.t != null && vue.morts.some((m) => m.victime === x.victime));
   const debut = f.debut ?? (k ? vue.morts.find((m) => m.victime === k.victime).t - k.t : null);
@@ -2258,6 +2264,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.48.0': [
+    { icone: 'clips', titre: 'Tes clips montrent les exploits', texte: 'À côté de chaque kill d’un clip : « Flick 79° » ou « 1 balle » quand il le mérite.' },
+    { icone: 'cube', titre: 'La 3D s’ouvre plus vite', texte: 'La lecture d’un replay demande presque deux fois moins de calcul.' },
+  ],
   '1.47.0': [
     { icone: 'chaud', titre: 'Flicks et tirs parfaits', texte: 'Dans la 3D, les moments clés repèrent les flicks de 45° et plus, et tes kills d’une seule balle en pleine tête.' },
     { icone: 'montage', titre: 'Films 3D avec le son', texte: 'Les vidéos de la 3D que tu partages ont maintenant le bruit des tirs.' },

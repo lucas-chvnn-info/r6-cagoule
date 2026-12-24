@@ -839,6 +839,10 @@ fn lire_acteurs(f: &Flux, tr: &HashMap<u32, Trace>) -> (Vec<(usize, String)>, Ve
         acteurs.push(Acteur { pseudo: nom.clone(), equipe, pid, corps: None, pv_obj: None, pv_depart: None, lien });
     }
 
+    // Sans trajets, aucun corps ne peut être reconnu : inutile de parcourir tout le replay
+    if tr.is_empty() {
+        return (noms, acteurs);
+    }
     // Corps : l'objet mobile dont un paquet porte l'identifiant du joueur et dépasse 800 octets
     let blocs0: Vec<Bloc> = f.blocs.iter().copied().filter(|k| k.section == 0).collect();
     for a in acteurs.iter_mut() {
@@ -1261,8 +1265,8 @@ fn repartir(notes: &[Vec<f64>]) -> Vec<Option<usize>> {
 }
 
 /// Tous les tirs de chaque joueur, qu'ils touchent ou non : (tick, arme : 0 principale, 1 secondaire)
-fn tirs_des_joueurs(f: &Flux, tr: &HashMap<u32, Trace>, acteurs: &[Acteur], coups: &[Coup]) -> HashMap<String, Vec<(u32, u8)>> {
-    let (groupes, vies) = (armes(f), vies(f));
+fn tirs_des_joueurs(f: &Flux, tr: &HashMap<u32, Trace>, acteurs: &[Acteur], vies: &HashMap<String, Vie>, coups: &[Coup]) -> HashMap<String, Vec<(u32, u8)>> {
+    let groupes = armes(f);
     let porteurs: Vec<Porteur> = acteurs
         .iter()
         .map(|a| Porteur {
@@ -1324,7 +1328,7 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
         return None;
     }
     let vies = vies(&f);
-    let feu = tirs_des_joueurs(&f, &tr, &acteurs, bilan.map_or(&[], |x| x.coups.as_slice()));
+    let feu = tirs_des_joueurs(&f, &tr, &acteurs, &vies, bilan.map_or(&[], |x| x.coups.as_slice()));
     let joueurs = acteurs
         .iter()
         .map(|a| {
