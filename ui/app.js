@@ -8,14 +8,14 @@ import { ouvrirRevoir } from './revoir3d.js';
 import { clipsDe, contreOperateurs, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
 import { MODES } from './tableau-calculs.js';
 import { choisir, nomSaison, profilHtml, saisonEnCours, saisonsDe, saisonsHtml } from './profil.js';
-import { calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
+import { calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, duelsHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
 import { aRevoir, completer, fusionner, filtrer, issue as issuePartie } from './parties.js';
 import { choisirMoments } from './bestof.js';
 import { creerChaleur, pointsDe, resumer } from './chaleur3d.js';
 import { NIVEAUX, calculer, comparer, resumerR6 } from './trophees.js';
 import { creerTrophees3d } from './trophees3d.js';
-import { impact, conseilImpact, conseilTemps, parTemps } from './impact.js';
+import { impact, conseilImpact, conseilTemps, conseilDuels, duels, parTemps } from './impact.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -2258,6 +2258,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.34.0': [
+    { icone: 'cube', titre: 'Les murs s’ouvrent', texte: 'En 3D, un mur cassable s’ouvre quand sa charge explose, et tu vois à travers.' },
+    { icone: 'courbe', titre: 'Tes duels', texte: 'Dans le tracker : d’où viennent les tirs qui te tuent, et tes duels gagnés selon la distance.' },
+  ],
   '1.33.0': [
     { icone: 'jouer', titre: 'Le résumé de ta partie', texte: 'Dans une partie 3D, « Résumé » enchaîne tes kills par tes yeux et tes morts par ceux de tes tueurs.' },
     { icone: 'clips', titre: 'Filme la 3D', texte: 'Le bouton rond, à droite du temps, fait une vidéo du résumé ou de ce que tu regardes. Elle arrive dans tes clips.' },
@@ -2900,6 +2904,9 @@ function afficherImpact(manches) {
   const contre = contreOperateurs(manches);
   $('#r6-contre').hidden = !contre.length;
   if (contre.length) $('#r6-contre').innerHTML = contreHtml(contre);
+  const duel = duels(manches, campImpact);
+  $('#r6-duels').hidden = !duel;
+  if (duel) $('#r6-duels').innerHTML = duelsHtml(duel, conseilDuels(duel));
   if (temps) $('#r6-temps').innerHTML = graphiqueTemps(temps, conseilTemps(temps));
   zone.hidden = !impact(manches);
   if (zone.hidden) return;

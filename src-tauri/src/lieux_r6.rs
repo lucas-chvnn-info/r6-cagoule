@@ -21,6 +21,10 @@ pub struct Lieu {
     /// Opérateur de l'adversaire
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub op: Option<String>,
+    /// Où regardait celui qui est tombé au premier coup : 0 = vers son tueur, 180 = dos à lui (degrés).
+    /// Absent si le tueur ne le visait pas (piège, grenade) ou si un regard manque.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<u8>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -36,12 +40,12 @@ pub struct MancheLieux {
     /// Absent pour les manches rangées avant la 0.38 : elles sont relues si leur replay est encore là
     #[serde(default)]
     pub faits: Option<Faits>,
-    /// Ce qui a été lu : 1 = avec les opérateurs adverses. En dessous, relue une fois si son replay est encore là
+    /// Ce qui a été lu : 1 = avec les opérateurs adverses, 2 = avec les regards. En dessous, relue une fois si son replay est encore là
     #[serde(default)]
     pub lu: u8,
 }
 
-const LU: u8 = 1;
+const LU: u8 = 2;
 
 /// Ce que tu as apporté à la manche, comme dans les outils des équipes pro
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -101,6 +105,22 @@ fn position(p: &[i32], t: i32) -> Option<[i32; 3]> {
     (t - q[0] <= 40 && (q[1] != 0 || q[2] != 0)).then_some([q[1], q[2], q[3]])
 }
 
+/// Écart (degrés) entre le regard d'un joueur et la direction d'un autre, à `t` dixièmes
+fn ecart_regard(de: &[i32], vers: &[i32], t: i32) -> Option<f64> {
+    let q = de.chunks_exact(5).take_while(|q| q[0] <= t).last().filter(|q| t - q[0] <= 40 && q[4] >= 0 && (q[1] != 0 || q[2] != 0))?;
+    let o = position(vers, t)?;
+    let a = ((o[1] - q[2]) as f64).atan2((o[0] - q[1]) as f64).to_degrees() - q[4] as f64;
+    Some(((a + 540.0).rem_euclid(360.0) - 180.0).abs())
+}
+
+/// Regard de la victime quand elle prend le premier coup de ce duel
+fn angle_victime(v: &crate::degats_r6::Vue, m: &crate::degats_r6::MortPlace, tueur: &[i32], victime: &[i32]) -> Option<u8> {
+    let coups = v.coups.iter().filter(|c| c.tireur == m.tueur && c.victime == m.victime && c.t >= m.t - 4.0 && c.t <= m.t + 0.3).map(|c| c.t);
+    let t = (coups.fold(m.t, f64::min) * 10.0) as i32 - 2;
+    ecart_regard(tueur, victime, t).filter(|e| *e < 30.0)?;
+    ecart_regard(victime, tueur, t).map(|e| e.round() as u8)
+}
+
 /// Kills et morts du joueur principal, placés sur la map
 pub fn lieux(v: &crate::degats_r6::Vue) -> Vec<Lieu> {
     let Some(moi) = v.moi.as_deref() else { return vec![] };
@@ -117,7 +137,8 @@ pub fn lieux(v: &crate::degats_r6::Vue) -> Vec<Lieu> {
                 return None;
             }
             let t = (m.t * 10.0) as i32 + 5;
-            Some(Lieu { kill, moi: position(&mien.p, t)?, lui: autre.and_then(|a| position(&a.p, t)), headshot: m.headshot, t: m.t as u32, op: autre.and_then(|a| a.operateur.clone()) })
+            let angle = autre.and_then(|a| if kill { angle_victime(v, m, &mien.p, &a.p) } else { angle_victime(v, m, &a.p, &mien.p) });
+            Some(Lieu { kill, moi: position(&mien.p, t)?, lui: autre.and_then(|a| position(&a.p, t)), headshot: m.headshot, t: m.t as u32, op: autre.and_then(|a| a.operateur.clone()), angle })
         })
         .collect()
 }
@@ -212,17 +233,34 @@ mod tests {
         let l = lieux(&v);
         // Le tir allié et le kill d'un ami ne comptent pas ; l'adversaire plus vu depuis 20 s n'a pas de position
         assert_eq!(l, [
-            Lieu { kill: true, moi: [50, 60, 30], lui: Some([10, 20, 30]), headshot: false, t: 10, op: Some("Doc".into()) },
-            Lieu { kill: false, moi: [70, 80, 30], lui: None, headshot: false, t: 20, op: None },
+            Lieu { kill: true, moi: [50, 60, 30], lui: Some([10, 20, 30]), headshot: false, t: 10, op: Some("Doc".into()), angle: None },
+            Lieu { kill: false, moi: [70, 80, 30], lui: None, headshot: false, t: 20, op: None, angle: None },
         ]);
     }
 
     #[test]
     fn duels_par_operateur() {
-        let l = |kill, op: Option<&str>| Lieu { kill, moi: [0; 3], lui: None, headshot: false, t: 0, op: op.map(Into::into) };
+        let l = |kill, op: Option<&str>| Lieu { kill, moi: [0; 3], lui: None, headshot: false, t: 0, op: op.map(Into::into), angle: None };
         let m = |lieux| MancheLieux { partie: "a".into(), manche: 1, date_ms: 1, map: "Bank".into(), profil: "x".into(), operateur: "Ash".into(), attaque: None, lieux, faits: None, lu: LU };
         let d = duels([m(vec![l(true, Some("Doc")), l(false, None)]), m(vec![l(false, Some("Doc")), l(false, Some("Mute"))])].iter());
         assert_eq!(d.into_iter().collect::<Vec<_>>(), [("Doc".to_string(), (1, 1)), ("Mute".to_string(), (0, 1))]);
+    }
+
+    #[test]
+    fn regard_de_la_victime() {
+        // Je suis à l'ouest et je regarde l'est (0°) ; lui aussi : il me tourne le dos
+        let mut v = vue();
+        v.joueurs = vec![Trajet { pseudo: "moi".into(), operateur: None, equipe: 0, p: vec![90, 10, 10, 0, 0] }, Trajet { pseudo: "lui".into(), operateur: None, equipe: 1, p: vec![90, 110, 10, 0, 0] }];
+        v.morts.truncate(1);
+        assert_eq!(lieux(&v)[0].angle, Some(180));
+        v.joueurs[1].p[4] = 225;
+        assert_eq!(lieux(&v)[0].angle, Some(45));
+        // Je ne le visais pas (piège) ou son regard est inconnu : rien
+        v.joueurs[0].p[4] = 90;
+        assert_eq!(lieux(&v)[0].angle, None);
+        v.joueurs[0].p[4] = 0;
+        v.joueurs[1].p[4] = -1;
+        assert_eq!(lieux(&v)[0].angle, None);
     }
 
     #[test]

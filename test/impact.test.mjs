@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { impact, conseilImpact, conseilTemps, nomTranche, parTemps } from '../ui/impact.js';
+import { conseilDuels, duels, impact, conseilImpact, conseilTemps, nomTranche, parTemps } from '../ui/impact.js';
 
 const m = (f, attaque = true) => ({ attaque, lieux: [], faits: { gagnee: false, kills: 0, mort: true, premier: null, vengee: false, venges: 0, clutch: null, ...f } });
 const l = (n, f, a) => Array.from({ length: n }, () => m(f, a));
@@ -34,4 +34,16 @@ test('temps : la préparation ne compte pas, les extrêmes restent dans le table
   assert.equal(parTemps([m(true, x(50, true))]), null);
   assert.equal(parTemps([m(true, ...Array(30).fill(x(50, true)))], 'defense'), null);
   assert.equal(conseilTemps(null), null);
+});
+
+test('duels : distance, regard et conseils nets seulement', () => {
+  const x = (kill, d, angle) => ({ kill, t: 80, moi: [0, 0, 0], lui: [d * 10, 0, 0], angle }), manche = (l) => ({ attaque: true, lieux: l });
+  assert.equal(duels([manche([x(true, 3)])]), null);
+  const d = duels([manche([...Array(14).fill(x(true, 3, 10)), ...Array(4).fill(x(false, 4, 20)), ...Array(3).fill(x(true, 15, 170)), ...Array(12).fill(x(false, 15, 160)), { kill: true, t: 1, moi: [0, 0, 0], lui: null }])]);
+  assert.deepEqual(d.portees.map((p) => [p.kills, p.morts]), [[14, 4], [0, 0], [3, 12], [0, 0]]);
+  assert.deepEqual([d.morts, d.kills], [{ n: 16, face: 4, cote: 0, dos: 12 }, { n: 17, face: 14, cote: 0, dos: 3 }]);
+  // Trop peu de morts pour parler des flancs : le conseil porte sur la distance
+  assert.match(conseilDuels(d), /moins de 5 m.*10 à 20 m/);
+  assert.match(conseilDuels({ ...d, morts: { n: 30, face: 15, cote: 9, dos: 6 } }), /^50 %/);
+  assert.equal(duels([manche(Array(30).fill(x(true, 3)))], 'defense'), null);
 });

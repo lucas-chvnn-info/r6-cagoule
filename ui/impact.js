@@ -43,3 +43,26 @@ export function conseilTemps(l) {
   const pire = l?.filter((x) => x.morts >= 8 && x.morts > x.kills * 1.5).sort((a, b) => b.morts - b.kills - (a.morts - a.kills))[0];
   return pire ? `Tu perds surtout tes duels entre ${minutes(pire.de)} et ${minutes(pire.a)} d'action : joue plus prudent à ce moment-là.` : null;
 }
+
+const PORTEES = [[0, 5, 'Moins de 5 m'], [5, 10, '5 à 10 m'], [10, 20, '10 à 20 m'], [20, Infinity, 'Plus de 20 m']];
+/** Tes duels : gagnés et perdus selon la distance, et où tu regardais quand tu es tombé. null sous 20 duels. */
+export function duels(manches, camp = '') {
+  const l = manches.filter((m) => !camp || m.attaque === (camp === 'attaque')).flatMap((m) => m.lieux);
+  const loin = (x) => Math.hypot(...[0, 1, 2].map((k) => x.moi[k] - x.lui[k])) / 10;
+  const places = l.filter((x) => x.lui).map((x) => ({ kill: x.kill, d: loin(x) }));
+  if (places.length < 20) return null;
+  const portees = PORTEES.map(([de, a, nom]) => { const p = places.filter((x) => x.d >= de && x.d < a); return { nom, kills: p.filter((x) => x.kill).length, morts: p.filter((x) => !x.kill).length }; });
+  const cote = (kill) => { const v = l.filter((x) => x.kill === kill && x.angle != null).map((x) => x.angle); return { n: v.length, face: v.filter((a) => a < 45).length, cote: v.filter((a) => a >= 45 && a <= 110).length, dos: v.filter((a) => a > 110).length }; };
+  return { portees, morts: cote(false), kills: cote(true) };
+}
+/** Un seul conseil sur les duels, seulement s'il est net */
+export function conseilDuels(d) {
+  if (!d) return null;
+  const { morts: m } = d;
+  if (m.n >= 20 && (m.dos + m.cote) / m.n >= 0.35) return `${Math.round((100 * (m.dos + m.cote)) / m.n)} % de tes morts viennent du côté ou de dos : couvre tes flancs avant d'avancer.`;
+  const taux = (x) => x.kills / (x.kills + x.morts), sur = d.portees.filter((x) => x.kills + x.morts >= 12);
+  if (sur.length < 2) return null;
+  const tri = [...sur].sort((a, b) => taux(a) - taux(b)), pire = tri[0], mieux = tri.at(-1);
+  if (taux(mieux) - taux(pire) < 0.15 || taux(pire) >= 0.5) return null;
+  return `Tu gagnes surtout tes duels « ${mieux.nom.toLowerCase()} », beaucoup moins « ${pire.nom.toLowerCase()} » : choisis ta distance.`;
+}

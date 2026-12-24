@@ -1514,3 +1514,12 @@ button.r6-saison { cursor: pointer; } button.r6-saison:hover:not(:disabled) { ba
 .ac-session .tb-r6-partie > b { font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; } .ac-session .gagnee > b { color: var(--accent-clair); } .ac-session .perdue > b { color: var(--rouge); }
 .ac-suivi { margin-top: 10px; }
 @media (max-width: 1180px) { .ac-hero.sans-rang { grid-template-columns: minmax(0, 1fr); } }
+
+/* Tes duels : d'où viennent les tirs, et à quelle distance */
+.tk-duels { display: flex; align-items: center; gap: 34px; flex-wrap: wrap; } .tk-portees { flex: 1; min-width: 280px; display: grid; gap: 4px; } .tk-portees .tk-contre { grid-template-columns: 112px 1fr 76px; padding: 9px 0; } .tk-portees .tk-contre strong { font-weight: 500; }
+.tk-rose { display: flex; align-items: center; gap: 20px; } .tk-rose svg { width: 188px; height: 188px; }
+.tk-rose svg > circle { fill: rgba(255, 255, 255, .025); stroke: #35373d; stroke-dasharray: 3 5; }
+.tk-rose .face { --c: var(--accent-clair); } .tk-rose .cote { --c: var(--orange); } .tk-rose .dos { --c: var(--rouge); } .tk-rose path[class] { fill: var(--c); fill-opacity: .82; }
+.tk-rose .tete ellipse { fill: #6d7079; } .tk-rose .tete circle { fill: #e9ebf0; } .tk-rose .tete path { stroke: #e9ebf0; stroke-width: 4; stroke-linecap: round; }
+.tk-rose ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; font-size: 13px; color: var(--discret); }
+.tk-rose li b { display: block; color: var(--texte); font-size: 18px; line-height: 1.2; } .tk-rose li { padding-left: 11px; border-left: 3px solid var(--c); }

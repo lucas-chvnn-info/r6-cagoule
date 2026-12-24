@@ -171,3 +171,18 @@ export function contreHtml(l) {
   const ligne = (x) => `<div class="tk-contre" title="${pluriel(x.n, 'duel')}">${icone(x.nom)}<strong>${esc(x.nom)}</strong><i class="tk-jauge"><i class="${x.taux < 0.5 ? 'moins' : ''}" style="width:${100 * x.taux}%"></i></i><b>${x.kills} – ${x.morts}</b></div>`;
   return `<h2 title="Tes kills – tes morts contre chaque opérateur adverse">Contre leurs opérateurs</h2><div class="tk-contres">${[...l].sort((a, b) => a.taux - b.taux || b.n - a.n).map(ligne).join('')}</div>`;
 }
+
+/** Tes duels : un opérateur vu d'en haut (face, côtés, dos) et le résultat selon la distance */
+export function duelsHtml(d, conseil) {
+  const { morts: m } = d, dos = Math.round((100 * m.dos) / m.n), cote = Math.round((100 * m.cote) / m.n), p = (n) => (n === 'dos' ? dos : n === 'cote' ? cote : 100 - dos - cote);
+  // Secteur d'anneau centré sur `a` degrés (0 = devant, vers le haut), large de `l`
+  const secteur = (a, l, r) => { const q = (x, k) => { const t = ((x - 90) * Math.PI) / 180; return `${(100 + k * Math.cos(t)).toFixed(1)} ${(100 + k * Math.sin(t)).toFixed(1)}`; }, b = a - l / 2 + 2, c = a + l / 2 - 2, g = c - b > 180 ? 1 : 0; return `M${q(b, 30)}L${q(b, r)}A${r} ${r} 0 ${g} 1 ${q(c, r)}L${q(c, 30)}A30 30 0 ${g} 0 ${q(b, 30)}Z`; };
+  const rayon = (n) => 42 + 52 * Math.sqrt(n / Math.max(1, m.face, m.cote, m.dos));
+  const rose = m.n >= 10 ? `<div class="tk-rose" title="Où tu regardais au premier coup reçu, sur ${pluriel(m.n, 'mort')} (pièges et grenades à part)">
+      <svg viewBox="0 0 200 200" role="img" aria-label="Morts de face ${p('face')} %, de côté ${p('cote')} %, de dos ${p('dos')} %">
+        <circle cx="100" cy="100" r="96"/><path class="face" d="${secteur(0, 90, rayon(m.face))}"/><path class="cote" d="${secteur(77.5, 65, rayon(m.cote))}"/><path class="cote" d="${secteur(-77.5, 65, rayon(m.cote))}"/><path class="dos" d="${secteur(180, 140, rayon(m.dos))}"/>
+        <g class="tete"><ellipse cx="100" cy="102" rx="19" ry="9"/><circle cx="100" cy="100" r="8.5"/><path d="M106 97V76"/></g></svg>
+      <ul><li class="face"><b>${p('face')} %</b>de face</li><li class="cote"><b>${p('cote')} %</b>de côté</li><li class="dos"><b>${p('dos')} %</b>de dos</li></ul></div>` : '';
+  const portee = (x) => { const n = x.kills + x.morts; return `<div class="tk-contre" title="${pluriel(x.kills, 'kill')}, ${pluriel(x.morts, 'mort')}"><strong>${x.nom}</strong><i class="tk-jauge"><i class="${n && x.kills / n < 0.5 ? 'moins' : ''}" style="width:${n ? (100 * x.kills) / n : 0}%"></i></i><b>${n ? `${x.kills} – ${x.morts}` : '—'}</b></div>`; };
+  return `<h2 title="Kills et morts selon la distance, et d'où viennent les tirs qui te tuent">Tes duels</h2><div class="tk-duels">${rose}<div class="tk-portees">${d.portees.map(portee).join('')}</div></div>${conseil ? `<p class="im-conseil">${esc(conseil)}</p>` : ''}`;
+}
