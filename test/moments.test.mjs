@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { momentsCles } from '../ui/moments.js';
+import { momentsCles, resumePartie } from '../ui/moments.js';
 
 const joueurs = [['moi', 0], ['ami', 0], ['x', 1], ['y', 1], ['z', 1]].map(([pseudo, equipe]) => ({ pseudo, equipe }));
 const m = (t, tueur, victime) => ({ t, tueur, victime });
@@ -22,4 +22,20 @@ test('moments : mort vengée ou non, désamorceur, tir allié ignoré', () => {
 test('moments : jamais plus que demandé, rien sans mort', () => {
   assert.deepEqual(momentsCles(vue([])), []);
   assert.equal(momentsCles(vue([m(50, 'y', 'ami'), m(55, 'moi', 'y'), m(70, 'moi', 'x'), m(80, 'z', 'moi')]), 2).length, 2);
+});
+
+test('résumé : tes séries par tes yeux, ta mort par ceux du tueur, dans l’ordre', () => {
+  const l = resumePartie([
+    { manche: 2, vue: vue([m(60, 'x', 'ami'), m(90, 'moi', 'x')]) },
+    { manche: 1, vue: vue([m(50, 'moi', 'x'), m(54, 'moi', 'y'), m(54.8, 'z', 'moi')]) },
+  ]);
+  assert.deepEqual(l.map((x) => [x.manche, x.yeux, x.titre]), [[1, 'moi', 'Tes 2 kills'], [1, 'z', 'Ta mort, vue par z'], [2, 'moi', 'Tu élimines x']]);
+  assert.deepEqual([l[0].de, l[0].a], [46.5, 54.8]);
+  assert.ok(l.every((x) => x.a > x.de && !('poids' in x)));
+});
+test('résumé : pas plus long que demandé, les plus beaux gardés', () => {
+  const l = resumePartie([1, 2, 3].map((manche) => ({ manche, vue: vue(manche === 3 ? [m(50, 'moi', 'x'), m(51, 'moi', 'y'), m(52, 'moi', 'z')] : [m(50, 'moi', 'x')]) })), 2);
+  assert.equal(l.length, 2);
+  assert.equal(l[1].titre, 'Tes 3 kills');
+  assert.deepEqual(resumePartie([{ manche: 1, vue: vue([]) }]), []);
 });

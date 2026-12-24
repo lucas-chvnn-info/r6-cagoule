@@ -35,7 +35,7 @@ export function momentsCles(vue, max = 6) {
   const mort = vue.morts.find((m) => m.victime === moi);
   if (mort) {
     const venge = adverse(mort) && kills.find((m) => m.victime === mort.tueur && m.t >= mort.t && m.t - mort.t <= VENGEANCE_S);
-    l.push({ t: mort.t, genre: 'mort', titre: venge ? `Ta mort, vengée par ${venge.tueur}` : 'Ta mort', joueur: moi });
+    l.push({ t: mort.t, genre: 'mort', titre: venge ? `Ta mort, vengée par ${venge.tueur}` : 'Ta mort', joueur: moi, vu: adverse(mort) ? mort.tueur : null });
   }
   const sauve = kills.find((m) => m.tueur === moi && kills.some((a) => a.tueur === m.victime && a.victime !== moi && a.t <= m.t && m.t - a.t <= VENGEANCE_S));
   if (sauve) l.push({ t: sauve.t, genre: 'venge', titre: 'Tu venges un coéquipier', joueur: moi });
@@ -43,4 +43,31 @@ export function momentsCles(vue, max = 6) {
   if (pose != null) l.push({ t: pose, genre: 'pose', titre: 'Désamorceur posé', joueur: null });
 
   return l.sort((a, b) => POIDS[b.genre] - POIDS[a.genre]).slice(0, max).sort((a, b) => a.t - b.t);
+}
+
+/** Résumé d'une partie : les passages à enchaîner, chacun vu par les yeux d'un joueur.
+ *  Tes kills par les tiens, ta mort par ceux de ton tueur, et les séries des autres.
+ *  vues : [{ manche, vue }] ; renvoie [{ manche, de, a, yeux, titre }] dans l'ordre de la partie */
+export function resumePartie(vues, max = 14) {
+  const l = [];
+  for (const { manche, vue } of vues) {
+    const equipe = new Map(vue.joueurs.map((j) => [j.pseudo, j.equipe])), moi = equipe.has(vue.moi) ? vue.moi : null;
+    const adverse = (m) => equipe.has(m.tueur) && equipe.has(m.victime) && equipe.get(m.tueur) !== equipe.get(m.victime);
+    const kills = vue.morts.filter(adverse).sort((a, b) => a.t - b.t), mort = moi && vue.morts.find((m) => m.victime === moi);
+    for (const p of equipe.keys()) {
+      const series = [];
+      for (const k of kills.filter((m) => m.tueur === p)) {
+        const s = series.at(-1);
+        if (s && k.t - s.at(-1).t <= 7) s.push(k); else series.push([k]);
+      }
+      for (const s of series) {
+        // Les autres : seulement leurs belles séries
+        if (p !== moi && s.length < (moi ? 3 : 2)) continue;
+        const n = s.length, fin = s.at(-1).t + 1.4;
+        l.push({ manche, de: Math.max(0, s[0].t - 3.5), a: p === moi && mort && mort.t > s.at(-1).t ? Math.min(fin, mort.t) : fin, yeux: p, titre: p === moi ? (n >= 5 ? 'Ace !' : n > 1 ? `Tes ${n} kills` : `Tu élimines ${s[0].victime}`) : `${n >= 5 ? 'Ace' : `${n} kills`} de ${p}`, poids: (p === moi ? 3 : 1) + n * 2 });
+      }
+    }
+    if (mort) l.push({ manche, de: Math.max(0, mort.t - 4), a: mort.t + 1.4, yeux: adverse(mort) ? mort.tueur : moi, titre: adverse(mort) ? `Ta mort, vue par ${mort.tueur}` : 'Ta mort', poids: 4 });
+  }
+  return l.sort((a, b) => b.poids - a.poids).slice(0, max).sort((a, b) => a.manche - b.manche || a.de - b.de).map(({ poids: _, ...x }) => x);
 }

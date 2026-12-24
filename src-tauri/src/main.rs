@@ -768,6 +768,32 @@ fn clips_favori(app: AppHandle, chemin: String, favori: bool) -> Res<()> {
     Ok(())
 }
 
+/// Film de la 3D envoyé par l'interface (octets bruts ; nom et format dans les en-têtes)
+#[tauri::command(async)]
+fn clips_film(app: AppHandle, request: tauri::ipc::Request<'_>) -> Res<String> {
+    let tauri::ipc::InvokeBody::Raw(octets) = request.body() else { return Err("Film illisible.".into()) };
+    let entete = |cle: &str| request.headers().get(cle).and_then(|v| v.to_str().ok()).map(decoder_url).unwrap_or_default();
+    clips::film(&etat(&app).stock, &entete("nom"), &entete("ext"), octets).map(|p| p.to_string_lossy().to_string())
+}
+
+/// « %C3%A9 » → « é » (nom de fichier passé dans un en-tête)
+fn decoder_url(t: &str) -> String {
+    let (o, mut l, mut i) = (t.as_bytes(), Vec::new(), 0);
+    while i < o.len() {
+        match (o[i], t.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())) {
+            (b'%', Some(x)) => {
+                l.push(x);
+                i += 3;
+            }
+            (c, _) => {
+                l.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&l).to_string()
+}
+
 /// Repères d'un clip décalés à la main (secondes)
 #[tauri::command(async)]
 fn clips_decaler(app: AppHandle, chemin: String, dt: f64) -> Res<Vec<clips::Marqueur>> {
@@ -998,6 +1024,7 @@ fn main() {
             clips_vue_r6,
             clips_favori,
             clips_decaler,
+            clips_film,
             clips_supprimer,
             conso,
             demarrage_auto_get,

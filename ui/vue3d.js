@@ -185,7 +185,7 @@ const COULEURS = { moi: [1, 1, 1], allie: [0.36, 0.6, 1], ennemi: [1, 0.36, 0.42
  * `tourner` : la caméra tourne doucement, seulement quand l'app est au premier plan (30 images par seconde).
  * Renvoie { aller(t), lire(bool), detruire(), ... } ; t en secondes de jeu écoulées.
  */
-export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debutA = 0, cadre = null, peindre = null, molette = true, principal = null, tourner = false }) {
+export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debutA = 0, cadre = null, peindre = null, molette = true, principal = null, tourner = false, surImage }) {
   boite.innerHTML = '<canvas class="v3-canvas"></canvas><div class="v3-etiquettes" aria-hidden="true"></div>';
   const toile = boite.querySelector('canvas'), etiquettes = boite.querySelector('.v3-etiquettes');
   const gl = toile.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: false, powerPreference: 'low-power' });
@@ -655,6 +655,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       j.e.style.opacity = v < 0.5 ? 0.25 : '';
       j.e.style.zIndex = s.mort ? 0 : Math.round(1000 - p[2]);
       j.e.style.transform = `translate(${p[0]}px, ${p[1]}px) translate(-50%, -100%)`;
+      if (surImage) j.vu = { nom: j.camp === 'moi' ? 'Toi' : j.pseudo, camp: j.camp, x: p[0], y: p[1], mort: s.mort, opacite: v < 0.5 ? 0.25 : 1 };
     });
     // L'arme du joueur, par-dessus tout, balancée par ses pas
     if (vueYeux && vueYeux.k < 0.05) {
@@ -667,6 +668,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       gl.bindVertexArray(gArme.v);
       gl.drawArrays(gl.TRIANGLES, 0, gArme.n);
     }
+    surImage?.(toile);
     if (vueYeux && Math.abs(vueYeux.k - (sY.mort ? 1 : 0)) > 0.01 && e.joue) encore = true;
     if (encore) dessiner();
     else if (tourne()) attente = setTimeout(dessiner, 33);
@@ -707,6 +709,8 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     camera(tour, pente, dist) { if (tour != null) e.tour = tour; if (pente != null) e.pente = pente; if (dist != null) e.dist = dist; dessiner(); },
     vitesse(v) { e.vitesse = v; },
     noms(oui) { e.noms = oui; dessiner(); },
+    /** Noms affichés à l'écran, pour le film */
+    get noms3d() { return joueurs.filter((j) => !j.e.hidden && j.vu).map((j) => j.vu); },
     get t() { return e.t; },
     get joue() { return e.joue; },
     get suivi() { return e.suivi; },

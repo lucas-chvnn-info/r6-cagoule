@@ -1117,6 +1117,21 @@ nav button[data-page].actif:hover svg { filter: drop-shadow(0 0 6px rgba(111, 15
 .pa-rounds span { flex: 1; } .pa-rounds strong, .pa-rounds small { display: block; } .pa-rounds small { color: var(--discret); font-weight: 400; margin-top: 2px; }
 .pa-rounds b { padding: 7px 14px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 13px; }
 
+.rv-filmer .plein { fill: currentColor; stroke: none; } .revoir.filme .rv-filmer { background: var(--rouge); color: #fff; animation: rv-filme 1.4s ease-in-out infinite; }
+@keyframes rv-filme { 50% { opacity: .55; } }
+/* Résumé de la partie : passages qui s'enchaînent */
+.revoir .rv-resumer { display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px 0 7px; border: 0; border-radius: 8px; background: rgba(27, 28, 31, .88); font-size: 12px; font-weight: 600; box-shadow: none; }
+.rv-resumer svg { width: 15px; height: 15px; } .revoir.resume .rv-resumer { background: var(--accent); color: #fff; }
+.rv-resume { position: absolute; left: 0; right: 0; bottom: 84px; padding: 0 20%; pointer-events: none; } .rv-resume[hidden] { display: none; }
+.rv-parts { display: flex; gap: 4px; pointer-events: auto; }
+.revoir .rv-parts button { height: 18px; min-width: 0; padding: 7px 0; border: 0; background: none; box-shadow: none; }
+.rv-parts button::before { content: none; }
+.revoir .rv-parts button { position: relative; background: linear-gradient(rgba(255, 255, 255, .3), rgba(255, 255, 255, .3)) 0 7px / 100% 4px no-repeat; }
+.rv-parts i { position: absolute; z-index: 1; left: 0; top: 7px; height: 4px; width: 0; border-radius: 2px; background: #fff; }
+.rv-legende { text-align: center; text-shadow: 0 1px 6px rgba(0, 0, 0, .9); margin-bottom: 4px; } .rv-legende small { display: block; font-size: 12px; color: #c9ccd4; } .rv-legende b { font-size: 21px; }
+.rv-resume { display: flex; flex-direction: column-reverse; }
+.revoir.resume .rv-moments, .revoir.resume .rv-etages { display: none; }
+
 /* À travers les yeux d'un joueur */
 .v3-yeux .v3-canvas { cursor: move; }
 .rv-yeux { position: absolute; inset: 0; pointer-events: none; } .rv-yeux[hidden] { display: none; }

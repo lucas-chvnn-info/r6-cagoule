@@ -2258,6 +2258,11 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.33.0': [
+    { icone: 'jouer', titre: 'Le résumé de ta partie', texte: 'Dans une partie 3D, « Résumé » enchaîne tes kills par tes yeux et tes morts par ceux de tes tueurs.' },
+    { icone: 'clips', titre: 'Filme la 3D', texte: 'Le bouton rond, à droite du temps, fait une vidéo du résumé ou de ce que tu regardes. Elle arrive dans tes clips.' },
+    { icone: 'courbe', titre: 'Points à jour après chaque classée', texte: 'Ton rang est relevé quelques minutes après la dernière manche, sans rien faire.' },
+  ],
   '1.32.0': [
     { icone: 'clips', titre: 'Tes rounds en vraie vidéo', texte: 'Active-le dans Parties 3D : chaque manche est gardée en entier. Clique sur toi pour la revoir, la 3D suit dans un coin.' },
     { icone: 'sauvegarde', titre: 'Tes parties ne s’effacent plus', texte: 'Rainbow Six n’en garde que quelques-unes. L’app, elle, les garde toutes en 3D.' },
@@ -2763,11 +2768,22 @@ $('#r6-historique').addEventListener('click', (e) => {
   afficherHistorique(r6.choisi, r6.demande).then(() => partie && document.querySelector(`[data-detail="${CSS.escape(partie.dataset.detail)}"] .tk-ouvrir`)?.focus());
 });
 
+/** Film de la 3D : rangé avec les clips, dossier « Films 3D » */
+async function garderFilm({ octets, ext, nom, erreur }) {
+  if (erreur) return toast(`Pas de film : ${erreur}`, 7000);
+  toast('Film en cours de rangement…');
+  try {
+    await invoke('clips_film', octets, { headers: { nom: encodeURIComponent(nom), ext } });
+    toast('Film gardé dans tes clips.', 5000);
+    if ($('#page-clips').classList.contains('actif')) chargerClips();
+  } catch (e) { toast(`Film perdu : ${e}`, 8000); }
+}
+
 /** Une partie entière en 3D, manche par manche */
 async function revoirPartie(partie, titre, bouton) {
   const manches = await appel('r6_manches', { partie }, bouton);
   if (!manches.length) return toast("Cette partie n'a pas été gardée.");
-  ouvrirRevoir({ titre, manches, premiere: manches[0], charger: (manche) => invoke('r6_vue', { partie, manche }), video: async (manche) => { const v = await invoke('r6_video', { partie, manche }).catch(() => null); return v && { ...v, src: window.__TAURI__.core.convertFileSrc(v.chemin) }; }, icone });
+  ouvrirRevoir({ titre, manches, premiere: manches[0], garder: garderFilm, charger: (manche) => invoke('r6_vue', { partie, manche }), video: async (manche) => { const v = await invoke('r6_video', { partie, manche }).catch(() => null); return v && { ...v, src: window.__TAURI__.core.convertFileSrc(v.chemin) }; }, icone });
 }
 
 /* ---------- Parties 3D : les replays encore sur le PC ---------- */
