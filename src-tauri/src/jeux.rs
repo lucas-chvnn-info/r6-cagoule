@@ -1025,7 +1025,7 @@ pub fn recaler_anciens(app: &AppHandle) -> usize {
     if !crate::clips::installe(stock) {
         return 0;
     }
-    let mut corriges = 0;
+    let mut corriges = crate::clips::corriger_morts(stock);
     for clip in crate::clips::a_recaler(stock) {
         while etat.session.lock().unwrap().is_some() {
             thread::sleep(Duration::from_secs(60));
@@ -1140,6 +1140,7 @@ fn fiche_r6(manche: &crate::replays_r6::Manche, bilan: Option<&crate::degats_r6:
         "debut": origine,
         "pauses": manche.pauses,
         "cale": cale,
+        "morts": "etat",
         "map": manche.map,
         "manche": manche.manche,
         "moi": manche.moi,

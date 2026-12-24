@@ -210,13 +210,12 @@ pub struct Kill {
     /// Secondes de jeu écoulées au moment de la mort (et de la mise à terre) : contrairement au chrono,
     /// elles ne repartent pas de 0:45 quand le désamorceur est posé
     pub ecoule: u32,
-    pub ko_ecoule: Option<u32>,
     /// Les mêmes moments avec leurs décimales (voir degats_r6::dater), pour les placer sur la vidéo
     pub t: f64,
     pub ko_t: Option<f64>,
     /// Place du kill et de la mise à terre dans le flux du replay
     #[serde(skip)]
-    pub places: (usize, Option<usize>),
+    pub place: usize,
 }
 
 /// Moment de la manche à marquer sur la vidéo
@@ -689,21 +688,10 @@ fn lire_kill(c: &mut Curseur, m: &mut Manche, chrono: u32, ecoule: u32, place: u
     }
     c.sauter(56)?;
     let headshot = c.octet()? == 1;
-    // Même victime une seconde fois : la première était une mise à terre (KO), celle-ci l'achève.
-    // Le kill reste à celui qui l'a mise à terre (règle du jeu) ; un paquet en double (même chrono) est ignoré.
-    match m.kills.iter_mut().find(|k| k.victime == victime) {
-        Some(k) if k.ecoule != ecoule && k.ko.is_none() => {
-            k.ko = Some(k.chrono);
-            k.ko_ecoule = Some(k.ecoule);
-            k.ko_t = Some(k.t);
-            k.places = (place, Some(k.places.0));
-            k.t = ecoule as f64 + 0.5;
-            k.chrono = chrono;
-            k.ecoule = ecoule;
-            k.headshot |= headshot;
-        }
-        Some(_) => {}
-        None => m.kills.push(Kill { tueur, victime, headshot, chrono, ko: None, ecoule, ko_ecoule: None, t: ecoule as f64 + 0.5, ko_t: None, places: (place, None) }),
+    // Une victime sur trois est réécrite quelques secondes plus tard : elle est déjà morte à la première fois
+    // (état du joueur, vérifié sur 527 cas). Les vraies mises à terre viennent de cet état, voir degats_r6::dater.
+    if !m.kills.iter().any(|k| k.victime == victime) {
+        m.kills.push(Kill { tueur, victime, headshot, chrono, ko: None, ecoule, t: ecoule as f64 + 0.5, ko_t: None, place });
     }
     Some(())
 }
@@ -889,7 +877,7 @@ mod tests {
             manche: 5,
             moi: Some("Cagoule".into()),
             joueurs: vec![Joueur { pseudo: "Cagoule".into(), equipe: 0, operateur_id: op, operateur: nom_operateur(op).map(String::from), profil: String::new(), id_entete: 0, id_dissect: vec![], id_ui: 0, role_entete: String::new() }],
-            kills: kills.iter().enumerate().map(|(i, (t, c))| Kill { tueur: t.to_string(), victime: format!("ennemi{i}"), headshot: false, chrono: *c, ko: None, ecoule: 180 - c, ko_ecoule: None, t: (180 - c) as f64, ko_t: None, places: (0, None) }).collect(),
+            kills: kills.iter().enumerate().map(|(i, (t, c))| Kill { tueur: t.to_string(), victime: format!("ennemi{i}"), headshot: false, chrono: *c, ko: None, ecoule: 180 - c, t: (180 - c) as f64, ko_t: None, place: 0 }).collect(),
             chrono_fin,
             ecoule_fin: 180 - chrono_fin,
             fin_ms: 0,
@@ -950,7 +938,6 @@ mod tests {
         let mut m = manche(&[("Cagoule", 150), ("Ennemi", 90)], 0, 0);
         m.kills[1].victime = "Cagoule".into();
         m.kills[0].ko = Some(160);
-        m.kills[0].ko_ecoule = Some(20);
         m.kills[0].ko_t = Some(20.4);
         let e = m.mes_evenements();
         assert_eq!(e.iter().map(|x| (x.genre, x.chrono)).collect::<Vec<_>>(), vec![("ko", 160), ("kill", 150), ("mort", 90)]);

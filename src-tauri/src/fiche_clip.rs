@@ -44,6 +44,48 @@ fn chute(fiche: &Value, victime: &Value) -> Option<f64> {
     crate::degats_r6::ecoule_precis(&h, tick)
 }
 
+/// Avant la 1.41, une victime écrite deux fois dans le fil des kills était notée « à terre » puis tuée quelques secondes
+/// plus tard, alors qu'elle était déjà morte. Le kill reprend sa vraie place dans la fiche, la 3D et les repères.
+/// Renvoie vrai si quelque chose a bougé ; la fiche est notée relue dans tous les cas.
+pub fn corriger_morts(fiche: &mut Value, mut vue: Option<&mut Value>, reperes: &mut Vec<Repere>) -> bool {
+    if fiche["morts"] == "etat" {
+        return false;
+    }
+    fiche["morts"] = json!("etat");
+    let moi = fiche["moi"].clone();
+    let mut change = false;
+    for i in 0..fiche["kills"].as_array().map_or(0, |k| k.len()) {
+        let k = fiche["kills"][i].clone();
+        if k["ko"] != true {
+            continue;
+        }
+        change = true;
+        fiche["kills"][i]["t"] = k["t_ko"].clone();
+        fiche["kills"][i]["t_ko"] = Value::Null;
+        fiche["kills"][i]["ko"] = json!(false);
+        if let (Some(t), Some(m)) = (chute(fiche, &k["victime"]), vue.as_mut().and_then(|v| v["morts"].as_array_mut()).and_then(|l| l.iter_mut().find(|m| m["victime"] == k["victime"]))) {
+            m["t"] = json!((t * 100.0).round() / 100.0);
+        }
+        let (genre, detail) = if k["tueur"] == moi { ("kill", &k["victime"]) } else if k["victime"] == moi { ("mort", &k["tueur"]) } else { continue };
+        // Le repère « à terre » est au bon endroit : le kill le remplace
+        let ko = reperes.iter().position(|r| genre == "kill" && r.1 == "ko" && *detail == r.2.as_str()).map(|p| reperes.remove(p).0);
+        let Some(p) = reperes.iter().position(|r| r.1 == genre && *detail == r.2.as_str()) else {
+            if let Some(t) = ko {
+                reperes.push((t, genre.into(), k["victime"].as_str().unwrap_or_default().into()));
+            }
+            continue;
+        };
+        match ko.or(k["t_ko"].as_f64()) {
+            Some(t) => reperes[p].0 = t,
+            // Mort avant le début du clip
+            None => {
+                reperes.remove(p);
+            }
+        }
+    }
+    change
+}
+
 /// Repère d'un clip : (secondes, genre, détail)
 pub type Repere = (f64, String, String);
 
@@ -171,6 +213,27 @@ mod tests {
         assert_eq!((v(0.5), v(44.5), v(45.5), v(46.5), v(100.5)), (45, 1, 180, 179, 125));
         assert_eq!(v(123.0), crate::chrono_video::RIEN);
         assert!(a.windows(2).all(|w| w[0].0 < w[1].0));
+    }
+
+    #[test]
+    fn morts_en_retard_remises() {
+        let (mut f, mut vue) = exemple();
+        let mut r: Vec<Repere> = vec![(10.0, "kill".into(), "A".into()), (20.0, "ko".into(), "B".into()), (25.0, "kill".into(), "B".into()), (39.0, "mort".into(), "C".into()), (7.0, "main".into(), "".into())];
+        assert!(corriger_morts(&mut f, Some(&mut vue), &mut r));
+        assert_eq!(r, vec![(10.0, "kill".into(), "A".into()), (20.0, "kill".into(), "B".into()), (39.0, "mort".into(), "C".into()), (7.0, "main".into(), "".into())]);
+        assert_eq!((f["kills"][1]["t"].as_f64(), f["kills"][1]["ko"].as_bool(), f["kills"][1]["t_ko"].is_null()), (Some(20.0), Some(false), true));
+        assert_eq!((vue["morts"][1]["t"].as_f64(), vue["morts"][0]["t"].as_f64()), (Some(100.25), Some(90.0)));
+        // Une seule fois
+        let avant = r.clone();
+        assert!(!corriger_morts(&mut f, Some(&mut vue), &mut r) && r == avant);
+        // Ma mort, et un kill tombé avant le début du clip
+        let (mut f, _) = exemple();
+        f["kills"][2]["ko"] = json!(true);
+        f["kills"][2]["t_ko"] = json!(35.5);
+        f["kills"][1]["t_ko"] = Value::Null;
+        let mut r: Vec<Repere> = vec![(25.0, "kill".into(), "B".into()), (39.0, "mort".into(), "C".into())];
+        assert!(corriger_morts(&mut f, None, &mut r));
+        assert_eq!(r, vec![(35.5, "mort".into(), "C".into())]);
     }
 
     #[test]

@@ -918,6 +918,42 @@ pub fn decaler(stock: &Stockage, clip: &Path, dt: f64) -> Vec<Marqueur> {
     l
 }
 
+/// Remet les kills en retard à leur vraie place dans tous les clips R6 déjà faits (voir fiche_clip::corriger_morts).
+/// Renvoie le nombre de clips corrigés.
+pub fn corriger_morts(stock: &Stockage) -> usize {
+    let (mut vus, mut corriges) = (std::collections::HashSet::new(), 0);
+    for (p, _) in dossiers_clips(stock).iter().flat_map(|r| videos(r)) {
+        if !vus.insert(p.clone()) {
+            continue;
+        }
+        let Some(mut fiche) = fiche_r6(stock, &p).filter(|f| f["morts"] != "etat") else { continue };
+        let (mut vue, liste) = (vue_r6(stock, &p), marqueurs(stock, &p));
+        let mut reperes: Vec<crate::fiche_clip::Repere> = liste.iter().map(|m| (m.t, m.genre.clone(), m.detail.clone())).collect();
+        if crate::fiche_clip::corriger_morts(&mut fiche, vue.as_mut(), &mut reperes) {
+            garder_avant(stock, &p);
+            let mut nouveaux: Vec<Marqueur> = reperes
+                .into_iter()
+                .map(|(t, genre, detail)| {
+                    // Le headshot était noté sur le kill, pas sur la mise à terre
+                    let headshot = liste.iter().any(|m| m.genre == genre && m.detail == detail && m.headshot);
+                    Marqueur { t, genre, detail, headshot }
+                })
+                .collect();
+            nouveaux.sort_by(|a, b| a.t.total_cmp(&b.t));
+            remplacer_marqueurs(stock, &p, &nouveaux);
+            if let Some(v) = &vue {
+                ecrire_vue_r6(stock, &p, v);
+            }
+            corriges += 1;
+        }
+        ecrire_fiche_r6(stock, &p, &fiche);
+    }
+    if corriges > 0 {
+        noter(stock, &format!("{corriges} clip(s) : kills en retard remis à leur vraie place"));
+    }
+    corriges
+}
+
 /// Clips avec une fiche R6 pas encore calée sur l'image, du plus récent au plus ancien (`false` : chrono illisible avant
 /// qu'on sache le chercher ailleurs dans l'image ; « illisible » : cherché partout, on n'y revient plus)
 pub fn a_recaler(stock: &Stockage) -> Vec<PathBuf> {

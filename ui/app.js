@@ -2258,6 +2258,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.41.0': [
+    { icone: 'clips', titre: 'Les kills enfin à leur place', texte: 'Un kill sur trois était marqué environ 3 secondes trop tard. C’est corrigé, y compris dans tes clips déjà faits.' },
+    { icone: 'cube', titre: 'La 3D et le tracker aussi', texte: 'Morts, mises à terre et cartes de chaleur suivent l’état exact des joueurs, écrit dans le replay.' },
+  ],
   '1.40.0': [
     { icone: 'cube', titre: 'Le vrai regard des joueurs', texte: 'Par les yeux d’un joueur, tu vois exactement où il vise, en haut et en bas aussi : c’est lu dans le replay.' },
     { icone: 'recherche', titre: 'Debout, accroupi, couché', texte: 'Les opérateurs s’accroupissent, se couchent et épaulent leur arme au bon moment.' },

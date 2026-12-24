@@ -45,7 +45,8 @@ pub struct MancheLieux {
     pub lu: u8,
 }
 
-const LU: u8 = 2;
+/// 3 : kills et morts à leur vraie seconde (une victime sur trois était notée en retard)
+const LU: u8 = 3;
 
 /// Ce que tu as apporté à la manche, comme dans les outils des équipes pro
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]

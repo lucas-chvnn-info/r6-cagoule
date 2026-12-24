@@ -373,6 +373,52 @@ pub fn ecoule_precis(h: &[(u32, u32)], tick: u32) -> Option<f64> {
     }
 }
 
+/// Une mise à terre plus courte se confond avec le kill
+const KO_VISIBLE_S: f64 = 0.4;
+
+/// États de chaque joueur pendant la manche : (tick, état), 3 = à terre, 4 = mort
+fn etats(f: &Flux) -> HashMap<String, Vec<(u32, u32)>> {
+    let b = f.b;
+    let (noms, _) = lire_acteurs(f, &HashMap::new());
+    // L'objet qui porte les PV et l'état d'un joueur est mis à jour juste avant son bloc dans l'instantané
+    let mut objets: HashMap<u32, String> = HashMap::new();
+    let mut p = trouver(b, PV, 0, f.debut);
+    while let Some(i) = p {
+        p = trouver(b, PV, i + 8, f.debut);
+        let Some(debut) = i.checked_sub(5).filter(|d| b[*d] == 0x23 && b[i - 1] == 0xF0) else { continue };
+        if let (Some(obj), Some((_, nom))) = (u32_a(b, debut + 1), noms.iter().find(|(q, _)| *q > debut)) {
+            if !objets.values().any(|n| n == nom) {
+                objets.insert(obj, nom.clone());
+            }
+        }
+    }
+    let mut out: HashMap<String, Vec<(u32, u32)>> = HashMap::new();
+    let debut = f.sections.get(1).map_or(f.debut, |s| s.0);
+    for (i, obj) in enregistrements(b, debut, b.len()) {
+        let Some(nom) = objets.get(&obj) else { continue };
+        let Some(t) = f.tick(i) else { continue };
+        for (_, v) in champs_objet(b, i).into_iter().filter(|(c, _)| *c == ETAT) {
+            out.entry(nom.clone()).or_default().push((t, v));
+        }
+    }
+    out
+}
+
+/// Ticks de la mise à terre (s'il y en a eu une) et de la mort. Un joueur relevé repart de zéro
+fn chute(etats: &[(u32, u32)]) -> Option<(Option<u32>, u32)> {
+    let mort = etats.iter().find(|e| e.1 == ETAT_MORT as u32)?.0;
+    let mut ko = None;
+    for (t, e) in etats.iter().take_while(|e| e.0 < mort) {
+        match e {
+            3 => ko = ko.or(Some(*t)),
+            // L'état change parfois une dernière fois juste avant la mort
+            _ if mort - t > 40 => ko = None,
+            _ => {}
+        }
+    }
+    Some((ko, mort))
+}
+
 /// Date les kills au dixième de seconde (tick du fil des kills) et mesure les secondes que le chrono ne compte pas
 pub fn dater(donnees: &[u8], m: &mut crate::replays_r6::Manche) {
     let Some(f) = Flux::ouvrir(donnees) else { return };
@@ -381,12 +427,17 @@ pub fn dater(donnees: &[u8], m: &mut crate::replays_r6::Manche) {
         return;
     }
     let date = |place: usize| f.tick(place).and_then(|t| ecoule_precis(&h, t));
+    let etats = etats(&f);
     for k in &mut m.kills {
         // Le tick ne doit pas contredire le chrono lu juste avant le kill
-        let sur = |t: Option<f64>, e: u32| t.filter(|t| (*t - e as f64).abs() < 2.0).unwrap_or(e as f64 + 0.5);
-        k.t = sur(date(k.places.0), k.ecoule);
-        if let (Some(p), Some(e)) = (k.places.1, k.ko_ecoule) {
-            k.ko_t = Some(sur(date(p), e));
+        k.t = date(k.place).filter(|t| (*t - k.ecoule as f64).abs() < 2.0).unwrap_or(k.ecoule as f64 + 0.5);
+        // L'état de la victime dit l'instant exact de sa mort, et si elle a d'abord été mise à terre
+        let Some((ko, mort)) = etats.get(&k.victime).and_then(|l| chute(l)) else { continue };
+        let Some(mort) = ecoule_precis(&h, mort).filter(|t| (*t - k.t).abs() < 1.5) else { continue };
+        k.t = mort;
+        if let Some(ko) = ko.and_then(|t| ecoule_precis(&h, t)).filter(|t| mort - t > KO_VISIBLE_S) {
+            k.ko = Some(k.chrono + (mort - ko).round() as u32);
+            k.ko_t = Some(ko);
         }
     }
     // Un saut du chrono (0:00 → 3:00, puis 1:12 → 0:45 à la pose) : temps réel entre les deux secondes voisines,
@@ -1069,7 +1120,7 @@ pub struct Vue {
 }
 
 /// À augmenter quand la vue change : les manches gardées dans une version d'avant sont relues si le replay est encore là
-pub const VERSION_VUE: u8 = 3;
+pub const VERSION_VUE: u8 = 4;
 
 /// Valeurs du chrono à chaque saut : au début, au passage à l'action, à la pose du désamorceur
 fn sauts_chrono(b: &[u8]) -> Vec<(u32, u32)> {
@@ -1168,6 +1219,16 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mise_a_terre_et_mort() {
+        assert_eq!(chute(&[(100, 2), (110, 3), (900, 4), (905, 4)]), Some((Some(110), 900)));
+        // Tué net ; relevé puis tué ; état qui change juste avant la mort
+        assert_eq!(chute(&[(900, 4)]), Some((None, 900)));
+        assert_eq!(chute(&[(110, 3), (400, 0), (900, 4)]), Some((None, 900)));
+        assert_eq!(chute(&[(110, 3), (890, 2), (900, 4)]), Some((Some(110), 900)));
+        assert_eq!(chute(&[(110, 3)]), None);
+    }
 
     #[test]
     fn tenue_lue_dans_le_paquet() {
