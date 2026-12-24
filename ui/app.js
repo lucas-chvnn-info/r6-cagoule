@@ -2264,6 +2264,12 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.49.0': [
+    { icone: 'cube', titre: 'Les trappes s’ouvrent en 3D', texte: 'Cassée par une charge ou traversée par un joueur : la trappe s’ouvre au bon moment et on voit la pièce du dessous.' },
+    { icone: 'chaud', titre: 'Explosions', texte: 'Charges de brèche et grenades à impact : boule de feu, poussière et grondement, au moment où le mur s’ouvre.' },
+    { icone: 'recherche', titre: 'Tirs parfaits et flicks', texte: 'Comptés dans « Ta visée » et récompensés par deux nouveaux trophées.' },
+    { icone: 'reglages', titre: 'Un bug de moins', texte: 'Dans un cas rare, le calcul de la mémoire utilisée par l’app pouvait tourner sans fin.' },
+  ],
   '1.48.0': [
     { icone: 'clips', titre: 'Tes clips montrent les exploits', texte: 'À côté de chaque kill d’un clip : « Flick 79° » ou « 1 balle » quand il le mérite.' },
     { icone: 'cube', titre: 'La 3D s’ouvre plus vite', texte: 'La lecture d’un replay demande presque deux fois moins de calcul.' },

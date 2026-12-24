@@ -8,6 +8,7 @@ import { operateur, couche, armeEnMain } from './corps3d.js';
 import { vieA } from './vie.js';
 import { creerFinesse } from './finesse.js';
 import { impactsDe } from './tirs.js';
+import { DUREE, dessinerExplosion, explosionsDe } from './explosions.js';
 import { regardAt, regardLu, tirsRecents, tangage, viser, ciblesDe, OEIL, COUCHE } from './yeux.js';
 
 const escV = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -252,6 +253,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
   const vraie = plan?.v === 3 ? creerCarte(gl, plan, { programme, tableau, decoder, redessiner: () => dessiner() }) : null;
   // Murs ouverts par les charges, au fil de la manche
   const trous = vraie ? vraie.trous(vue, etatJoueur) : [], ouverts = () => trous.filter((x) => x.t <= e.t);
+  const explosions = explosionsDe(vue.gadgets);
   // Impacts de balles dans les murs : calculés au premier regard par les yeux d'un joueur
   let impacts = null;
   const pas = plan?.pas ? plan.pas / 10 : 0.25;
@@ -527,8 +529,8 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       if (vueYeux) {
         // Dans un escalier, l'étage du dessus apparaît et le plafond s'efface
         const n = vise, sol = etages[n], monte = Math.max(0, Math.min(1, (vueYeux.sol - sol - 1.1) / 0.3));
-        vraie.dessiner(vp, leve, etages.map((_, k) => (k === n ? 1 : k === n + 1 && monte > 0 ? 1 : k < n && k >= vraie.rdc ? 1 : k < n && n === vraie.rdc ? 0 : k < n ? 1 : 0)), { etage: n, plafond: 1 - monte }, ouverts());
-      } else vraie.dessiner(vp, leve, e.vus, null, ouverts());
+        vraie.dessiner(vp, leve, etages.map((_, k) => (k === n ? 1 : k === n + 1 && monte > 0 ? 1 : k < n && k >= vraie.rdc ? 1 : k < n && n === vraie.rdc ? 0 : k < n ? 1 : 0)), { etage: n, plafond: 1 - monte }, ouverts(), e.t);
+      } else vraie.dessiner(vp, leve, e.vus, null, ouverts(), e.t);
     }
     // Sols puis murs, du bas vers le haut
     for (const c of couches) {
@@ -638,6 +640,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
         for (let n = 0; n < 8; n++) { const q = (x) => [b[0] - cy * Math.cos(x) * r, b[1] + cx * Math.cos(x) * r, b[2] + Math.sin(x) * r]; tri.push(...b, 1, 0.9, 0.65, k, ...q(n * 0.7854), 1, 0.6, 0.2, 0, ...q((n + 1) * 0.7854), 1, 0.6, 0.2, 0); }
       }
     });
+    for (const x of explosions) if (e.t >= x.t && e.t - x.t < DUREE && voir(x.z)) dessinerExplosion(tri, ruban, x, leve(x.z), e.t - x.t, oeil);
     for (const c of vue.coups || []) {
       const age = e.t - c.t;
       if (age < 0 || age > 0.7) continue;

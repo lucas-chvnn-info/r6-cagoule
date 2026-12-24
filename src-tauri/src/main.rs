@@ -827,15 +827,8 @@ fn conso() -> Conso {
     let moi = std::process::id();
     let procs = systeme::processus();
     // Descendants : processus WebView2 de l'interface
-    let mut famille = vec![moi];
-    let mut i = 0;
-    while i < famille.len() {
-        let parent = famille[i];
-        famille.extend(procs.iter().filter(|p| p.parent == parent && p.pid != parent).map(|p| p.pid));
-        i += 1;
-    }
     let mut c = Conso { app_mo: 0.0, interface_mo: 0.0, clips_mo: 0.0, cpu: systeme::cpu_app() };
-    for pid in famille {
+    for pid in systeme::famille(moi, &procs) {
         let mo = systeme::memoire(pid) as f64 / 1048576.0;
         let nom = procs.iter().find(|p| p.pid == pid).map(|p| p.nom.to_lowercase()).unwrap_or_default();
         if pid == moi {

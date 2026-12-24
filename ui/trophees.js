@@ -28,6 +28,8 @@ export const TROPHEES = [
   { id: 'operateurs', r6: true, titre: 'Caméléon', texte: 'Opérateurs différents joués', unite: 'opérateurs', paliers: [5, 20, 40, 60], forme: 6, icone: '<circle cx="9" cy="8.5" r="3.5"/><path d="M3 19.500c.5-4 3-6 6-6s5.5 2 6 6M15.5 5.300a3.5 3.5 0 0 1 0 6.400M17.5 14c2 .8 3.2 2.7 3.5 5.5"/>', mesure: (d) => d.r6.operateurs },
   { id: 'clutch', r6: true, titre: 'Sang-froid', texte: 'Manches gagnées en étant le dernier en vie', unite: 'clutchs', paliers: [1, 5, 15, 40], forme: 5, icone: '<path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/>', mesure: (d) => d.r6.clutchs || 0 },
   { id: 'ouvreur', r6: true, titre: 'Premier sang', texte: 'Manches où tu as fait le premier kill', unite: 'manches', paliers: [5, 30, 120, 400], forme: 64, icone: '<path d="M12 3.5s6 6.7 6 11a6 6 0 0 1-12 0c0-4.3 6-11 6-11z"/><path d="M9 15a3 3 0 0 0 3 3"/>', mesure: (d) => d.r6.premiers || 0 },
+  { id: 'balle', r6: true, titre: 'Tir parfait', texte: 'Kills d\'une seule balle, en pleine tête', unite: 'kills', paliers: [1, 10, 40, 120], forme: 6, icone: '<path d="M9 20.500h6M9 17.500h6M9 17.500v-7c0-3.500 1.500-6 3-7.500 1.500 1.500 3 4 3 7.500v7"/>', mesure: (d) => d.r6?.balles },
+  { id: 'flick', r6: true, titre: 'Réflexe', texte: 'Flicks : tourné de 45° ou plus juste avant de toucher', unite: 'flicks', paliers: [1, 5, 20, 60], forme: 5, icone: '<path d="M4.500 14a7.500 7.500 0 0 1 13-5.200M18 4v5h-5"/><circle cx="12" cy="15.500" r="2.500"/>', mesure: (d) => d.r6?.flicks },
 ];
 
 /** État de chaque trophée. d : { parties, clips, r6 | null } ; niveau 0 = pas encore gagné, 4 = diamant */
@@ -49,9 +51,10 @@ export function resumerR6(bilans, manches = []) {
     for (const m of x.maps || []) { const l = (maps[m.nom] ??= { g: 0, c: 0, k: 0 }); l.g += m.gagnees || 0; l.c += m.connues ?? m.jouees ?? 0; l.k += m.kills || 0; }
     for (const o of x.operateurs || []) ops.add(o.nom);
   }
+  const duels = (f) => manches.reduce((t, m) => t + (m.lieux || []).filter((l) => l.kill && f(l)).length, 0);
   const l = Object.values(maps), s = (k) => l.reduce((t, m) => t + m[k], 0);
   return { gagnees: s('g'), kills: s('k'), maps: l.filter((m) => m.c >= 5 && m.g / m.c > 0.5).length, operateurs: ops.size,
-    clutchs: manches.filter((m) => m.faits?.clutch && m.faits.gagnee).length, premiers: manches.filter((m) => m.faits?.premier === true).length };
+    clutchs: manches.filter((m) => m.faits?.clutch && m.faits.gagnee).length, premiers: manches.filter((m) => m.faits?.premier === true).length, balles: duels((l) => l.seule), flicks: duels((l) => l.flick) };
 }
 /** Compare aux niveaux déjà vus : { nouveaux: [...], vus } ; un niveau gagné reste gagné même si un clip est supprimé */
 export function comparer(etat, vus) {

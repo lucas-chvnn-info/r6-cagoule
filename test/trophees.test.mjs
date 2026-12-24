@@ -45,8 +45,10 @@ test('trophées : pas d\'annonce pour un trophée ajouté ou des clips enfin lus
 test('trophées : bilans Rainbow Six additionnés', () => {
   assert.equal(resumerR6([null]), null);
   const b = { parties: 9, maps: [{ nom: 'Villa', gagnees: 3, connues: 4, kills: 20 }], operateurs: [{ nom: 'Ash' }, { nom: 'Jäger' }] };
-  assert.deepEqual(resumerR6([b, { ...b, operateurs: [{ nom: 'Ash' }] }]), { gagnees: 6, kills: 40, maps: 1, operateurs: 2, clutchs: 0, premiers: 0 });
+  assert.deepEqual(resumerR6([b, { ...b, operateurs: [{ nom: 'Ash' }] }]), { gagnees: 6, kills: 40, maps: 1, operateurs: 2, clutchs: 0, premiers: 0, balles: 0, flicks: 0 });
   const faits = (f) => ({ faits: { clutch: null, premier: null, gagnee: true, ...f } });
   const r = resumerR6([b], [faits({ clutch: 2 }), faits({ clutch: 3, gagnee: false }), faits({ premier: true }), { faits: null }]);
   assert.deepEqual([r.clutchs, r.premiers], [1, 1]);
+  const d = resumerR6([b], [{ lieux: [{ kill: true, seule: true }, { kill: true, flick: 90 }, { kill: true }] }, { lieux: [{ kill: true, seule: true }, { kill: false }] }]);
+  assert.deepEqual([d.balles, d.flicks], [2, 1]);
 });

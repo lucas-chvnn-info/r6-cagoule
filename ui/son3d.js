@@ -17,10 +17,10 @@ export function tirsEntre(joueurs, de, a) {
 }
 
 /** Force (0 à 1), côté (-1 gauche, 1 droite) et clarté (0 sourd, 1 net) d'un tir. `oreille` : { x, y, z, a } en mètres et radians, `a` null vu d'en haut */
-export function entendre(tir, oreille) {
+export function entendre(tir, oreille, portee = PORTEE) {
   const dx = tir.x - oreille.x, dy = tir.y - oreille.y, d = Math.hypot(dx, dy, (tir.z - oreille.z) * 1.8);
-  if (d > PORTEE) return null;
-  const pres = 1 - d / PORTEE, cote = oreille.a == null || d < 0.5 ? 0 : -Math.sin(Math.atan2(dy, dx) - oreille.a) * Math.min(1, d / 3);
+  if (d > portee) return null;
+  const pres = 1 - d / portee, cote = oreille.a == null || d < 0.5 ? 0 : -Math.sin(Math.atan2(dy, dx) - oreille.a) * Math.min(1, d / 3);
   return { force: 0.12 + 0.88 * pres * pres, cote: cote * 0.85, clarte: pres * pres };
 }
 
@@ -60,15 +60,38 @@ export function creerSon(contexte = () => new AudioContext()) {
     o.start(quand);
     o.stop(quand + 0.11);
   }
+  /** Charge ou grenade : un grondement grave, plus long qu'un tir */
+  function exploser(quand, s, force) {
+    const g = ctx.createGain(), f = ctx.createBiquadFilter(), p = ctx.createStereoPanner(), n = ctx.createBufferSource(), o = ctx.createOscillator(), h = ctx.createGain(), k = s.force * (0.8 + force);
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(500 + 3500 * s.clarte, quand);
+    f.frequency.exponentialRampToValueAtTime(110, quand + 0.7);
+    p.pan.value = s.cote * 0.8;
+    g.gain.setValueAtTime(k, quand);
+    g.gain.exponentialRampToValueAtTime(0.001, quand + 0.95);
+    n.buffer = bruit;
+    n.loop = true;
+    n.playbackRate.value = 0.7;
+    n.connect(f).connect(g).connect(p).connect(sortie);
+    n.start(quand);
+    n.stop(quand + 1);
+    o.frequency.setValueAtTime(95, quand);
+    o.frequency.exponentialRampToValueAtTime(28, quand + 0.35);
+    h.gain.setValueAtTime(k * 1.3, quand);
+    h.gain.exponentialRampToValueAtTime(0.001, quand + 0.5);
+    o.connect(h).connect(p);
+    o.start(quand);
+    o.stop(quand + 0.52);
+  }
   return {
     /** À chaque image de la lecture. `place(i, t)` : où est le joueur ; `oreille(t)` : d'où on écoute */
-    suivre(joueurs, t, { joue, vitesse, place, oreille }) {
+    suivre(joueurs, t, { joue, vitesse, place, oreille, explosions = [] }) {
       const de = avant;
       avant = t;
       // En pause, au ralenti ou après un saut : rien
       if (coupe || !joue || vitesse > 2 || de == null || t <= de || t - de > 0.8) return;
-      const l = tirsEntre(joueurs, de, t);
-      if (!l.length) return;
+      const l = tirsEntre(joueurs, de, t), fort = explosions.filter((x) => x.t > de && x.t <= t);
+      if (!l.length && !fort.length) return;
       preparer();
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
       const o = oreille(t);
@@ -76,6 +99,10 @@ export function creerSon(contexte = () => new AudioContext()) {
       for (const x of l.slice(0, 12)) {
         const q = place(x.i, x.t), s = q && entendre(q, o);
         if (s) tirer(ctx.currentTime + Math.max(0, (x.t - de) / vitesse), s, x.arme);
+      }
+      for (const x of fort) {
+        const s = entendre(x, o, 80);
+        if (s) exploser(ctx.currentTime + Math.max(0, (x.t - de) / vitesse), s, x.force);
       }
     },
     couper(oui) { coupe = oui; avant = null; },

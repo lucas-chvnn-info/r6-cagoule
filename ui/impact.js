@@ -80,7 +80,8 @@ export function visee(manches, camp = '') {
   const zero = (t) => t.filter((x) => !x).length / t.length;
   const balles = bk.length >= 15 ? { n: bk.length, toi: mediane(bk), autres: e.length >= 30 ? mediane(e.map((x) => x[0])) : null } : null;
   const surpris = bm.length >= 15 ? { n: bm.length, toi: zero(bm), autres: e.length >= 30 ? zero(e.map((x) => x[1])) : null } : null;
-  return { balles, surpris, n: kills.length, toi: deg(mediane(kills)), morts: morts.length >= 10 ? deg(mediane(morts)) : null, autres: autres.length >= 30 ? deg(mediane(autres)) : null, epaule: { kills: part(true), morts: part(false) } };
+  const nb = (f) => l.filter((x) => x.kill && f(x)).length, exploits = { balle: nb((x) => x.seule), flick: nb((x) => x.flick) };
+  return { exploits, balles, surpris, n: kills.length, toi: deg(mediane(kills)), morts: morts.length >= 10 ? deg(mediane(morts)) : null, autres: autres.length >= 30 ? deg(mediane(autres)) : null, epaule: { kills: part(true), morts: part(false) } };
 }
 export function conseilVisee(v) {
   if (!v) return null;

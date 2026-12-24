@@ -58,6 +58,7 @@ test('ta visée : médianes, arme épaulée, conseil net seulement', () => {
   assert.match(conseilVisee(v), /^Dans 70 %/);
   assert.match(conseilVisee(visee(m(30, 8))), /Très bon placement/);
   assert.equal(visee(m(30, 3), 'defense'), null);
+  assert.deepEqual(visee(m(30, 3).map((x, i) => (i ? x : { ...x, lieux: x.lieux.map((y) => ({ ...y, kill: true, seule: true })) }))).exploits.flick, 0);
   assert.match(viseeHtml(v, null), /4,0°/);
 });
 

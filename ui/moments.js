@@ -16,7 +16,7 @@ export function exploit(vue, m) {
   if (!coups.length) return null;
   const ecart = (t) => {
     const g = regardLu(a.r, t), p = etatJoueur(a.p, t * 10), q = etatJoueur(b.p, t * 10);
-    if (!g || !p || !q || p.age || q.age) return null;
+    if (!g || !p || !q || p.age > 1 || q.age > 1) return null; // la victime vient parfois de tomber
     const w = Math.atan2(q.y - p.y, q.x - p.x) - g.a;
     return (Math.abs(Math.atan2(Math.sin(w), Math.cos(w))) * 180) / Math.PI;
   };
