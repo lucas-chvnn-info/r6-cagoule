@@ -974,6 +974,21 @@ pub fn duree_clip(stock: &Stockage, clip: &Path) -> f64 {
     infos_video(stock, clip).1
 }
 
+/// Morceaux recollés d'un clip, effacés à la fin même si le clip rate. Un fichier par clip : le clip auto de fin de
+/// manche et la touche peuvent tomber en même temps.
+struct Provisoire(PathBuf);
+impl Provisoire {
+    fn nouveau(stock: &Stockage) -> Self {
+        static NUMERO: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        Self(stock.dossier().join(format!("clip-en-cours-{}.ts", NUMERO.fetch_add(1, std::sync::atomic::Ordering::Relaxed))))
+    }
+}
+impl Drop for Provisoire {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
 /// Sauvegarde les `secondes` dernières secondes de la partie (en morceaux entiers : le clip commence sur une image
 /// complète, le son aligné dessus). Renvoie le chemin du clip et sa durée réelle.
 pub fn sauver(stock: &Stockage, dossier_tampon: &Path, jeu: &str, secondes: u32, titre: Option<&str>) -> Result<Sauve, String> {
@@ -983,9 +998,10 @@ pub fn sauver(stock: &Stockage, dossier_tampon: &Path, jeu: &str, secondes: u32,
         return Err("Rien d'enregistré pour l'instant".into());
     }
     // Les morceaux MPEG-TS se recollent bout à bout (horodatage continu)
-    let brut = stock.dossier().join("clip-en-cours.ts");
+    let provisoire = Provisoire::nouveau(stock);
+    let brut = &provisoire.0;
     {
-        let mut f = fs::File::create(&brut).map_err(|e| e.to_string())?;
+        let mut f = fs::File::create(brut).map_err(|e| e.to_string())?;
         for m in &morceaux {
             if let Ok(o) = fs::read(m) {
                 let complet = o.len() - o.len() % PAQUET_TS;
@@ -995,13 +1011,11 @@ pub fn sauver(stock: &Stockage, dossier_tampon: &Path, jeu: &str, secondes: u32,
     }
     // L'image doit aller jusqu'au bout, comme le son : sinon la capture de l'écran s'est arrêtée et le clip
     // montrerait une image figée (ou d'une autre partie) sous le son du moment
-    match derniers_pts(&brut) {
+    match derniers_pts(brut) {
         (None, Some(_)) => {
-            let _ = fs::remove_file(&brut);
             return Err("Pas d'image récente : la capture de l'écran est arrêtée".into());
         }
         (Some(v), Some(s)) if s > v + 5 * 90_000 => {
-            let _ = fs::remove_file(&brut);
             return Err(format!("L'image s'arrête {} s avant le son : la capture de l'écran est arrêtée", (s - v) / 90_000));
         }
         _ => {}
@@ -1026,13 +1040,13 @@ pub fn sauver(stock: &Stockage, dossier_tampon: &Path, jeu: &str, secondes: u32,
     let titres: Vec<String> = fs::read_to_string(dossier_tampon.join("pistes.txt"))
         .map(|t| t.lines().filter(|l| !l.trim().is_empty()).map(String::from).collect())
         .unwrap_or_default();
-    let octets = fs::read(&brut).unwrap_or_default();
+    let octets = fs::read(brut).unwrap_or_default();
     let (pts_image, pts_son) = premiers_pts(&octets);
     let (_, pts_pistes) = premiers_pts_pistes(&octets, titres.len());
     let duree_image = duree_image_ts(&octets);
     drop(octets);
     let mut cmd = Command::new(ffmpeg(stock));
-    cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-i"]).arg(&brut).args(["-map", "0:v:0", "-c:v", "copy"]);
+    cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-i"]).arg(brut).args(["-map", "0:v:0", "-c:v", "copy"]);
     if titres.len() >= 2 && pts_pistes.iter().all(|p| p.is_some()) {
         // Plusieurs sons : chacun aligné sur la première image, puis mélangés
         let mut graphe = String::new();
@@ -1067,8 +1081,10 @@ pub fn sauver(stock: &Stockage, dossier_tampon: &Path, jeu: &str, secondes: u32,
         .creation_flags(CREATE_NO_WINDOW)
         .status()
         .map_err(|e| e.to_string())?;
-    let _ = fs::remove_file(&brut);
+    drop(provisoire);
     if !statut.success() || !sortie.is_file() {
+        // Disque plein, serveur coupé… : FFmpeg laisse un début de vidéo illisible
+        let _ = fs::remove_file(&sortie);
         return Err("Le clip n'a pas pu être créé".into());
     }
     // Sans image (capture d'écran coupée par Windows) : pas de clip « que du son »
@@ -1164,8 +1180,8 @@ fn ecrire_attente(stock: &Stockage, l: &[PathBuf]) {
     let f = fichier_attente(stock);
     if l.is_empty() {
         let _ = fs::remove_file(f);
-    } else if let Ok(t) = serde_json::to_string(l) {
-        let _ = fs::write(f, t);
+    } else {
+        crate::secours::ecrire_serre(&f, l);
     }
 }
 
@@ -1478,7 +1494,7 @@ pub fn version_web(stock: &Stockage, source: &Path, sortie: &Path, progression: 
         if son {
             cmd.args(["-map", "0:a:0", "-c:a", "aac", "-b:a", "160k"]);
         }
-        let mut enfant = cmd
+        let enfant = cmd
             .args(&video)
             .args(["-movflags", "+faststart"])
             .arg(&temp)
@@ -1489,21 +1505,11 @@ pub fn version_web(stock: &Stockage, source: &Path, sortie: &Path, progression: 
             .spawn()
             .map_err(|e| e.to_string())?;
         crate::systeme::attacher_a_l_app(&enfant);
-        if let Some(out) = enfant.stdout.take() {
-            use std::io::BufRead;
-            for ligne in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                if let Some(us) = ligne.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<f64>().ok()) {
-                    if duree > 0.0 {
-                        progression((us / 1e6 / duree * 0.9).clamp(0.0, 0.9));
-                    }
-                }
+        let (ok, sortie_err) = suivre_ffmpeg(enfant, |s| {
+            if duree > 0.0 {
+                progression((s / duree * 0.9).clamp(0.0, 0.9));
             }
-        }
-        let mut sortie_err = String::new();
-        if let Some(mut e) = enfant.stderr.take() {
-            let _ = e.read_to_string(&mut sortie_err);
-        }
-        let ok = enfant.wait().map(|s| s.success()).unwrap_or(false);
+        });
         if ok && temp.is_file() {
             progression(0.92);
             let r = fs::copy(&temp, sortie).map(|_| ()).map_err(|e| format!("Copie vers le serveur impossible : {e}"));
@@ -1546,7 +1552,7 @@ pub fn version_discord(stock: &Stockage, source: &Path, sortie: &Path, progressi
         if son {
             cmd.args(["-map", "0:a:0", "-c:a", "aac", "-b:a", "128k"]);
         }
-        let mut enfant = cmd
+        let enfant = cmd
             .args(&video)
             .args(["-movflags", "+faststart"])
             .arg(&temp)
@@ -1557,19 +1563,9 @@ pub fn version_discord(stock: &Stockage, source: &Path, sortie: &Path, progressi
             .spawn()
             .map_err(|e| e.to_string())?;
         crate::systeme::attacher_a_l_app(&enfant);
-        if let Some(out) = enfant.stdout.take() {
-            use std::io::BufRead;
-            for ligne in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                if let Some(us) = ligne.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<f64>().ok()) {
-                    progression((us / 1e6 / duree * 0.9).clamp(0.0, 0.9));
-                }
-            }
-        }
-        let mut sortie_err = String::new();
-        if let Some(mut e) = enfant.stderr.take() {
-            let _ = e.read_to_string(&mut sortie_err);
-        }
-        let ok = enfant.wait().map(|s| s.success()).unwrap_or(false);
+        let (ok, sortie_err) = suivre_ffmpeg(enfant, |s| {
+            progression((s / duree * 0.9).clamp(0.0, 0.9));
+        });
         if ok && temp.is_file() {
             let r = fs::copy(&temp, sortie).map(|_| ()).map_err(|e| format!("Copie vers le serveur impossible : {e}"));
             let _ = fs::remove_file(&temp);
@@ -1985,7 +1981,7 @@ pub fn exporter(stock: &Stockage, chemin: &str, morceaux: &[(f64, f64)], remplac
                 cmd.args(["-map", "[a]", "-c:a", "aac", "-b:a", "160k"]);
             }
         }
-        let mut enfant = cmd
+        let enfant = cmd
             .args(&video)
             .args(["-movflags", "+faststart"])
             .arg(&sortie)
@@ -1995,20 +1991,9 @@ pub fn exporter(stock: &Stockage, chemin: &str, morceaux: &[(f64, f64)], remplac
             .spawn()
             .map_err(|e| e.to_string())?;
         crate::systeme::attacher_a_l_app(&enfant);
-        // Progression : FFmpeg écrit « out_time_us=… » sur sa sortie
-        if let Some(out) = enfant.stdout.take() {
-            use std::io::BufRead;
-            for ligne in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                if let Some(us) = ligne.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<f64>().ok()) {
-                    progression((us / 1e6 / total.max(0.1)).clamp(0.0, 1.0));
-                }
-            }
-        }
-        let mut erreur = String::new();
-        if let Some(mut e) = enfant.stderr.take() {
-            let _ = e.read_to_string(&mut erreur);
-        }
-        let ok = enfant.wait().map(|s| s.success()).unwrap_or(false);
+        let (ok, erreur) = suivre_ffmpeg(enfant, |s| {
+            progression((s / total.max(0.1)).clamp(0.0, 1.0));
+        });
         if ok && sortie.is_file() {
             progression(1.0);
             let reperes: Vec<Marqueur> = marqueurs(stock, &source)
@@ -2040,6 +2025,28 @@ pub fn exporter(stock: &Stockage, chemin: &str, morceaux: &[(f64, f64)], remplac
         derniere_erreur = erreur.lines().last().unwrap_or("").to_string();
     }
     Err(format!("Export impossible : {derniere_erreur}"))
+}
+
+/// Attend FFmpeg en suivant sa progression (« out_time_us=… » sur sa sortie, en secondes). Renvoie sa réussite et ses erreurs.
+/// Les erreurs sont lues en même temps : un clip abîmé peut en écrire assez pour remplir le tuyau et bloquer FFmpeg.
+fn suivre_ffmpeg(mut enfant: Child, avancer: impl Fn(f64)) -> (bool, String) {
+    use std::io::BufRead;
+    let erreurs = enfant.stderr.take().map(|mut e| {
+        std::thread::spawn(move || {
+            let mut o = Vec::new();
+            let _ = e.read_to_end(&mut o);
+            String::from_utf8_lossy(&o).into_owned()
+        })
+    });
+    if let Some(out) = enfant.stdout.take() {
+        for ligne in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+            if let Some(us) = ligne.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<f64>().ok()) {
+                avancer(us / 1e6);
+            }
+        }
+    }
+    let ok = enfant.wait().is_ok_and(|s| s.success());
+    (ok, erreurs.and_then(|e| e.join().ok()).unwrap_or_default())
 }
 
 /// Arrêt demandé du best of en cours
@@ -2219,6 +2226,42 @@ fn remplacer_original(stock: &Stockage, original: &Path, montage: &Path) -> Path
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un clip abîmé fait écrire des milliers d'erreurs à FFmpeg : l'export ne doit pas rester bloqué sur le tuyau plein
+    #[test]
+    fn beaucoup_d_erreurs_ne_bloquent_pas_l_export() {
+        let (envoi, recu) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let enfant = Command::new("cmd")
+                .args(["/D", "/C"])
+                .raw_arg("(for /L %i in (1,1,3000) do @echo erreur %i : paquet illisible dans ce clip 1>&2) & echo out_time_us=2500000& exit 3")
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .creation_flags(CREATE_NO_WINDOW)
+                .spawn()
+                .unwrap();
+            let vu = std::cell::Cell::new(0.0);
+            let (ok, erreurs) = suivre_ffmpeg(enfant, |s| vu.set(s));
+            let _ = envoi.send((ok, erreurs, vu.get()));
+        });
+        let (ok, erreurs, vu) = recu.recv_timeout(Duration::from_secs(60)).expect("export bloqué");
+        assert!(!ok && vu == 2.5, "{ok} {vu}");
+        assert!(erreurs.len() > 65_536 && erreurs.lines().last().is_some_and(|l| l.starts_with("erreur 3000")));
+    }
+
+    #[test]
+    fn deux_clips_en_meme_temps_ont_chacun_leur_fichier() {
+        let stock = Stockage::ouvrir(std::env::temp_dir().join(format!("r6c-provisoire-{}", std::process::id())));
+        let (a, b) = (Provisoire::nouveau(&stock), Provisoire::nouveau(&stock));
+        assert_ne!(a.0, b.0);
+        let _ = fs::create_dir_all(a.0.parent().unwrap());
+        fs::write(&a.0, b"x").unwrap();
+        let chemin = a.0.clone();
+        drop(a);
+        assert!(!chemin.exists());
+        let _ = fs::remove_dir_all(stock.dossier());
+    }
 
     /// Trois sons (PC, Discord, micro) : stdin et deux tuyaux nommés vers FFmpeg, puis clip « Tout » + 3 sons séparés,
     /// volumes changés sans recoder l'image, montage, et sons copiés pour l'éditeur

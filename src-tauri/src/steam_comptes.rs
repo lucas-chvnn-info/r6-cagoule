@@ -170,12 +170,17 @@ pub fn basculer(id: &str) -> Result<bool, String> {
         // Steam finit d'écrire ses fichiers juste après sa fermeture
         std::thread::sleep(Duration::from_millis(800));
     }
+    // Lu avant de changer le registre, et remplacé d'un coup : une coupure ne laisse jamais la liste des comptes à moitié écrite
+    let fichier = fichier_comptes().ok_or("Steam n'est pas installé")?;
+    let texte = fs::read_to_string(&fichier).map_err(|e| e.to_string())?;
     let cle = cle_steam(KEY_SET_VALUE).ok_or("Registre de Steam inaccessible")?;
     cle.set_value("AutoLoginUser", &compte.identifiant).map_err(|e| e.to_string())?;
     cle.set_value("RememberPassword", &1u32).map_err(|e| e.to_string())?;
-    let fichier = fichier_comptes().ok_or("Steam n'est pas installé")?;
-    let texte = fs::read_to_string(&fichier).map_err(|e| e.to_string())?;
-    fs::write(&fichier, choisir_dans_vdf(&texte, id)).map_err(|e| e.to_string())?;
+    let neuf = fichier.with_extension("vdf.r6-cagoule");
+    crate::secours::ecrire_sur(&neuf, choisir_dans_vdf(&texte, id).as_bytes()).and_then(|_| fs::rename(&neuf, &fichier)).map_err(|e| {
+        let _ = fs::remove_file(&neuf);
+        e.to_string()
+    })?;
     Ok(ferme)
 }
 
