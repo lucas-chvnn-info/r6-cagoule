@@ -1523,3 +1523,10 @@ button.r6-saison { cursor: pointer; } button.r6-saison:hover:not(:disabled) { ba
 .tk-rose .tete ellipse { fill: #6d7079; } .tk-rose .tete circle { fill: #e9ebf0; } .tk-rose .tete path { stroke: #e9ebf0; stroke-width: 4; stroke-linecap: round; }
 .tk-rose ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; font-size: 13px; color: var(--discret); }
 .tk-rose li b { display: block; color: var(--texte); font-size: 18px; line-height: 1.2; } .tk-rose li { padding-left: 11px; border-left: 3px solid var(--c); }
+
+/* Lecteur 3D par les yeux : titre lisible sur un décor clair, rien qui se recouvre */
+.rv-titre strong { text-shadow: 0 1px 3px rgba(0, 0, 0, .85), 0 0 14px rgba(0, 0, 0, .6); }
+.rv-titre .rv-manches:empty { display: none; }
+.rv-scene.v3-yeux ~ .rv-etages { display: none; }
+.rv-scene.v3-yeux ~ .rv-moments { left: 230px; right: 18px; }
+@media (max-width: 1100px) { .rv-scene.v3-yeux ~ .rv-moments { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; } .rv-scene.v3-yeux ~ .rv-moments button { flex: none; pointer-events: auto; } }

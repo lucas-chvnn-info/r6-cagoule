@@ -219,7 +219,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
   // Couches de la map : une texture par sol, des murs translucides le long des contours
   const vraie = plan?.v === 3 ? creerCarte(gl, plan, { programme, tableau, decoder, redessiner: () => dessiner() }) : null;
   // Murs ouverts par les charges, au fil de la manche
-  const trous = vraie ? vraie.trous(vue) : [], ouverts = () => trous.filter((x) => x.t <= e.t);
+  const trous = vraie ? vraie.trous(vue, etatJoueur) : [], ouverts = () => trous.filter((x) => x.t <= e.t);
   const pas = plan?.pas ? plan.pas / 10 : 0.25;
   const zone = plan?.couches ? [plan.x0 * pas, plan.y0 * pas, plan.l * pas, plan.h * pas] : [0, 0, 1, 1];
   const couches = (plan?.couches || []).map((c) => {

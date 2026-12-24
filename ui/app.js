@@ -2258,6 +2258,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.37.0': [
+    { icone: 'recherche', titre: 'Les tirs à travers les murs', texte: 'Par les yeux d’un joueur, un mur en bois traversé par une balle montre son trou, à la bonne hauteur.' },
+    { icone: 'cube', titre: 'Vue par les yeux plus claire', texte: 'Le nom de la map reste lisible et les boutons ne se recouvrent plus.' },
+  ],
   '1.36.0': [
     { icone: 'recherche', titre: 'De vrais champs de vision', texte: 'En 3D, le regard de chaque joueur s’arrête aux murs et passe par les portes et les trous.' },
     { icone: 'cube', titre: 'Fortress au complet', texte: 'Son rez-de-chaussée manquait : il est là, avec ses murs cassables.' },
