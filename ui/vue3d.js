@@ -5,7 +5,8 @@ import { programmeGl } from './gl.js';
 import { creerCarte, adoucir, contour } from './carte3d.js';
 import { decorColle } from './calage.js';
 import { operateur, couche, armeEnMain } from './corps3d.js';
-import { regardAt, regardLu, tangage, viser, ciblesDe, OEIL } from './yeux.js';
+import { vieA } from './vie.js';
+import { regardAt, regardLu, tangage, viser, ciblesDe, OEIL, COUCHE } from './yeux.js';
 
 const escV = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 /** Nom de fichier d'une map dans cartes/ */
@@ -89,6 +90,9 @@ export async function chargerPlan(map, vue) {
 }
 
 /* ---------- Trajets ---------- */
+/** À terre, un joueur rampe : le replay le dit par son état, pas par sa posture */
+const aTerre = (lu, pv, t) => (lu && vieA(pv, t)?.terre ? { ...lu, accroupi: 0, couche: 1, vise: 0, bas: COUCHE } : lu);
+
 /** Où est un joueur à `t` (dixièmes) : position lissée, regard, et depuis combien de temps on ne l'a plus vu */
 export function etatJoueur(p, t) {
   const n = p.length / 5;
@@ -455,7 +459,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     const iYeux = e.yeux ? joueurs.findIndex((j) => j.pseudo === e.yeux) : -1, sY = etats[iYeux]?.x != null ? etats[iYeux] : null;
     let vueYeux = null;
     if (sY) {
-      const jy = joueurs[iYeux], fin = Math.min(e.t, jy.mort), lu = regardLu(jy.r, fin), g = lu ? lu.a : regardAt(jy.p, fin * 10, etatJoueur), v = e.vue, but = { x: sY.x / 10, y: sY.y / 10, z: leve(sY.z / 10), a: g == null ? v?.a ?? 0 : viser(e.cibles, fin, g, lu ? 0.08 : 0.35), p: lu ? lu.p : tangage(e.cibles, fin), vise: lu && !sY.mort ? lu.vise : 0, bas: lu ? lu.bas : 0, k: sY.mort ? 1 : 0 };
+      const jy = joueurs[iYeux], fin = Math.min(e.t, jy.mort), lu = aTerre(regardLu(jy.r, fin), jy.pv, fin), g = lu ? lu.a : regardAt(jy.p, fin * 10, etatJoueur), v = e.vue, but = { x: sY.x / 10, y: sY.y / 10, z: leve(sY.z / 10), a: g == null ? v?.a ?? 0 : viser(e.cibles, fin, g, lu ? 0.08 : 0.35), p: lu ? lu.p : tangage(e.cibles, fin), vise: lu && !sY.mort ? lu.vise : 0, bas: lu ? lu.bas : 0, k: sY.mort ? 1 : 0 };
       if (vraie) [but.x, but.y] = vraie.place(but.x, but.y, etageDe(sY.z / 10));
       // Saut dans le temps ou premier affichage : la caméra y est tout de suite
       if (!v || Math.hypot(but.x - v.x, but.y - v.y) > 4 || !e.joue) e.vue = { ...but, pas: v?.pas || 0, v: 0 };
@@ -677,7 +681,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
         j.vuA = [s.x, s.y];
         j.phase = (j.phase || 0) + (d < 1 ? d * 4.2 : 0);
         gl.uniform2f(pObj.u.marche, j.phase, Math.min(0.34, vit * 0.09));
-        const lu = regardLu(j.r, e.t);
+        const lu = aTerre(regardLu(j.r, e.t), j.pv, e.t);
         gl.uniform2f(pObj.u.arme, lu ? lu.p : 0, lu ? 0.55 * (1 - lu.vise) * (1 - lu.couche) : 0);
         gl.uniform2f(pObj.u.pose, lu ? lu.accroupi : 0, lu ? lu.couche : 0);
         haut -= lu ? lu.bas : 0;

@@ -1,4 +1,5 @@
 // Revoir une manche en 3D : plein écran façon spectateur (joueurs des deux camps, chrono, barre de temps, étages)
+import { vieA } from './vie.js';
 import { creerVue3d, chargerPlan, chronoA, debutAction, poses } from './vue3d.js';
 import { momentsCles, resumePartie } from './moments.js';
 import { filmer } from './film3d.js';
@@ -213,6 +214,17 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
       const n = e.dataset.joueur, mort = v.morts.some((m) => m.victime === n && m.t <= t), k = v.morts.filter((m) => m.tueur === n && m.t <= t).length;
       e.classList.toggle('mort', mort);
       const z = e.querySelector('.rv-kills');
+      // PV exacts, écrits dans le replay ; « À terre » remplace l'opérateur
+      const vie = vieA(v.joueurs.find((j) => j.pseudo === n)?.pv, t), barre = e.querySelector('.rv-pv'), nom = e.querySelector('small');
+      if (barre && vie) {
+        const pv = mort ? 0 : vie.pv, texte = !mort && vie.terre ? 'À terre' : nom.dataset.op;
+        barre.firstChild.style.width = `${(pv / vie.max) * 100}%`;
+        barre.className = `rv-pv${!mort && pv <= vie.max * 0.35 ? ' bas' : ''}`;
+        barre.title = `${pv} PV`;
+        e.classList.toggle('terre', !mort && vie.terre);
+        e.style.setProperty('--touche', mort ? 0 : vie.touche.toFixed(2));
+        if (nom.textContent !== texte) nom.textContent = texte;
+      }
       if (z.dataset.n !== String(k)) { z.dataset.n = k; z.innerHTML = '<i></i>'.repeat(k); }
     });
     const feed = v.morts.filter((m) => m.t <= t && t - m.t < 7).map((m) => `<div><span class="${campDe(m.tueur)}">${esc(m.tueur)}</span>${m.headshot ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg>'}<span class="${campDe(m.victime)}">${esc(m.victime)}</span></div>`).join('');
@@ -265,7 +277,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
       if (vue.map) $('.rv-titre strong').textContent = titre.replace(/^Rainbow Six(?= ·|$)/, vue.map);
       $('.rv-prepa').style.width = `${(action / vue.duree) * 100}%`;
       const moi = vue.joueurs.find((j) => j.pseudo === vue.moi), nous = vue.joueurs.filter((j) => j.equipe === (moi?.equipe ?? 0)), eux = vue.joueurs.filter((j) => !nous.includes(j));
-      const carte = (j) => `<button class="rv-joueur ${campDe(j.pseudo)}" data-joueur="${esc(j.pseudo)}" title="Voir à travers les yeux de ${esc(j.pseudo === vue.moi ? 'ton opérateur' : j.pseudo)}${j.operateur ? ` (${esc(j.operateur)})` : ''}">${icone(j.operateur || '')}<span><b>${esc(j.pseudo === vue.moi ? 'Toi' : j.pseudo)}</b><small>${esc(j.operateur || '')}</small></span><em class="rv-kills"></em></button>`;
+      const carte = (j) => `<button class="rv-joueur ${campDe(j.pseudo)}" data-joueur="${esc(j.pseudo)}" title="Voir à travers les yeux de ${esc(j.pseudo === vue.moi ? 'ton opérateur' : j.pseudo)}${j.operateur ? ` (${esc(j.operateur)})` : ''}">${icone(j.operateur || '')}<span><b>${esc(j.pseudo === vue.moi ? 'Toi' : j.pseudo)}</b><small data-op="${esc(j.operateur || '')}">${esc(j.operateur || '')}</small>${j.pv?.length ? '<i class="rv-pv"><i></i></i>' : ''}</span><em class="rv-kills"></em></button>`;
       $('.rv-nous').innerHTML = nous.map(carte).join('');
       $('.rv-eux').innerHTML = eux.map(carte).join('');
       $('.rv-reperes').innerHTML = vue.morts.map((m) => `<button class="${campDe(m.tueur)}" style="left:${(m.t / vue.duree) * 100}%" data-t="${m.t}" title="${esc(m.tueur)} tue ${esc(m.victime)}${m.headshot ? ' (tête)' : ''}" aria-label="${esc(m.tueur)} tue ${esc(m.victime)}"></button>`).join('')

@@ -376,12 +376,20 @@ pub fn ecoule_precis(h: &[(u32, u32)], tick: u32) -> Option<f64> {
 /// Une mise à terre plus courte se confond avec le kill
 const KO_VISIBLE_S: f64 = 0.4;
 
-/// États de chaque joueur pendant la manche : (tick, état), 3 = à terre, 4 = mort
-fn etats(f: &Flux) -> HashMap<String, Vec<(u32, u32)>> {
+/// Vie d'un joueur : PV et états (3 = à terre, 4 = mort) à chaque changement, avec leur tick
+#[derive(Default)]
+struct Vie {
+    depart: Option<u32>,
+    pv: Vec<(u32, u32)>,
+    etats: Vec<(u32, u32)>,
+}
+
+fn vies(f: &Flux) -> HashMap<String, Vie> {
     let b = f.b;
     let (noms, _) = lire_acteurs(f, &HashMap::new());
     // L'objet qui porte les PV et l'état d'un joueur est mis à jour juste avant son bloc dans l'instantané
     let mut objets: HashMap<u32, String> = HashMap::new();
+    let mut out: HashMap<String, Vie> = HashMap::new();
     let mut p = trouver(b, PV, 0, f.debut);
     while let Some(i) = p {
         p = trouver(b, PV, i + 8, f.debut);
@@ -389,16 +397,46 @@ fn etats(f: &Flux) -> HashMap<String, Vec<(u32, u32)>> {
         if let (Some(obj), Some((_, nom))) = (u32_a(b, debut + 1), noms.iter().find(|(q, _)| *q > debut)) {
             if !objets.values().any(|n| n == nom) {
                 objets.insert(obj, nom.clone());
+                let n = b.get(i + 8).copied().unwrap_or(0) as usize;
+                let depart = b.get(i + 9..i + 9 + n.min(4)).map(|v| v.iter().rev().fold(0u32, |a, &x| (a << 8) | x as u32));
+                out.insert(nom.clone(), Vie { depart, ..Default::default() });
             }
         }
     }
-    let mut out: HashMap<String, Vec<(u32, u32)>> = HashMap::new();
     let debut = f.sections.get(1).map_or(f.debut, |s| s.0);
     for (i, obj) in enregistrements(b, debut, b.len()) {
         let Some(nom) = objets.get(&obj) else { continue };
-        let Some(t) = f.tick(i) else { continue };
-        for (_, v) in champs_objet(b, i).into_iter().filter(|(c, _)| *c == ETAT) {
-            out.entry(nom.clone()).or_default().push((t, v));
+        let vie = out.entry(nom.clone()).or_default();
+        for (champ, v) in champs_objet(b, i) {
+            match f.tick(i) {
+                Some(t) if champ == PV[4..] => vie.pv.push((t, v)),
+                Some(t) if champ == ETAT => vie.etats.push((t, v)),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// PV et mises à terre d'un joueur sur le temps de jeu, jusqu'à sa mort (voir `Trajet::pv`)
+fn serie_pv(v: &Vie, h: &[(u32, u32)]) -> Vec<i32> {
+    // Les attaquants gardent les PV de la manche d'avant pendant la préparation, puis sont remis à neuf
+    let neuf = v.pv.first().map(|x| x.1).filter(|x| *x >= 100 && v.depart.is_none_or(|d| d < *x));
+    let Some(depart) = neuf.or(v.depart).filter(|x| (100..=200).contains(x)) else { return vec![] };
+    let mort = v.etats.iter().find(|e| e.1 == ETAT_MORT as u32).map_or(u32::MAX, |e| e.0);
+    let mut l: Vec<(u32, Option<u32>, u32)> = v.pv.iter().map(|x| (x.0, Some(x.1), 0)).chain(v.etats.iter().map(|x| (x.0, None, x.1))).filter(|x| x.0 < mort).collect();
+    l.sort_by_key(|x| x.0);
+    let (mut pv, mut terre, mut out) = (depart, 0, vec![0, depart as i32, 0]);
+    for (tick, nouveaux, etat) in l {
+        let avant = (pv, terre);
+        match nouveaux {
+            Some(x) => pv = x.min(200),
+            None => terre = (etat == 3) as i32,
+        }
+        if avant != (pv, terre) {
+            if let Some(t) = ecoule_precis(h, tick) {
+                out.extend([(t * 100.0) as i32, pv as i32, terre]);
+            }
         }
     }
     out
@@ -427,12 +465,12 @@ pub fn dater(donnees: &[u8], m: &mut crate::replays_r6::Manche) {
         return;
     }
     let date = |place: usize| f.tick(place).and_then(|t| ecoule_precis(&h, t));
-    let etats = etats(&f);
+    let vies = vies(&f);
     for k in &mut m.kills {
         // Le tick ne doit pas contredire le chrono lu juste avant le kill
         k.t = date(k.place).filter(|t| (*t - k.ecoule as f64).abs() < 2.0).unwrap_or(k.ecoule as f64 + 0.5);
         // L'état de la victime dit l'instant exact de sa mort, et si elle a d'abord été mise à terre
-        let Some((ko, mort)) = etats.get(&k.victime).and_then(|l| chute(l)) else { continue };
+        let Some((ko, mort)) = vies.get(&k.victime).and_then(|v| chute(&v.etats)) else { continue };
         let Some(mort) = ecoule_precis(&h, mort).filter(|t| (*t - k.t).abs() < 1.5) else { continue };
         k.t = mort;
         if let Some(ko) = ko.and_then(|t| ecoule_precis(&h, t)).filter(|t| mort - t > KO_VISIBLE_S) {
@@ -1073,6 +1111,8 @@ pub struct Trajet {
     /// Regard, plus fin que `p` : 4 nombres par point (centièmes de seconde, cap et angle vertical en dixièmes de degré,
     /// tenue : 0 debout, 1 accroupi, 2 couché, + 4 arme épaulée)
     pub r: Vec<i32>,
+    /// Vie : 3 nombres par changement (centièmes de seconde, PV, 1 = à terre), le premier point donne les PV de départ
+    pub pv: Vec<i32>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -1120,7 +1160,7 @@ pub struct Vue {
 }
 
 /// À augmenter quand la vue change : les manches gardées dans une version d'avant sont relues si le replay est encore là
-pub const VERSION_VUE: u8 = 4;
+pub const VERSION_VUE: u8 = 5;
 
 /// Valeurs du chrono à chaque saut : au début, au passage à l'action, à la pose du désamorceur
 fn sauts_chrono(b: &[u8]) -> Vec<(u32, u32)> {
@@ -1157,6 +1197,7 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
     if acteurs.len() < 2 || h.is_empty() {
         return None;
     }
+    let vies = vies(&f);
     let joueurs = acteurs
         .iter()
         .map(|a| {
@@ -1198,7 +1239,7 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
                     avant = Some(n);
                 }
             }
-            Trajet { pseudo: a.pseudo.clone(), operateur: m.joueurs.iter().find(|j| j.pseudo == a.pseudo).and_then(|j| j.operateur.clone()), equipe: a.equipe, p, r }
+            Trajet { pseudo: a.pseudo.clone(), operateur: m.joueurs.iter().find(|j| j.pseudo == a.pseudo).and_then(|j| j.operateur.clone()), equipe: a.equipe, p, r, pv: vies.get(&a.pseudo).map(|v| serie_pv(v, &h)).unwrap_or_default() }
         })
         .collect();
     let corps: HashMap<String, u32> = acteurs.iter().filter_map(|a| Some((a.pseudo.clone(), a.corps?))).collect();
@@ -1219,6 +1260,16 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pv_au_fil_de_la_manche() {
+        let h: Vec<(u32, u32)> = (0..=100).map(|s| (s * 100, s)).collect();
+        // Remis à neuf après la préparation, blessé, à terre, relevé, puis tué
+        let v = Vie { depart: Some(0), pv: vec![(1000, 110), (3000, 40), (3500, 0), (5000, 20), (6000, 0)], etats: vec![(1000, 0), (3500, 3), (5000, 2), (6000, 4)] };
+        assert_eq!(serie_pv(&v, &h), vec![0, 110, 0, 3000, 40, 0, 3500, 0, 0, 3500, 0, 1, 5000, 20, 1, 5000, 20, 0]);
+        assert_eq!(serie_pv(&Vie { depart: Some(125), ..Default::default() }, &h), vec![0, 125, 0]);
+        assert!(serie_pv(&Vie::default(), &h).is_empty());
+    }
 
     #[test]
     fn mise_a_terre_et_mort() {
