@@ -2236,6 +2236,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.84.0': [
+    { icone: 'recherche', titre: 'Qui joue ensemble', texte: 'En jeu, une couleur par groupe à gauche des joueurs, chez toi comme en face. La bulle dit avec qui et combien de parties.' },
+    { icone: 'jouer', titre: 'En feu, en forme, en chute', texte: 'Une étiquette sur les joueurs qui enchaînent les victoires ou les défaites en classé.' },
+  ],
   '1.83.0': [
     { icone: 'jouer', titre: 'Tes clips en un coup d’œil', texte: 'Sur chaque clip : arme, têtes, kill le plus loin et score de la manche. Les clutchs ont leur badge.' },
     { icone: 'recherche', titre: 'Retrouver un clip', texte: 'Par arme, par clutch, ou en tapant le pseudo d’un joueur que tu as tué.' },

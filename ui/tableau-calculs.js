@@ -62,6 +62,51 @@ export function favori(ennemis, ubisoft) {
 /** Petit niveau et gros KD : peut-être le deuxième compte d'un bon joueur. Un indice, pas une preuve. */
 export const petitCompte = (s) => !!s?.niveau && s.niveau < 100 && kdSaison(s) >= 1.4;
 
+/** Parties classées communes à deux joueurs, d'après l'heure de fin de chacune : { ensemble, contre } */
+export function communes(a, b) {
+  const l = new Map(a?.matchs || []), r = { ensemble: 0, contre: 0 };
+  for (const [t, issue] of b?.matchs || []) if (l.has(t)) r[l.get(t) === issue ? 'ensemble' : 'contre']++;
+  return r;
+}
+
+/** Une couleur par groupe ; le tien a toujours la première */
+export const COULEURS = ['#ff5caa', '#2dd4bf', '#ffb020', '#a78bfa', '#a3e635'];
+
+/** Qui joue ensemble : { pseudo: { id, couleur, avec: [{ pseudo, n }] } }. Ton groupe est écrit dans le replay ; pour les autres, il faut
+ *  2 parties dans la même équipe, vues par toi ou dans leurs historiques, et rarement l'un contre l'autre. */
+export function groupesDe(b, rencontres, stats = {}) {
+  const parent = new Map(b.joueurs.map((j) => [j.pseudo, j.pseudo])), racine = (x) => (parent.get(x) === x ? x : racine(parent.get(x))), paires = [];
+  const mien = (j) => j.lien === 3 || j.lien === 5 || j.pseudo === b.moi;
+  b.joueurs.forEach((j, i) => {
+    for (const k of b.joueurs.slice(i + 1)) {
+      if (k.equipe !== j.equipe) continue;
+      const c = communes(stats[j.pseudo], stats[k.pseudo]), n = Math.max(rencontres[j.pseudo]?.ensemble?.[k.pseudo] ?? 0, c.ensemble), squad = mien(j) && mien(k) && (j.lien === 3 || k.lien === 3);
+      // Un coéquipier que le replay dit hors de ton groupe
+      if (!squad && ((mien(j) && k.lien === 2) || (mien(k) && j.lien === 2))) continue;
+      if (!squad && (n < 2 || c.contre * 3 > n)) continue;
+      paires.push([j.pseudo, k.pseudo, n]);
+      parent.set(racine(j.pseudo), racine(k.pseudo));
+    }
+  });
+  const membres = new Map(), out = {};
+  for (const j of [...b.joueurs].sort((x, y) => mien(y) - mien(x))) membres.set(racine(j.pseudo), [...(membres.get(racine(j.pseudo)) || []), j.pseudo]);
+  [...membres.values()].filter((m) => m.length > 1).forEach((m, id) => {
+    for (const x of m) out[x] = { id, couleur: COULEURS[id % COULEURS.length], avec: m.filter((y) => y !== x).map((y) => ({ pseudo: y, n: paires.find((p) => p.includes(x) && p.includes(y))?.[2] || 0 })).sort((p, q) => q.n - p.n) };
+  });
+  return out;
+}
+
+/** Sa forme en classé, si sa dernière partie date de moins de 3 jours : { texte, detail, bien } ou null.
+ *  4 de suite, sinon 7 victoires ou 7 défaites sur 10. */
+export function forme(s, maintenant = Date.now()) {
+  const l = s?.matchs || [];
+  if (l.length < 4 || maintenant - l[0][0] > 3 * 864e5) return null;
+  const change = l.findIndex((m) => m[1] !== l[0][1]), suite = change < 0 ? l.length : change, bien = l[0][1] > 0, dix = l.slice(0, 10), v = dix.filter((m) => m[1] > 0).length;
+  if (suite >= 4) return { texte: `${bien ? 'En feu' : 'En chute'} ×${suite}`, detail: `${suite} ${bien ? 'victoires' : 'défaites'} de suite en classé`, bien };
+  if (dix.length < 10 || (v < 7 && v > 3)) return null;
+  return { texte: v >= 7 ? 'En forme' : 'En chute', detail: `${v} victoires sur ses 10 dernières classées`, bien: v >= 7 };
+}
+
 /** Toi sur cette map, d'après ton historique (sans la partie en cours) : { gagnees, perdues }, null si jamais jouée */
 export function toiSur(parties, map, enCours) {
   const l = parties.filter((p) => p.map === map && p.partie !== enCours && p.resultat && p.resultat.nous !== p.resultat.eux), gagnees = l.filter((p) => p.resultat.nous > p.resultat.eux).length;

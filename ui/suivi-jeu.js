@@ -1,4 +1,5 @@
 // Tracker en jeu : KD des 10 joueurs saison par saison, et la fiche du joueur choisi. Reçoit des données, rend du HTML.
+import { forme, petitCompte } from './tableau-calculs.js';
 import { codeSaison, nomSaison, saisonEnCours, saisonsDe } from './profil.js';
 
 const { logoRang, logoPlace, texteLegende, icone } = globalThis;
@@ -37,7 +38,7 @@ function saisonsFiche(toutes) {
     ${h.map((y) => { const n = parties(y.c); return `<div class="sj-ligne"><span title="${codeSaison(y.saison)}">${esc(nomSaison(y.saison, y.nom))}</span>${rang(y.c, y.saison)}${rang({ rang: y.c.pic_saison }, y.saison)}<b>${y.kd == null ? '–' : y.kd.toFixed(2)}</b><span>${pct(y.c.victoires, n)}</span><span>${n}</span></div>${y.legende ? legende(y.legende) : ''}`; }).join('')}</div>`;
 }
 
-function fiche({ j, stats, h, ubiOk, moi, rencontre, passees, partie, armes }) {
+function fiche({ j, stats, h, ubiOk, moi, rencontre, passees, partie, armes, groupe }) {
   const x = h[0], c = x?.c, d = c?.details, n = c ? parties(c) : 0;
   const t = (titre, v, sous = '') => `<div class="tuile"${sous ? ` title="${sous}"` : ''}><small>${titre}</small><b>${v}</b></div>`;
   const vu = rencontre && (rencontre.contre || rencontre.avec) ? `Contre ${rencontre.contre}× · Avec ${rencontre.avec}×` : moi ? 'Toi' : 'Jamais croisé';
@@ -49,6 +50,7 @@ function fiche({ j, stats, h, ubiOk, moi, rencontre, passees, partie, armes }) {
   }).join('');
   const ici = armes.length ? `<h4>Cette partie</h4><div class="sj-armes">${armes.slice(0, 2).map((a) => `${icone(a.operateur)}<span>${esc(a.arme || a.operateur)}</span><small>${a.fois} manche${s(a.fois)}</small><b>${a.kills} kill${s(a.kills)}</b><small title="Dégâts par manche">${Math.round(a.degats / a.fois)} dég.</small>`).join('')}</div>` : '';
   return `<div class="fiche-tete">${c?.rang ? logoPlace(c, x.saison, 58) : icone(j.operateur)}<div><h3>${esc(j.pseudo)}</h3><small>${x?.legende ? `${texteLegende(x.legende)} · ` : ''}${stats?.niveau ? `Niveau ${stats.niveau} · ` : ''}${vu}</small></div></div>
+    ${groupe ? `<p class="joue-avec"><i style="background:${groupe.couleur}"></i>Joue avec ${groupe.avec.map((x) => `${esc(x.pseudo)}${x.n ? ` (${x.n} partie${s(x.n)})` : ''}`).join(', ')}</p>` : ''}
     ${c ? `<div class="tuiles trois">${t('Points', c.rang && c.points ? c.points : '–', c.details?.pic_points ? `pic ${c.details.pic_points}` : '')}${t('KD', x.kd == null ? '–' : x.kd.toFixed(2), `${c.kills} kills, ${c.morts} morts`)}${t('Vict.', pct(c.victoires, n), `${n} partie${s(n)}`)}
       ${d ? `${t('HS', pct(d.headshots, c.kills))}${t('1er sang', pct(d.premiers_sangs, d.premiers_sangs + d.premieres_morts))}${t('Clutchs', d.clutchs, `${pct(d.clutchs, d.clutchs + d.clutchs_perdus)} réussis`)}` : ''}</div>
       ${ici}${saisonsFiche(h)}`
@@ -57,22 +59,27 @@ function fiche({ j, stats, h, ubiOk, moi, rencontre, passees, partie, armes }) {
 }
 
 /** Tout le corps de la vue. `stats` : par pseudo (undefined = en chemin, null = rien) ; `saisons` : par profil en minuscules */
-export function suiviHtml({ joueurs, moi, monEquipe, mode, stats, saisons, ubiOk, choisi, rencontres = {}, passees, partie, armes = {} }) {
+export function suiviHtml({ joueurs, moi, monEquipe, mode, stats, saisons, ubiOk, choisi, rencontres = {}, passees, partie, armes = {}, groupes = {} }) {
   const h = Object.fromEntries(joueurs.map((j) => [j.pseudo, historique(stats[j.pseudo], saisons[j.profil?.toLowerCase()], mode)]));
   // Dernière saison jouée par quelqu'un : pas de colonne vide au tout début d'une saison
   const enCours = Math.max(0, ...Object.values(h).flat().map((x) => x.saison)) || saisonEnCours(), cols = Array.from({ length: COLONNES }, (_, i) => enCours - COLONNES + 1 + i);
-  const actuel = (j) => h[j.pseudo][0]?.kd ?? -1;
+  const actuel = (j) => h[j.pseudo][0]?.kd ?? -1, rangGroupe = (j) => groupes[j.pseudo]?.id ?? 99;
+  const marque = (j) => {
+    if (j.equipe !== monEquipe && petitCompte(stats[j.pseudo])) return '<em class="marque jaune" title="Petit niveau et gros KD : peut-être un second compte">Smurf ?</em>';
+    const f = forme(stats[j.pseudo]);
+    return f ? `<em class="marque ${f.bien ? 'orange' : 'grise'}" title="${f.detail}">${f.texte}</em>` : '';
+  };
   const ligne = (j) => {
     const l = h[j.pseudo], x = l[0], c = x?.c, attente = stats[j.pseudo] === undefined && ubiOk ? '…' : '–', pic = Math.max(0, ...l.filter((y) => y.saison >= 28 && y.saison < 42).map((y) => y.c.pic_saison)), recent = l.find((y) => y.saison >= 42 && y.c.pic_saison);
-    return `<div class="suivi${j.pseudo === moi ? ' toi' : ''}${j.pseudo === choisi ? ' choisi' : ''}" data-pseudo="${esc(j.pseudo)}">${icone(j.operateur)}<b class="sj-nom">${esc(j.pseudo)}${armes[j.pseudo]?.[0]?.arme ? `<small title="Son arme dans cette partie">${esc(armes[j.pseudo][0].arme)}</small>` : ''}</b>
+    return `<div class="suivi${j.pseudo === moi ? ' toi' : ''}${j.pseudo === choisi ? ' choisi' : ''}" data-pseudo="${esc(j.pseudo)}">${groupes[j.pseudo] ? `<i class="groupe" style="background:${groupes[j.pseudo].couleur}"></i>` : '<i></i>'}${icone(j.operateur)}<b class="sj-nom"><span class="ligne-nom"><span>${esc(j.pseudo)}</span>${marque(j)}</span>${armes[j.pseudo]?.[0]?.arme ? `<small title="Son arme dans cette partie">${esc(armes[j.pseudo][0].arme)}</small>` : ''}</b>
       <span class="rang${x && x.saison < enCours ? ' vieux' : ''}"${x ? ` title="${esc(nomSaison(x.saison, x.nom))}"` : ''}>${c?.rang ? logoPlace(c, x.saison, 32) + texteLegende(x.legende) : attente}</span><span class="rang">${recent ? logoRang(recent.c.pic_saison, recent.saison, 32) : pic ? logoRang(pic, 28, 32) : attente}</span>
       ${cols.map((n) => { const y = l.find((z) => z.saison === n); return y?.kd == null ? '<span class="sj-case vide-case">–</span>' : `<span class="sj-case" style="background:rgba(63,130,255,${(0.06 + 0.5 * teinte(y.kd)).toFixed(2)})" title="${esc(nomSaison(n, y.nom))} : ${parties(y.c)} parties">${y.kd.toFixed(2)}</span>`; }).join('')}
       ${fleche(tendance(l))}<span class="v">${c ? pct(c.victoires, parties(c)) : attente}</span></div>`;
   };
-  const equipe = (e, classe, titre) => `<div class="sj-equipe ${classe}"><div class="suivi entete"><i></i><span class="g">${titre}</span><span>Rang</span><span>Pic</span>${cols.map((n) => `<span title="${esc(nomSaison(n))}">${codeSaison(n)}</span>`).join('')}<span>Évol.</span><span>Vict.</span></div>
-    ${joueurs.filter((j) => j.equipe === e).sort((a, b) => actuel(b) - actuel(a)).map(ligne).join('')}</div>`;
+  const equipe = (e, classe, titre) => `<div class="sj-equipe ${classe}"><div class="suivi entete"><i></i><i></i><span class="g">${titre}</span><span>Rang</span><span>Pic</span>${cols.map((n) => `<span title="${esc(nomSaison(n))}">${codeSaison(n)}</span>`).join('')}<span>Évol.</span><span>Vict.</span></div>
+    ${joueurs.filter((j) => j.equipe === e).sort((a, b) => rangGroupe(a) - rangGroupe(b) || actuel(b) - actuel(a)).map(ligne).join('')}</div>`;
   const j = joueurs.find((y) => y.pseudo === choisi) || joueurs.find((y) => y.pseudo === moi) || joueurs[0];
   return `<div class="sj"><div class="sj-liste"><div class="suivi entete sj-legende"><span>KD par saison</span></div>${equipe(monEquipe, 'nous', 'Ton équipe')}${equipe(1 - monEquipe, 'eux', 'Adversaires')}</div>
-    <div class="sj-fiche">${j ? fiche({ j, stats: stats[j.pseudo], h: h[j.pseudo], ubiOk, moi: j.pseudo === moi, rencontre: rencontres[j.pseudo], passees, partie, armes: armes[j.pseudo] || [] }) : ''}</div></div>
+    <div class="sj-fiche">${j ? fiche({ j, stats: stats[j.pseudo], h: h[j.pseudo], ubiOk, moi: j.pseudo === moi, rencontre: rencontres[j.pseudo], passees, partie, armes: armes[j.pseudo] || [], groupe: groupes[j.pseudo] }) : ''}</div></div>
     <div class="pied">↑ ↓ ou clic sur un joueur pour voir son tracker</div>`;
 }

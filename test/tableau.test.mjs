@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { coupFatal, duel, empreinte, favori, leursOperateurs, menace, petitCompte, phraseMort, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
+import { COULEURS, coupFatal, duel, empreinte, favori, forme, groupesDe, leursOperateurs, menace, petitCompte, phraseMort, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
 
 const m = (manche, attaque, nous, eux, ops = []) => ({ mode: 'flex', manche, attaque, nous, eux, moi: 'moi', joueurs: [{ pseudo: 'moi', equipe: 1, operateur: 'Ash' }, ...ops.map((operateur, i) => ({ pseudo: 'e' + i, equipe: 0, operateur }))] });
 
@@ -126,4 +126,26 @@ test('ses armes dans la partie : la plus prise d’abord', () => {
   const l = sesArmes([m(1, 'Ash', 'R4-C', 1), m(2, 'Ace', 'AK-12', 3), m(3, 'Ash', 'R4-C', 0), m(4, null, null, 0)], 'a');
   assert.deepEqual(l, [{ operateur: 'Ash', arme: 'R4-C', fois: 2, kills: 1, degats: 100 }, { operateur: 'Ace', arme: 'AK-12', fois: 1, kills: 3, degats: 50 }]);
   assert.deepEqual(sesArmes([], 'a'), []);
+});
+
+test('qui joue ensemble : replay, parties croisées et historiques', () => {
+  const j = (pseudo, equipe, lien = 0) => ({ pseudo, equipe, lien }), b = { moi: 'Moi', joueurs: [j('A', 0, 2), j('Moi', 0, 5), j('B', 0, 3), j('C', 0, 2), j('X', 1, 1), j('Y', 1, 1), j('Z', 1, 1), j('W', 1, 1)] };
+  const m = (...l) => ({ matchs: l });
+  // X et Y : 2 parties gagnées ou perdues ensemble ; Z : une seule avec X, et contre W ; A et C : vus 3 fois ensemble par toi
+  const stats = { X: m([9, 1], [8, -1], [7, 1]), Y: m([9, 1], [8, -1]), Z: m([7, 1], [5, 1], [4, 1], [3, -1]), W: m([5, 1], [4, 1], [3, 1]), Moi: m([50, 1], [51, 1]), A: m([50, 1], [51, 1]) };
+  const g = groupesDe(b, { A: { ensemble: { C: 3 } }, B: {} }, stats);
+  assert.deepEqual(Object.keys(g).sort(), ['A', 'B', 'C', 'Moi', 'X', 'Y']);
+  assert.deepEqual([g.Moi.couleur, g.B.couleur, g.Moi.avec], [COULEURS[0], COULEURS[0], [{ pseudo: 'B', n: 0 }]]);
+  assert.deepEqual([g.X.avec, g.A.avec], [[{ pseudo: 'Y', n: 2 }], [{ pseudo: 'C', n: 3 }]]);
+  assert.equal(new Set([g.Moi.id, g.X.id, g.A.id]).size, 3);
+  assert.deepEqual(groupesDe({ moi: 'Moi', joueurs: b.joueurs }, {}, {}).X, undefined);
+});
+
+test('forme d’un joueur', () => {
+  const t = 1e12, l = (issues, age = 0) => ({ matchs: [...issues].map((c, i) => [t - age - i * 18e5, c === 'V' ? 1 : -1]) });
+  assert.equal(forme(l('VVVVD'), t).texte, 'En feu ×4');
+  assert.equal(forme(l('DDDDD'), t).texte, 'En chute ×5');
+  assert.deepEqual([forme(l('VVVDVVDVVD'), t).texte, forme(l('VVVDVVDVVD'), t).bien], ['En forme', true]);
+  assert.equal(forme(l('DVDDVDDVDD'), t).bien, false);
+  for (const x of [l('VDVDVDVDVD'), l('VVV'), l('VVVVV', 4 * 864e5), {}, null]) assert.equal(forme(x, t), null);
 });

@@ -57,6 +57,9 @@ pub struct StatsUbi {
     pub nom: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub details: Option<Details>,
+    /// Dernières parties classées : heure de fin (ms, la même pour tous ses joueurs), 1 gagnée ou -1 perdue. Jamais gardé sur le disque
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub matchs: Vec<(u64, i8)>,
 }
 
 impl StatsUbi {
@@ -489,6 +492,7 @@ pub fn lire_rangs(v: &Value, out: &mut HashMap<String, StatsUbi>) {
                 legende: None,
                 nom: None,
                 details: None,
+                matchs: vec![],
             };
             if tableau == "ranked" {
                 out.insert(id, s);
@@ -522,7 +526,7 @@ fn noter_saisons(dossier: &Path, stats: &HashMap<String, StatsUbi>) {
         let l = toutes.entry(id.clone()).or_default();
         // Une réponse en retard n'écrase pas la fin de saison déjà vue
         if l.get(&s.saison).is_none_or(|a| s.parties() >= a.parties()) {
-            l.insert(s.saison, s.clone());
+            l.insert(s.saison, StatsUbi { matchs: vec![], ..s.clone() });
         }
     }
     crate::secours::ecrire_serre(&chemin, &toutes);
@@ -621,6 +625,11 @@ mod tests {
             noter_saisons(&d, &x);
         }
         assert_eq!(saisons(&d, "P").iter().map(|x| (x.saison, x.points)).collect::<Vec<_>>(), [(44, 3436), (43, 4200)]);
+        // Ses dernières parties arrivent avec ses stats, mais ne sont pas gardées
+        let x: StatsUbi = serde_json::from_str(r#"{"rang":1,"points":1,"pic_saison":1,"pic_general":1,"niveau":null,"kills":0,"morts":0,"victoires":300,"defaites":0,"abandons":0,"classe":true,"saison":44,"matchs":[[1797461144266,-1],[1797459785336,1]]}"#).unwrap();
+        assert_eq!(x.matchs, [(1797461144266, -1), (1797459785336, 1)]);
+        noter_saisons(&d, &HashMap::from([("p".to_string(), x)]));
+        assert!(saisons(&d, "p")[0].victoires == 300 && saisons(&d, "p")[0].matchs.is_empty());
         let _ = std::fs::remove_dir_all(&d);
         assert!(vieille_saison(&s(43, 1, 1)["p"], std::iter::empty()) && !vieille_saison(&s(44, 1, 1)["p"], std::iter::empty()));
         assert!(vieille_saison(&s(44, 1, 1)["p"], [45].into_iter()));

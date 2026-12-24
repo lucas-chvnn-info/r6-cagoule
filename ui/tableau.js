@@ -1,6 +1,6 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
-// opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (barre rose).
-import { MODES, beteNoire, duel, empreinte, favori, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
+// opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (une couleur chacun).
+import { MODES, beteNoire, duel, empreinte, favori, forme, groupesDe, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
 import { suiviHtml } from './suivi-jeu.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -11,33 +11,7 @@ const ajuster = () => (document.body.style.zoom = Math.min(1, window.innerWidth 
 ajuster();
 addEventListener('resize', ajuster);
 
-// Groupes : ton squad (écrit dans le replay) et les joueurs déjà vus au moins 2 fois dans la même équipe.
-// force = nombre de parties ensemble (plus c'est grand, plus la barre est rose)
-function groupesDe(b, rencontres) {
-  const parent = {};
-  const racine = (x) => (parent[x] === undefined || parent[x] === x ? x : (parent[x] = racine(parent[x])));
-  const unir = (x, y) => { parent[x] ??= x; parent[y] ??= y; parent[racine(x)] = racine(y); };
-  const force = {};
-  const lien = (x, y, n) => { unir(x, y); force[x] = Math.min(force[x] ?? n, n); force[y] = Math.min(force[y] ?? n, n); };
-  const moi = b.joueurs.find((j) => j.pseudo === b.moi);
-  const squad = (j) => j.lien === 3 || j.lien === 5;
-  for (const j of b.joueurs) {
-    if (moi && j.lien === 3) lien(moi.pseudo, j.pseudo, (rencontres[j.pseudo]?.avec ?? 0) + 1);
-    for (const k of b.joueurs) {
-      if (k === j || k.equipe !== j.equipe || (squad(j) && squad(k))) continue;
-      const n = rencontres[j.pseudo]?.ensemble?.[k.pseudo] ?? 0;
-      if (n >= 2) lien(j.pseudo, k.pseudo, n);
-    }
-  }
-  const membres = {};
-  for (const x of Object.keys(parent)) (membres[racine(x)] ||= []).push(x);
-  const out = {};
-  Object.values(membres).filter((m) => m.length > 1).forEach((m, id) => {
-    const f = Math.min(...m.map((x) => force[x] ?? 1));
-    for (const x of m) out[x] = { id, taille: m.length, force: f };
-  });
-  return out;
-}
+const nomme = (l) => l.map((x) => `${esc(x.pseudo)}${x.n ? ` (${x.n} partie${x.n > 1 ? 's' : ''})` : ''}`).join(', ');
 
 // Niveau d'une équipe : rang et KD moyens des joueurs dont Ubisoft donne les stats. Rien sous 3 joueurs connus.
 function niveauEquipe(joueurs, ubisoft) {
@@ -132,11 +106,12 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   const moi = b.joueurs.find((j) => j.pseudo === b.moi);
   const monEquipe = moi ? moi.equipe : 0;
 
+  const groupes = groupesDe(b, rencontres, brut);
   if (vue === 'tracker') {
     const place = cadre.querySelector('.sj-saisons')?.scrollTop || 0, avant = cadre.querySelector('.suivi.choisi')?.dataset.pseudo;
     const pseudo = b.joueurs.some((j) => j.pseudo === choisi) ? choisi : (moi || b.joueurs[0])?.pseudo, lui = b.joueurs.find((j) => j.pseudo === pseudo);
     cadre.innerHTML = haut(`${MODES[b.mode] ? `<span class="mode">${MODES[b.mode]}</span>` : ''}${esc(b.map || '')}`)
-      + suiviHtml({ joueurs: b.joueurs, moi: b.moi, monEquipe, mode: b.mode, stats: brut, saisons: suivi.saisons, ubiOk, choisi: pseudo, armes: Object.fromEntries(b.joueurs.map((j) => [j.pseudo, sesArmes(manches, j.pseudo)])), rencontres, passees: pseudo === b.moi ? histo.parties : suivi.parties.get(lui?.profil), partie: b.partie });
+      + suiviHtml({ joueurs: b.joueurs, moi: b.moi, monEquipe, mode: b.mode, stats: brut, saisons: suivi.saisons, ubiOk, choisi: pseudo, armes: Object.fromEntries(b.joueurs.map((j) => [j.pseudo, sesArmes(manches, j.pseudo)])), rencontres, groupes, passees: pseudo === b.moi ? histo.parties : suivi.parties.get(lui?.profil), partie: b.partie });
     // Même joueur : la liste de ses saisons reste où elle était
     if (avant === pseudo && place) cadre.querySelector('.sj-saisons')?.scrollTo(0, place);
     etat = null;
@@ -159,13 +134,22 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
     if (j.partie && cumul[j.pseudo]) Object.assign(cumul[j.pseudo], { k: j.partie.kills, a: j.partie.assists, score: j.partie.score });
   }
 
-  const groupes = groupesDe(b, rencontres);
   // Marques posées sur la ligne d'un adversaire : le plus dangereux, et celui qui tombe souvent en premier
   const danger = b.debut ? favori(b.joueurs.filter((j) => j.equipe !== monEquipe), ubisoft) : menace(b.joueurs.filter((j) => j.equipe !== (b.joueurs.find((x) => x.pseudo === b.moi)?.equipe ?? 0)), cumul);
   const ouverture = b.debut ? null : premiersKills(manches);
   const tueur = (j) => (b.debut || j.equipe === monEquipe ? 0 : duel(manches, j.pseudo).morts);
   const petit = (j) => j.equipe !== monEquipe && petitCompte(ubisoft[j.pseudo]);
-  const marques = (j) => `${petit(j) ? '<em class="marque jaune" title="Petit niveau et gros KD : peut-être un second compte">Smurf ?</em>' : ''}${tueur(j) >= 2 ? `<em class="marque rouge" title="${tueur(j)} fois dans cette partie">T'a tué ×${tueur(j)}</em>` : ''}${danger?.pseudo === j.pseudo ? '<em class="marque rouge">À surveiller</em>' : ''}${ouverture?.proie?.pseudo === j.pseudo ? `<em class="marque verte" title="Premier mort de la manche ${ouverture.proie.fois} fois">1er mort ×${ouverture.proie.fois}</em>` : ''}`;
+  // Deux marques au plus : ce qui te concerne dans la partie d'abord, sa forme ensuite
+  const marques = (j) => {
+    const f = forme(brut[j.pseudo]);
+    return [
+      petit(j) && '<em class="marque jaune" title="Petit niveau et gros KD : peut-être un second compte">Smurf ?</em>',
+      tueur(j) >= 2 && `<em class="marque rouge" title="${tueur(j)} fois dans cette partie">T'a tué ×${tueur(j)}</em>`,
+      danger?.pseudo === j.pseudo && '<em class="marque rouge">À surveiller</em>',
+      ouverture?.proie?.pseudo === j.pseudo && `<em class="marque verte" title="Premier mort de la manche ${ouverture.proie.fois} fois">1er mort ×${ouverture.proie.fois}</em>`,
+      f && `<em class="marque ${f.bien ? 'orange' : 'grise'}" title="${f.detail}">${f.texte}</em>`,
+    ].filter(Boolean).slice(0, 2).join('');
+  };
   const sousLigne = (j) => {
     // Son arme de la dernière manche, puis ce que tu sais de lui
     const r = rencontres[j.pseudo], morceaux = j.arme ? [`<span class="arme">${esc(j.arme)}</span>`] : [];
@@ -184,7 +168,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   const ligne = (j) => {
     const c = cumul[j.pseudo];
     const g = groupes[j.pseudo];
-    const barre = g ? `<i class="groupe" style="background:rgba(255,92,170,${(0.3 + 0.7 * Math.min(1, g.force / 8)).toFixed(2)})"></i>` : '<i></i>';
+    const barre = g ? `<i class="groupe" style="background:${g.couleur}" title="Joue avec ${nomme(g.avec)}"></i>` : '<i></i>';
     const ops = Object.entries(c.ops).sort((x, y) => y[1] - x[1]).slice(0, 2).map(([o]) => icone(o)).join('');
     const v = (x, cl = '') => `<div class="v ${cl}${x ? '' : ' zero'}">${x ?? '–'}</div>`;
     const cliquable = ubisoft[j.pseudo] !== null || j.pseudo === b.moi;
@@ -210,7 +194,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
       <div class="v${s.niveau ? '' : ' zero'}">${s.niveau ?? '–'}</div><div class="v">${kd}</div><div class="v">${wr}</div>`;
   };
   // Membres d'un groupe côte à côte, puis par score
-  const ordre = (x, y) => (groupes[y.pseudo]?.id ?? -1) - (groupes[x.pseudo]?.id ?? -1) || (cumul[y.pseudo].score ?? cumul[y.pseudo].k) - (cumul[x.pseudo].score ?? cumul[x.pseudo].k);
+  const ordre = (x, y) => (groupes[x.pseudo]?.id ?? 99) - (groupes[y.pseudo]?.id ?? 99) || (cumul[y.pseudo].score ?? cumul[y.pseudo].k) - (cumul[x.pseudo].score ?? cumul[x.pseudo].k);
   const equipe = (e, classe, chiffre) => `<div class="equipe ${classe}"><div class="chiffre">${chiffre}</div><div>
     <div class="colonnes"><i></i><i></i><span class="g">Joueur</span><span>Score</span><span>K / D / A</span><span>HS %</span><span>Dégâts</span>${ubiOk
       ? `<span class="c">${enFlex ? 'Rg flex' : 'Rang'}</span><span class="c">Pic saison</span><span class="c">Pic</span><span>Niveau</span><span>KD</span><span>Vict.</span>`
@@ -258,7 +242,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   // Infos sur deux lignes (petit écran) : la note du bas laisse sa place, rien n'est coupé
   cadre.querySelector('.pied').hidden = cadre.scrollHeight > cadre.clientHeight + 1 || cadre.getBoundingClientRect().bottom > innerHeight;
   cadre.insertAdjacentHTML('beforeend', '<aside id="fiche" class="fiche" hidden></aside>');
-  etat = { b, manches, rencontres, ubisoft, ubiOk, cumul };
+  etat = { b, manches, groupes, rencontres, ubisoft, ubiOk, cumul };
   marquer();
 }
 
@@ -314,6 +298,7 @@ async function ouvrirFiche(pseudo) {
   fiche.innerHTML = `
     <div class="fiche-tete">${s ? logoPlace(s, s.saison, 58) : icone(j.operateur)}<div><h3>${esc(pseudo)}</h3>
       <small>${s?.niveau ? `Niveau ${s.niveau}` : ''}${r && (r.contre || r.avec) ? `${s?.niveau ? ' · ' : ''}Contre ${r.contre}× · Avec ${r.avec}×` : `${s?.niveau ? ' · ' : ''}${pseudo === etat.b.moi ? 'Toi' : 'Jamais croisé'}`}</small></div></div>
+    ${etat.groupes[pseudo] ? `<p class="joue-avec"><i style="background:${etat.groupes[pseudo].couleur}"></i>Joue avec ${nomme(etat.groupes[pseudo].avec)}</p>` : ''}
     ${s ? `<div class="tuiles">${tuile('Rang', `<span class="fiche-rang">${logoPlace(s, s.saison, 30)}</span>`, s.rang ? `${s.points} points` : '')}${tuile('Pic saison', rang(s.pic_saison))}${s.flex ? tuile('En flex', rang(s.flex.rang), s.flex.rang ? `${s.flex.points} points` : '') : s.solo_duo ? tuile('En solo/duo', rang(s.solo_duo.rang), s.solo_duo.rang ? `${s.solo_duo.points} points` : '') : ''}
       ${tuile('Pic', rang(Math.max(s.pic_general, s.pic_saison)))}${tuile('KD saison', s.morts ? (s.kills / s.morts).toFixed(2) : '–')}
       ${tuile('Victoires', parts ? Math.round((100 * s.victoires) / parts) + ' %' : '–', `${parts} parties`)}</div>`

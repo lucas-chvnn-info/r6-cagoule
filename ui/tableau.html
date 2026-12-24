@@ -93,6 +93,8 @@
     .pied { margin-top: auto; padding: 9px 20px; color: var(--discret); font-size: 12px; border-top: 1px solid var(--ligne); }
     .mode { margin-right: 10px; padding: 3px 9px; border-radius: 7px; background: rgba(111, 157, 255, .16); color: var(--accent); }
     .soin { display: block; font-size: 11px; line-height: 1; font-style: normal; color: var(--vert); }
+    .marque.orange { background: rgba(255, 138, 61, .18); color: #ff9a55; } .marque.grise { background: rgba(255, 255, 255, .07); color: var(--discret); }
+    .joue-avec { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 13px; } .joue-avec i { flex: none; width: 5px; height: 16px; border-radius: 3px; } .sj-nom .ligne-nom { display: flex; align-items: center; }
     .nom .ligne-nom { display: flex; align-items: center; } .ligne-nom span { overflow: hidden; text-overflow: ellipsis; }
     .marque.jaune { background: rgba(255, 196, 84, .16); color: #ffc454; }
     .marque { flex: none; margin-left: 8px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-style: normal; font-weight: 600; vertical-align: 1px; } .marque.rouge { background: rgba(224, 72, 94, .2); color: var(--rouge); } .marque.verte { background: rgba(80, 200, 130, .16); color: var(--vert); }
@@ -105,9 +107,9 @@
     .barre-haut nav kbd { padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, .09); font: inherit; }
     .sj { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 500px; border-top: 1px solid var(--ligne); }
     .sj-liste { padding: 10px 16px 10px 20px; }
-    .suivi { display: grid; grid-template-columns: 34px minmax(120px, 1fr) 44px 44px repeat(5, 58px) 66px 50px; align-items: center; gap: 8px; height: 53px; padding: 0 10px; border-top: 1px solid var(--ligne); cursor: pointer; }
+    .suivi { display: grid; grid-template-columns: 5px 34px minmax(120px, 1fr) 44px 44px repeat(5, 58px) 66px 50px; align-items: center; gap: 8px; height: 53px; padding: 0 10px; border-top: 1px solid var(--ligne); cursor: pointer; }
     .suivi.entete { height: 30px; border: 0; color: var(--discret); font-size: 11.5px; font-weight: 600; cursor: default; } .suivi.entete span { text-align: center; } .suivi.entete .g { text-align: left; }
-    .suivi.sj-legende { height: 18px; } .suivi.sj-legende span { grid-column: 5 / 10; } .suivi .rang.vieux { opacity: .45; }
+    .suivi.sj-legende { height: 18px; } .suivi.sj-legende span { grid-column: 6 / 11; } .suivi .rang.vieux { opacity: .45; }
     .nous .entete .g { color: #7fa8ff; } .eux .entete .g { color: var(--rouge); } .sj-equipe.eux { margin-top: 14px; }
     .suivi.toi .sj-nom { color: var(--accent); } .suivi.choisi { border-radius: 8px; background: rgba(111, 157, 255, .13); box-shadow: inset 3px 0 0 var(--accent); }
     .sj-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; } .suivi .rang { color: var(--discret); } .suivi > .v { text-align: right; }
