@@ -158,3 +158,9 @@ export function passagesLieu(vues) {
   }
   return l;
 }
+
+/** « 8 morts · 2 dans ton dos · 4 sans riposte », d'après les passages de `mortsPartie` */
+export function bilanMorts(l) {
+  const n = (mot) => l.filter((x) => x.detail?.includes(mot)).length;
+  return [`${l.length} mort${l.length > 1 ? 's' : ''}`, ...['dans ton dos', 'sur ton côté', 'sans riposte'].map((mot) => n(mot) && `${n(mot)} ${mot}`)].filter(Boolean).join(' · ');
+}

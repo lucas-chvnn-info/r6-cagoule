@@ -1069,7 +1069,7 @@ nav button[data-page].actif:hover svg { filter: drop-shadow(0 0 6px rgba(111, 15
 .rv-haut > * { pointer-events: auto; }
 .rv-titre { min-width: 220px; }
 .rv-titre strong { display: block; font-size: 17px; font-weight: 650; }
-.rv-note { display: inline-block; margin-top: 8px; color: var(--discret); font-size: 12px; } .rv-note[hidden] { display: none; }
+.rv-note { display: inline-block; margin-top: 8px; color: var(--discret); font-size: 12px; } .rv-note[hidden] { display: none; } .rv-bilan { display: block; color: #fff; font-weight: 600; text-shadow: 0 1px 3px rgba(0, 0, 0, .9), 0 0 8px rgba(0, 0, 0, .6); }
 .rv-manches { display: flex; gap: 4px; margin-top: 8px; }
 .revoir .rv-manches button { width: 28px; height: 28px; padding: 0; border-radius: 8px; border: 0; background: rgba(34, 35, 38, .85); color: var(--discret); font-size: 12px; font-weight: 600; box-shadow: none; }
 .revoir .rv-manches button:hover { background: #33353a; color: var(--texte); }

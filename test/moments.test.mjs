@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { commentMort, exploit, momentsCles, mortsPartie, passagesLieu, resumePartie } from '../ui/moments.js';
+import { bilanMorts, commentMort, exploit, momentsCles, mortsPartie, passagesLieu, resumePartie } from '../ui/moments.js';
 
 const joueurs = [['moi', 0], ['ami', 0], ['x', 1], ['y', 1], ['z', 1]].map(([pseudo, equipe]) => ({ pseudo, equipe }));
 const m = (t, tueur, victime) => ({ t, tueur, victime });
@@ -71,4 +71,9 @@ test('passages d\'un endroit : le bon kill ou la bonne mort de chaque manche', (
   const l = passagesLieu([{ manche: 1, vue: v, point: { kill: true, t: 50, sous: '16 déc. · manche 4' } }, { manche: 2, vue: v, point: { kill: false, t: 80, sous: 'a' } }, { manche: 3, vue: v, point: { kill: true, t: 65 } }]);
   assert.deepEqual(l.map((x) => [x.manche, x.yeux, x.titre, x.sous]), [[1, 'moi', 'Ton kill sur x', '16 déc. · manche 4'], [2, 'z', 'Tué par z', 'a']]);
   assert.ok(l[0].de < 50.7 && l[0].a > 50.7);
+});
+
+test('bilan des morts en une ligne', () => {
+  assert.equal(bilanMorts([{ detail: '3 m · dans ton dos · sans riposte' }, { detail: '9 m · face à toi · tu as tiré' }, { detail: '' }]), '3 morts · 1 dans ton dos · 1 sans riposte');
+  assert.equal(bilanMorts([{ detail: '9 m' }]), '1 mort');
 });

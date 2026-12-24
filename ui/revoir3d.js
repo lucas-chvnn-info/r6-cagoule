@@ -3,7 +3,7 @@ import { vieA } from './vie.js';
 import { creerVue3d, chargerPlan, chronoA, debutAction, etatJoueur, poses } from './vue3d.js';
 import { explosionsDe } from './explosions.js';
 import { creerSon, oreilleDe } from './son3d.js';
-import { momentsCles, mortsPartie, passagesLieu, resumePartie } from './moments.js';
+import { bilanMorts, momentsCles, mortsPartie, passagesLieu, resumePartie } from './moments.js';
 import { filmer } from './film3d.js';
 import { tempsDeJeu, tempsReel } from './calage.js';
 
@@ -38,7 +38,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     <div class="v3-scene rv-scene"></div>
     <button class="rv-agrandir" title="Voir la 3D en grand" aria-label="Voir la 3D en grand"></button>
     <div class="rv-haut">
-      <div class="rv-titre"><strong></strong><div class="rv-ligne"><div class="rv-manches" role="tablist"></div><button class="rv-basculer" title="Ta vraie vidéo du round, ou la 3D" hidden>${S.video}<span></span></button><button class="rv-resumer" title="Tes kills par tes yeux, tes morts par ceux de tes tueurs : toute la partie s'enchaîne">${S.lire}Résumé</button><button class="rv-resumer" data-genre="morts" title="Toutes tes morts de la partie, vues par ceux qui t'ont tué">${S.lire}Mes morts</button></div><small class="rv-note" title="Plan dessiné d'après les déplacements des joueurs : l'app n'a pas de décor pour cette version de la map" hidden>Plan simplifié</small></div>
+      <div class="rv-titre"><strong></strong><div class="rv-ligne"><div class="rv-manches" role="tablist"></div><button class="rv-basculer" title="Ta vraie vidéo du round, ou la 3D" hidden>${S.video}<span></span></button><button class="rv-resumer" title="Tes kills par tes yeux, tes morts par ceux de tes tueurs : toute la partie s'enchaîne">${S.lire}Résumé</button><button class="rv-resumer" data-genre="morts" title="Toutes tes morts de la partie, vues par ceux qui t'ont tué">${S.lire}Mes morts</button></div><small class="rv-note" title="Plan dessiné d'après les déplacements des joueurs : l'app n'a pas de décor pour cette version de la map" hidden>Plan simplifié</small><small class="rv-note rv-bilan" hidden></small></div>
       <div class="rv-chrono"><b></b><small></small></div>
       <button class="rv-bouton rv-fermer" title="Fermer (Échap)" aria-label="Fermer">${S.fermer}</button>
     </div>
@@ -169,6 +169,8 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     etat.resume = { l, i: -1, prete: false, genre };
     boite.querySelectorAll('.rv-resumer').forEach((b) => b.classList.toggle('actif', (b.dataset.genre || 'resume') === genre));
     boite.classList.add('resume');
+    $('.rv-bilan').hidden = genre !== 'morts';
+    $('.rv-bilan').textContent = genre === 'morts' ? bilanMorts(l) : '';
     $('.rv-resume').hidden = false;
     $('.rv-parts').innerHTML = l.map((x, i) => `<button data-part="${i}" title="${esc(`${x.sous || `Manche ${x.manche}`} · ${x.titre}`)}" style="flex:${(x.a - x.de).toFixed(1)}"><i></i></button>`).join('');
     allerPart(0);
@@ -202,6 +204,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     if (etat.film3d?.resume) arreterFilm();
     etat.resume = null;
     boite.querySelectorAll('.rv-resumer').forEach((b) => b.classList.remove('actif'));
+    $('.rv-bilan').hidden = true;
     boite.classList.remove('resume');
     $('.rv-resume').hidden = true;
     if (etat.vue3d) lire(false);
