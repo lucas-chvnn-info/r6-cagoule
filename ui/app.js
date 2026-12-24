@@ -427,7 +427,18 @@ function fermerScene() {
   accueil.scene?.detruire();
   accueil.scene = accueil.sceneCle = null;
 }
-async function ouvrirScene(manches, demande) {
+// Fenêtre réduite : la 3D rend sa mémoire, elle revient avec la fenêtre
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) fermerScene();
+  else if (accueil.manches && !accueil.scene && $('#page-accueil').classList.contains('actif')) ouvrirScene(accueil.manches, accueil.demande);
+});
+// L'une après l'autre : deux chargements croisés laissaient une scène de trop en mémoire
+const ouvrirScene = (manches, demande) => {
+  accueil.manches = manches;
+  return (accueil.file3d = (accueil.file3d || Promise.resolve()).then(() => preparerScene(manches, demande)).catch(() => {}));
+};
+async function preparerScene(manches, demande) {
+  if (document.hidden || demande !== accueil.demande) return;
   const recente = [...accueil.parties].sort((a, b) => b.date_ms - a.date_ms).find((p) => p.map)?.map;
   const map = recente || manches[0]?.map || 'Oregon', points = pointsDe(manches, { map }), cle = `${map} ${points.length}`;
   if (accueil.scene && accueil.sceneCle === cle) return;
@@ -435,7 +446,7 @@ async function ouvrirScene(manches, demande) {
   const boite = $('#ac-scene');
   try {
     const scene = await creerChaleur(boite, { map, points, decor: true });
-    if (demande !== accueil.demande || !$('#page-accueil').classList.contains('actif')) return scene.detruire();
+    if (demande !== accueil.demande || document.hidden || !$('#page-accueil').classList.contains('actif')) return scene.detruire();
     Object.assign(accueil, { scene, sceneCle: cle, map });
     boite.parentElement.classList.remove('sans-3d');
     $('#ac-scene-nom').innerHTML = `<strong>${esc(map)}</strong>${points.length ? `<span><i class="kill"></i>${points.filter((p) => p.kill).length}</span><span><i class="mort"></i>${points.filter((p) => !p.kill).length}</span>` : ''}`;
@@ -2252,6 +2263,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.67.0': [
+    { icone: 'courbe', titre: 'Moins de mémoire utilisée', texte: 'La map 3D de l’accueil est bien plus légère, et elle rend sa mémoire quand la fenêtre est réduite.' },
+    { icone: 'cube', titre: 'Des meubles en relief', texte: 'Tables, comptoirs, lits et caisses sont dessinés à leur vraie place sur les 14 maps, en 3D et par les yeux d’un joueur.' },
+  ],
   '1.66.0': [
     { icone: 'courbe', titre: 'Ton historique, jour par jour', texte: 'Victoires, défaites, KD et points gagnés : le bilan de chaque journée est au-dessus de ses parties.' },
   ],

@@ -113,7 +113,7 @@ export async function creerChaleur(boite, { map, points, surChoix, decor = false
   const etagesVus = new Map();
   for (const q of points) { const z = Math.round(q.moi[2] / 20) * 2; etagesVus.set(z, (etagesVus.get(z) || 0) + 1); }
   const principal = [...etagesVus].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-  v3 = creerVue3d(boite, { principal, vue, plan: plan || null, icone: () => '', cadre: decor && plan?.v === 3 ? null : points.length > 5 || !plan?.zone ? points.map((p) => p.moi) : milieuDuPlan(plan), peindre, molette: false, tourner: decor });
+  v3 = creerVue3d(boite, { principal, vue, plan: plan || null, icone: () => '', cadre: decor && plan?.v === 3 ? null : points.length > 5 || !plan?.zone ? points.map((p) => p.moi) : milieuDuPlan(plan), peindre, molette: false, tourner: decor, leger: decor });
   v3.noms(false);
   const zone = boite.querySelector('.v3-etiquettes');
   zone.removeAttribute('aria-hidden');

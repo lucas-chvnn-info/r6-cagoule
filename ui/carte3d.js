@@ -8,6 +8,8 @@ import { meurtrieres } from './tirs.js';
 import { boiseries, portesDe } from './portes.js';
 
 export const HAUTEUR_MUR = 1.5;
+/** Meubles (zones jamais traversées dans les replays) : à hauteur de table, plus bas vus du dessus où les murs sont coupés */
+const HAUTEUR_MEUBLE = 0.8, MEUBLE_MAQUETTE = 0.55;
 
 /** Flou léger : donne des bords nets et lisses une fois seuillé à 0,5 (sol et murs suivent le même contour) */
 export function adoucir(m, l, h) {
@@ -124,7 +126,8 @@ float hz(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
 float grain(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hz(i), hz(i + vec2(1., 0.)), f.x), mix(hz(i + vec2(0., 1.)), hz(i + 1.), f.x), f.y); }
 float mur(vec2 q, float n){ vec2 g = textureLod(plan, q, n).rg; return g.r + g.g; }
 uniform vec4 ciel;
-void main(){ vec2 ec = abs(m.xy - ciel.xy); if (ec.x < ciel.z && ec.y < ciel.w) discard; float trou = bord(); if (trou < 0. && fond < .5) discard; vec4 c = texture(t, uv); float k = c.a * a; if (k < .02) discard;
+uniform sampler2D meuble; uniform float dessus;
+void main(){ float mb = texture(meuble, uv).r; if (dessus > .5 && mb < .5) discard; vec2 ec = abs(m.xy - ciel.xy); if (ec.x < ciel.z && ec.y < ciel.w) discard; float trou = bord(); if (trou < 0. && fond < .5) discard; vec4 c = texture(t, uv); float k = c.a * a; if (k < .02) discard;
  vec3 x = clamp(c.rgb + (c.rgb - texture(t, uv, 1.5).rgb) * .3, 0., 1.);
  if (pres > .5) { float w = max(fwidth(m.x), fwidth(m.y));
   // Autour des bâtiments, l'image d'origine est noire : le terrain prend la teinte des alentours, une passerelle ou un toit celle du béton
@@ -145,6 +148,8 @@ void main(){ vec2 ec = abs(m.xy - ciel.xy); if (ec.x < ciel.z && ec.y < ciel.w) 
  vec2 metre = 1. / zone.zw, pas = vec2(-.62, -.78) * metre; float ombre = 0.;
  for (int i = 1; i <= 7; i++) { float d = float(i) * .15; ombre = max(ombre, smoothstep(.3, .75, mur(uv + pas * d, .6 + d * 1.6)) * (1. - d * .62)); }
  float pied = clamp(mur(uv, 3.) * .5 + mur(uv, 4.6) * .4, 0., .55);
+ // Au pied des meubles, une ombre ; leur dessus prend mieux la lumière
+ pied = dessus > .5 ? pied * .4 : min(.62, pied + .5 * smoothstep(.05, .6, textureLod(meuble, uv, 2.6).r) + .22 * textureLod(meuble, uv - vec2(.16, .2) / zone.zw, 2.).r);
  float gris = dot(x, vec3(.3, .59, .11));
  vec3 n = normalize(cross(dFdx(m), dFdy(m))); float l = .7 + .3 * abs(dot(n, normalize(vec3(.35, -.45, .82))));
  vec3 ext = mix(vec3(gris) * vec3(.92, .98, 1.08), x, .72) * .62 * l + .012, sol = pow(x, vec3(.8)) * expo; sol = mix(vec3(dot(sol, vec3(.3, .59, .11))), sol, 1. - .45 * clamp(expo - 1., 0., 1.)); sol = sol / (1. + max(vec3(0.), sol - .75) * .6);
@@ -193,6 +198,19 @@ void main(){ float brule = 0.;
  }
  matiere *= 1. - .8 * brule;
  o = vec4(matiere * lumiere * mix(.8, 1.12, s) * mix(.62, 1.05, smoothstep(0., .85, k)), a); }`;
+// Côté d'un meuble : la couleur de son bord, plus sombre vers le sol, avec le chant du plateau et une plinthe
+const FS_MEUBLE = `#version 300 es
+precision highp float; in float k; in float s; in vec2 uv; in vec2 m; uniform sampler2D t; uniform sampler2D meuble; uniform vec4 zone; uniform float a; uniform float expo; uniform float pret; uniform float pres; uniform float haut; out vec4 o;
+float hz(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+void main(){ vec2 e = 2. / vec2(textureSize(meuble, 0));
+ vec2 g = vec2(textureLod(meuble, uv + vec2(e.x, 0.), 1.).r - textureLod(meuble, uv - vec2(e.x, 0.), 1.).r, textureLod(meuble, uv + vec2(0., e.y), 1.).r - textureLod(meuble, uv - vec2(0., e.y), 1.).r);
+ vec2 d = length(g) > .001 ? normalize(g) : vec2(0.), q = uv + d * .16 / zone.zw;
+ vec3 c = pow(mix(textureLod(t, q, 1.5).rgb, textureLod(t, q, 4.5).rgb, .55), vec3(.8)) * expo * pret; c = c / (1. + max(vec3(0.), c - .7) * .7);
+ float y = k * haut, w = fwidth(y), u = abs(d.x) > abs(d.y) ? m.y : m.x;
+ float l = .6 + .16 * dot(d, vec2(-.5, -.8)); l *= mix(.5, 1., smoothstep(0., haut * .8, y));
+ l *= 1. + .3 * smoothstep(haut - .05 - w, haut - .05 + w, y) - .45 * smoothstep(.02 + w, 0., abs(y - haut + .055)) * step(w, .03); l *= mix(.6, 1., smoothstep(.07 - w, .07 + w, y));
+ if (pres > .5) { float f = abs(fract(u / .62) - .5) * .62, v = fwidth(u); l *= 1. - .4 * smoothstep(.008 + v, 0., .31 - f) * step(v, .03) * step(y, haut - .06); l *= .95 + .1 * hz(vec2(floor(u * 90.), floor(y * 14.))); }
+ o = vec4(c * l, a); }`;
 // Dessus des murs : découpé dans le plan flouté, donc lisse même en biais ; arête un peu plus claire
 const FS_DESSUS = `#version 300 es
 precision highp float; in vec2 uv; in vec3 m; uniform sampler2D plan; uniform vec4 voie; uniform vec3 c; uniform float a; uniform vec4 trou[24]; uniform vec4 axe[24]; uniform int nt; out vec4 o;
@@ -324,8 +342,8 @@ export function trappesDe(vue, niveaux) {
 }
 
 /** Prépare le décor pour un contexte WebGL ; `redessiner` est appelé quand une image arrive */
-export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, dossier = 'cartes/' }) {
-  const pToit = programme(VS_TEXTURE, FS_TOIT), pPlafond = programme(VS_TEXTURE, FS_PLAFOND), pTexture = programme(VS_TEXTURE, FS_TEXTURE), pBloc = programme(VS_BLOC, FS_BLOC), pDessus = programme(VS_TEXTURE, FS_DESSUS), { zone, l, h } = plan, aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, dossier = 'cartes/', leger = false }) {
+  const pToit = programme(VS_TEXTURE, FS_TOIT), pPlafond = programme(VS_TEXTURE, FS_PLAFOND), pTexture = programme(VS_TEXTURE, FS_TEXTURE), pBloc = programme(VS_BLOC, FS_BLOC), pMeuble = programme(VS_BLOC, FS_MEUBLE), pDessus = programme(VS_TEXTURE, FS_DESSUS), { zone, l, h } = plan, aniso = gl.getExtension('EXT_texture_filter_anisotropic');
   let vivant = true;
   const reglerTexture = () => {
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
@@ -348,7 +366,7 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
     // Chargée au premier affichage de l'étage et décodée hors du fil de l'interface : grande image, sans à-coup
     t.charger = () => {
       t.charger = null;
-      fetch(dossier + fichier).then((r) => r.blob()).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none' })).then((im) => { poser(im); im.close(); }).catch(() => {
+      fetch(dossier + fichier).then((r) => r.blob()).then((b) => createImageBitmap(b, leger ? { premultiplyAlpha: 'none', resizeWidth: 1024, resizeQuality: 'high' } : { premultiplyAlpha: 'none' })).then((im) => { poser(im); im.close(); }).catch(() => {
         const im = new Image();
         im.onload = () => poser(im);
         im.src = dossier + fichier;
@@ -373,12 +391,20 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, l, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, rg);
     gl.generateMipmap(gl.TEXTURE_2D);
     reglerTexture();
+    const meubles = n.meubles ? decoder(n.meubles, l * h) : null, champ = meubles && adoucir(meubles, l, h), tm = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tm);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, champ ? l : 1, champ ? h : 1, 0, gl.RED, gl.UNSIGNED_BYTE, champ ? Uint8Array.from(champ, (x) => x * 255) : new Uint8Array(1));
+    gl.generateMipmap(gl.TEXTURE_2D);
+    reglerTexture();
     const plein = new Uint8Array(l * h);
     for (let i = 0; i < plein.length; i++) plein[i] = masques[0][i] | masques[1][i] | masques[2][i];
-    return { z: n.z / 10, trappes: n.trappes, ciel: n.ciel, zone: [x0, y0, L, H], plat: plaine([x0, y0, L, H]), rdc: n.rdc, plein, masques, emprise: bat[0] < bat[2] ? bat : [x0, y0, x0 + L, y0 + H], t: texture(n.img), plan: p, murs: tableau(murs, [[pBloc.a('p'), 4]]), cassables: tableau(cassables, [[pBloc.a('p'), 4]]), fenetres: tableau(fenetres, [[pBloc.a('p'), 4]]), expo: n.expo || 1.1 };
+    return { z: n.z / 10, trappes: n.trappes, ciel: n.ciel, zone: [x0, y0, L, H], plat: plaine([x0, y0, L, H]), rdc: n.rdc, plein, masques, tm, meubles: tableau(champ ? cotes(contour(champ, l, h)) : new Float32Array(0), [[pMeuble.a('p'), 4]]), emprise: bat[0] < bat[2] ? bat : [x0, y0, x0 + L, y0 + H], t: texture(n.img), plan: p, murs: tableau(murs, [[pBloc.a('p'), 4]]), cassables: tableau(cassables, [[pBloc.a('p'), 4]]), fenetres: tableau(fenetres, [[pBloc.a('p'), 4]]), expo: n.expo || 1.1 };
   });
   const dehors = { t: texture(plan.exterieur), g: tableau(relief(lisser(plan.terrain), zone), [[pTexture.a('p'), 3]]) };
-  const rdc = Math.max(0, niveaux.findIndex((n) => n.rdc));
+  const rdc = Math.max(0, niveaux.findIndex((n) => n.rdc)), sansMeuble = { tm: gl.createTexture() };
+  gl.bindTexture(gl.TEXTURE_2D, sansMeuble.tm);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1));
+  gl.generateMipmap(gl.TEXTURE_2D);
 
   /** Linteaux et encadrements des portes d'un étage, calculés à la première vue par les yeux */
   let joueurs = [];
@@ -419,7 +445,7 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
       gl.activeTexture(gl.TEXTURE0);
       gl.bindVertexArray(g.v);
     };
-    const image = (t, champ, g, dz, a, ici, dehors, expo = 1.1, etage = -1) => {
+    const image = (t, champ, g, dz, a, ici, dehors, expo = 1.1, etage = -1, dessus = 0) => {
       plaque(pTexture, champ, g, dz, a, ici);
       trouer(pTexture, etage);
       ouvrirCiel(pTexture, niveaux[etage]);
@@ -428,6 +454,11 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
       gl.uniform1f(pTexture.u.expo, expo);
       gl.uniform1f(pTexture.u.pret, t.pret);
       gl.uniform1f(pTexture.u.pres, dedans ? 1 : 0);
+      gl.uniform1i(pTexture.u.meuble, 2);
+      gl.uniform1f(pTexture.u.dessus, dessus);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, (niveaux[etage] ?? sansMeuble).tm);
+      gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, t.t);
       gl.drawArrays(gl.TRIANGLES, 0, g.n);
     };
@@ -447,6 +478,18 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
       n.t.charger?.();
       gl.depthMask(a > 0.6);
       image(n.t, n.plan, n.plat, z, a, n.zone, 0, n.expo, i);
+      if (n.meubles.n && n.t.pret) {
+        const hm = dedans ? HAUTEUR_MEUBLE : MEUBLE_MAQUETTE;
+        image(n.t, n.plan, n.plat, z + hm, a, n.zone, 0, n.expo, i, 1);
+        gl.useProgram(pMeuble.p);
+        gl.uniformMatrix4fv(pMeuble.u.vp, false, vp);
+        gl.uniform4fv(pMeuble.u.zone, n.zone);
+        gl.uniform2f(pMeuble.u.cases, l, h);
+        gl.uniform1i(pMeuble.u.meuble, 2);
+        for (const [k, v] of [['z', z], ['h', hm], ['haut', hm], ['a', a], ['expo', n.expo], ['pret', n.t.pret], ['pres', dedans ? 1 : 0]]) gl.uniform1f(pMeuble.u[k], v);
+        gl.bindVertexArray(n.meubles.v);
+        gl.drawArrays(gl.TRIANGLES, 0, n.meubles.n);
+      }
       gl.useProgram(pBloc.p);
       gl.uniformMatrix4fv(pBloc.u.vp, false, vp);
       gl.uniform4fv(pBloc.u.zone, n.zone);

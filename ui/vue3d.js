@@ -219,7 +219,7 @@ const finesse = creerFinesse();
  * `tourner` : la caméra tourne doucement, seulement quand l'app est au premier plan (30 images par seconde).
  * Renvoie { aller(t), lire(bool), detruire(), ... } ; t en secondes de jeu écoulées.
  */
-export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debutA = 0, cadre = null, peindre = null, molette = true, principal = null, tourner = false, surImage }) {
+export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debutA = 0, cadre = null, peindre = null, molette = true, principal = null, tourner = false, surImage, leger = false }) {
   boite.innerHTML = '<canvas class="v3-canvas"></canvas><div class="v3-etiquettes" aria-hidden="true"></div>';
   const toile = boite.querySelector('canvas'), etiquettes = boite.querySelector('.v3-etiquettes');
   const gl = toile.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: false, powerPreference: 'low-power' });
@@ -251,7 +251,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
   const libre = tableau(null, [[pLibre.a('p'), 3], [pLibre.a('c'), 4]]);
 
   // Couches de la map : une texture par sol, des murs translucides le long des contours
-  const vraie = plan?.v === 3 ? creerCarte(gl, plan, { programme, tableau, decoder, redessiner: () => dessiner() }) : null;
+  const vraie = plan?.v === 3 ? creerCarte(gl, plan, { programme, tableau, decoder, leger, redessiner: () => dessiner() }) : null;
   // Murs ouverts par les charges, au fil de la manche
   const trous = vraie ? vraie.trous(vue, etatJoueur) : [], ouverts = () => trous.filter((x) => x.t <= e.t);
   const explosions = explosionsDe(vue.gadgets), fumees = fumeesDe(vue.gadgets), effets = effetsDe(vue.effets);
