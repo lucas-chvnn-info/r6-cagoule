@@ -1544,3 +1544,55 @@ button.r6-saison { cursor: pointer; } button.r6-saison:hover:not(:disabled) { ba
 .rv-son .croix { display: none; } .rv-son.muet .croix { display: inline; } .rv-son.muet .ondes { display: none; } .rv-son.muet { color: var(--discret); }
 .rv-moments .flick i, .rv-moments .balle i { background: #ffc845; box-shadow: 0 0 7px rgba(255, 200, 69, .7); }
 .fr-arme .fr-exploit { padding: 1px 6px; border-radius: 6px; background: rgba(255, 200, 69, .16); color: #ffc845; font-weight: 600; white-space: nowrap; }
+/* Par les yeux d'un joueur : le même affichage que dans le jeu */
+.revoir.yeux { --bleu-jeu: #2f7d99; --rouge-jeu: #a81f2b; --police-jeu: Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif; }
+.rv-feed .op { display: none; }
+.rv-ombre { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 52%, rgba(8, 6, 4, .5) 118%), linear-gradient(transparent 72%, rgba(8, 7, 6, .42)); }
+/* Bandeau du haut : cinq opérateurs, chrono, cinq opérateurs */
+.revoir.yeux .rv-equipe { z-index: 3; top: 16px; transform: none; flex-direction: row; gap: 0; height: 42px; }
+.revoir.yeux .rv-nous { left: auto; right: calc(50% + 46px); } .revoir.yeux .rv-eux { right: auto; left: calc(50% + 46px); }
+.revoir.yeux .rv-joueur, .revoir.yeux .rv-eux .rv-joueur { position: relative; display: block; width: 38px; height: 42px; padding: 3px 5px 0 !important; border: 0; border-top: 2px solid #56b4d3; border-radius: 0; background: linear-gradient(rgba(31, 48, 58, .92), var(--bleu-jeu)); translate: none; }
+.revoir.yeux .rv-eux .rv-joueur { border-top-color: #e0424f; background: linear-gradient(rgba(58, 24, 28, .92), var(--rouge-jeu)); }
+.revoir.yeux .rv-joueur:hover { filter: brightness(1.25); }
+.revoir.yeux .rv-joueur.suivi { background: linear-gradient(#8f969b, #e4e7e9) !important; border-top-color: #fff; }
+.revoir.yeux .rv-joueur .op { width: 28px; height: 28px; border-radius: 0; display: block; }
+.revoir.yeux .rv-joueur > span:not(.op) { display: block; } .revoir.yeux .rv-joueur b, .revoir.yeux .rv-joueur small, .revoir.yeux .rv-kills { display: none; }
+.revoir.yeux .rv-pv { position: absolute; left: 5px; right: 5px; bottom: 3px; height: 3px; margin: 0; border-radius: 0; background: rgba(0, 0, 0, .45); }
+.revoir.yeux .rv-joueur.suivi .rv-pv i { background: #20262b; } .revoir.yeux .rv-pv.bas i { background: #ff3b45 !important; } .revoir.yeux .rv-eux .rv-pv i { margin-left: 0; }
+.revoir.yeux .rv-joueur.mort { opacity: 1; background: linear-gradient(rgba(20, 24, 28, .88), rgba(24, 38, 46, .88)); } .revoir.yeux .rv-eux .rv-joueur.mort { background: linear-gradient(rgba(24, 18, 20, .88), rgba(52, 20, 24, .88)); }
+.revoir.yeux .rv-joueur.mort .op { opacity: .4; } .revoir.yeux .rv-joueur.mort .rv-pv { display: none; }
+.revoir.yeux .rv-joueur.mort::after { content: '×'; position: absolute; inset: auto 0 -3px; text-align: center; font: 700 17px/20px var(--police-jeu); color: #56b4d3; } .revoir.yeux .rv-eux .rv-joueur.mort::after { color: #ff4a57; }
+.revoir.yeux .rv-chrono { top: 16px; width: 92px; height: 42px; padding: 0; border-radius: 0; background: rgba(38, 38, 38, .9); font-family: var(--police-jeu); }
+.revoir.yeux .rv-chrono b { font-size: 25px; line-height: 42px; font-weight: 600; } .revoir.yeux .rv-chrono small { display: block; margin-top: 4px; color: #e6e6e6; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; text-shadow: 0 1px 3px #000; }
+.revoir.yeux .rv-titre { min-width: 0; max-width: calc(50vw - 262px); } .revoir.yeux .rv-titre strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .revoir.yeux .rv-ligne { max-width: 100%; }
+.revoir.yeux .rv-moments { display: none; }
+/* Fil des kills : étiquettes pleines, opérateurs aux deux bouts */
+.revoir.yeux .rv-feed { top: 24%; right: 22px; font-family: var(--police-jeu); }
+.revoir.yeux .rv-feed div { gap: 5px; padding: 0; border-radius: 0; background: none; } .revoir.yeux .rv-feed .op { display: block; width: 21px; height: 21px; border-radius: 0; }
+.revoir.yeux .rv-feed span:not(.op) { padding: 2px 6px; color: #fff; background: var(--bleu-jeu); } .revoir.yeux .rv-feed span.ennemi { background: var(--rouge-jeu); } .revoir.yeux .rv-feed svg { width: 17px; height: 17px; color: #fff; filter: drop-shadow(0 1px 2px #000); }
+.revoir.yeux .rv-feed em { background: rgba(20, 20, 20, .7); border-radius: 0; color: #fff; }
+/* Viseur */
+.rv-mire.vise { width: 34px; height: 34px; margin: -17px; border: 1.5px solid #58ff6c; border-radius: 50%; background: radial-gradient(circle, #7dff8d 1.4px, transparent 2px), linear-gradient(#58ff6c, #58ff6c) 50% 0 / 1.5px 5px no-repeat, linear-gradient(#58ff6c, #58ff6c) 50% 100% / 1.5px 5px no-repeat, linear-gradient(#58ff6c, #58ff6c) 0 50% / 5px 1.5px no-repeat, linear-gradient(#58ff6c, #58ff6c) 100% 50% / 5px 1.5px no-repeat; box-shadow: 0 0 6px rgba(70, 255, 100, .35); }
+/* Bas de l'écran */
+.hd { position: absolute; inset: 0 0 92px; font-family: var(--police-jeu); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .75); }
+.hd [hidden] { display: none !important; }
+.hd-vie { position: absolute; left: 5.5%; bottom: 0; width: 186px; }
+.hd-vie > div { display: flex; align-items: baseline; } .hd-vie b { font-size: 34px; line-height: 1; font-weight: 700; } .hd-vie small { font-size: 17px; margin-left: 5px; color: #cfd3d6; white-space: pre; }
+.hd-vie svg { width: 20px; height: 27px; margin-left: auto; align-self: flex-end; fill: #fff; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
+.hd-vie p { display: flex; gap: 2px; margin: 6px 0 0; } .hd-vie p i { flex: 1; height: 8px; background: linear-gradient(90deg, #fff var(--plein, 100%), rgba(20, 20, 20, .6) 0); }
+.hd-vie.bas b { color: #ff4450; } .hd-vie.bas p i { background: linear-gradient(90deg, #ff3b45 var(--plein, 100%), rgba(20, 20, 20, .6) 0); }
+.hd-boussole { position: absolute; left: 50%; bottom: -8px; translate: -50% 0; text-align: center; } .hd-boussole small { display: block; font-size: 14px; margin-bottom: 2px; }
+.hd svg { stroke: none; } .hd-boussole svg { display: block; width: 92px; height: 92px; margin: auto; } .hd-boussole .fond { fill: rgba(28, 26, 24, .62); } .hd-boussole .champ { fill: rgba(226, 226, 226, .82); } .hd-boussole .coeur { fill: rgba(70, 62, 55, .95); }
+.hd-boussole .traits { stroke: rgba(255, 255, 255, .55); stroke-width: 1; } .hd-boussole .allies { fill: #37a9ff; stroke: #0b2436; stroke-width: .7; }
+.hd-armes { position: absolute; right: 5.5%; bottom: 0; width: 158px; display: flex; flex-direction: column; gap: 2px; }
+.hd-armes > div { display: flex; align-items: center; gap: 9px; height: 25px; padding: 0 9px; background: linear-gradient(90deg, rgba(38, 42, 50, .85), rgba(38, 42, 50, .45)); }
+.hd-armes svg { width: 40px; height: 14px; fill: #fff; } .hd-armes b { margin-left: auto; font-size: 17px; font-weight: 700; } .hd-armes small { font-size: 11px; color: #cfd3d6; }
+.hd-armes .active { height: 32px; background: linear-gradient(90deg, #fff, rgba(205, 208, 212, .82)); color: #111; text-shadow: none; box-shadow: inset 2px 0 #fff; } .hd-armes .active svg { fill: #111; } .hd-armes .active b { font-size: 23px; } .hd-armes .active small { color: #333; }
+.hd-contre { position: absolute; top: 112px; left: 50%; translate: -50% 0; font-size: 27px; font-weight: 700; }
+.hd-kill { position: absolute; left: 77%; top: 56%; padding: 3px 9px 3px 0; border-right: 3px solid #56b4d3; font-size: 14px; font-weight: 600; } .hd-kill:empty { display: none; }
+/* Qui on regarde : une carte au-dessus de ses PV */
+.revoir.yeux .rv-qui { left: 5.5%; bottom: 162px; gap: 9px; width: 186px; padding: 5px; border-left: 0; border-top: 2px solid #56b4d3; border-radius: 0; background: linear-gradient(rgba(22, 26, 32, .88), rgba(22, 26, 32, .6)); font-family: var(--police-jeu); }
+.revoir.yeux .rv-qui.ennemi { border-top-color: #e0424f; } .rv-qui > div { flex: 1; min-width: 0; } .rv-qui b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .revoir.yeux .rv-qui .rv-bouton { width: 32px; height: 32px; border-radius: 0; }
+@media (max-width: 1000px) { .revoir.yeux .rv-joueur, .revoir.yeux .rv-eux .rv-joueur { width: 32px; padding: 5px 4px 0 !important; } .revoir.yeux .rv-joueur .op { width: 24px; height: 24px; } .revoir.yeux .rv-titre { max-width: calc(50vw - 230px); } .rv-ligne .rv-resumer { font-size: 0 !important; } }
+@media (max-height: 620px) { .hd-boussole svg { width: 72px; height: 72px; } .hd-contre { top: 92px; } }
+.revoir .rv-equipe, .revoir .rv-chrono, .revoir .rv-qui { transition: none !important; }

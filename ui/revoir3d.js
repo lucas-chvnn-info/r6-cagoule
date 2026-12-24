@@ -1,5 +1,6 @@
 // Revoir une manche en 3D : plein écran façon spectateur (joueurs des deux camps, chrono, barre de temps, étages)
 import { vieA } from './vie.js';
+import { hudHtml, majHud, nomEtage } from './hud3d.js';
 import { creerVue3d, chargerPlan, chronoA, debutAction, etatJoueur, poses } from './vue3d.js';
 import { explosionsDe } from './explosions.js';
 import { creerSon, oreilleDe } from './son3d.js';
@@ -44,7 +45,8 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     </div>
     <div class="rv-equipe rv-nous"></div><div class="rv-equipe rv-eux"></div>
     <div class="rv-yeux" hidden>
-      <i class="rv-mire"></i><i class="rv-touche"></i><i class="rv-degats"></i>
+      <i class="rv-ombre"></i><i class="rv-mire"></i><i class="rv-touche"></i><i class="rv-degats"></i>
+      <div class="hd">${hudHtml}</div>
       <div class="rv-qui"><span></span><div><b></b><small></small></div><button class="rv-bouton rv-dessus" title="Vue du dessus (Échap)" aria-label="Vue du dessus">${S.haut}</button></div>
     </div>
     <div class="rv-resume" hidden><div class="rv-parts"></div><div class="rv-legende"><small></small><b></b></div></div>
@@ -261,7 +263,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
       }
       if (z.dataset.n !== String(k)) { z.dataset.n = k; z.innerHTML = '<i></i>'.repeat(k); }
     });
-    const feed = v.morts.filter((m) => m.t <= t && t - m.t < 7).map((m) => `<div><span class="${campDe(m.tueur)}">${esc(m.tueur)}</span>${m.par ? `<em>${esc(m.par)}</em>` : m.headshot ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg>'}<span class="${campDe(m.victime)}">${esc(m.victime)}</span></div>`).join('');
+    const feed = v.morts.filter((m) => m.t <= t && t - m.t < 7).map((m) => `<div>${icone(opDe(m.tueur))}<span class="${campDe(m.tueur)}">${esc(m.tueur)}</span>${m.par ? `<em>${esc(m.par)}</em>` : m.headshot ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg>'}<span class="${campDe(m.victime)}">${esc(m.victime)}</span>${icone(opDe(m.victime))}</div>`).join('');
     boite.querySelectorAll('.rv-moments button').forEach((b) => b.classList.toggle('actif', t >= b.dataset.moment - 4 && t < Number(b.dataset.moment) + 3));
     if (etat.vue3d?.dansLesYeux) viseur(t);
     const f = $('.rv-feed');
@@ -276,9 +278,16 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     const mort = v.morts.find((m) => m.victime === n && m.t <= t);
     $('.rv-degats').style.opacity = mort ? 0.55 : coup((c) => c.victime === n, 0.8) * 0.9;
     $('.rv-mire').style.opacity = mort ? 0 : '';
+    const v3 = etat.vue3d, r = v3.regard;
+    $('.rv-mire').classList.toggle('vise', !!r && r.vise > 0.6);
+    majHud($('.hd'), {
+      vue: v, pseudo: n, t, regard: r, camp: campDe, etage: r && etat.rdc != null ? nomEtage(r.etage, etat.rdc) : '',
+      allies: v.joueurs.filter((j) => j.pseudo !== n && (campDe(j.pseudo) === 'ennemi') === (campDe(n) === 'ennemi') && !v.morts.some((m) => m.victime === j.pseudo && m.t <= t)).map((j) => etatJoueur(j.p, t * 10)).filter((s) => s && (s.x || s.y)).map((s) => [s.x / 10, s.y / 10]),
+    });
     const texte = mort ? `Éliminé par ${mort.tueur}` : v.joueurs.find((j) => j.pseudo === n)?.operateur || '';
     if ($('.rv-qui small').textContent !== texte) $('.rv-qui small').textContent = texte;
   }
+  const opDe = (p) => etat.vue.joueurs.find((j) => j.pseudo === p)?.operateur || '';
   const campDe = (p) => {
     const v = etat.vue, moi = v.joueurs.find((j) => j.pseudo === v.moi), j = v.joueurs.find((x) => x.pseudo === p);
     return p === v.moi ? 'moi' : moi && j?.equipe === moi.equipe ? 'allie' : 'ennemi';
@@ -320,6 +329,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
       const scene = $('.rv-scene');
       const v3 = creerVue3d(scene, { vue, plan, icone, surTemps: temps, surImage: garder ? image3d : null, surLecture: (oui) => { if (!enVideo()) boutonLire(oui); if (!etat.resume) etat.film3d?.pause(!oui); }, debutA: n === premiere && debut != null ? debut : action });
       etat.vue3d = v3;
+      etat.rdc = plan?.niveaux ? Math.max(0, plan.niveaux.findIndex((x) => x.rdc)) : null;
       v3.vitesse(VITESSES[etat.vitesse]);
       scene.addEventListener('suivi', (x) => boite.querySelectorAll('.rv-joueur').forEach((b) => b.classList.toggle('suivi', b.dataset.joueur === x.detail)));
       const surYeux = (n2) => {

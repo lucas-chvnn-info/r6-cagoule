@@ -2303,6 +2303,11 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.71.0': [
+    { icone: 'jouer', titre: 'Par ses yeux, comme dans le jeu', texte: 'En 3D, clique sur un joueur : bandeau des opérateurs, PV, posture, boussole, fil des kills et « 4 VS 2 », placés comme dans R6. Clique dans le bandeau pour changer de joueur.' },
+    { icone: 'cube', titre: 'Chaque map a son ambiance', texte: 'Pierre, brique, béton, boiseries, poutres et lumières chaudes : les couleurs des 14 maps sont relevées sur de vraies parties.' },
+    { icone: 'recherche', titre: 'Un vrai viseur', texte: 'Viseur holographique avec son réticule vert quand le joueur vise, et des gants sur l’arme.' },
+  ],
   '1.70.0': [
     { icone: 'reglages', titre: 'Tab pour le scoreboard', texte: 'Tab et les boutons de côté de la souris marchent pour le scoreboard et le tracker : maintiens pour voir, relâche pour fermer. Le jeu reçoit toujours la touche.' },
   ],

@@ -4,7 +4,8 @@
 import { programmeGl } from './gl.js';
 import { creerCarte, adoucir, contour } from './carte3d.js';
 import { decorColle } from './calage.js';
-import { operateur, couche, armeEnMain } from './corps3d.js';
+import { operateur, couche, armeEnMain, VITRE } from './corps3d.js';
+import { ambianceDe, TON } from './ambiances.js';
 import { vieA } from './vie.js';
 import { creerFinesse } from './finesse.js';
 import { impactsDe } from './tirs.js';
@@ -85,6 +86,7 @@ export async function chargerPlan(map, vue) {
   if (nom && !plans.has(nom)) {
     const r = await fetch(`cartes/${nom}.json`).then((x) => (x.ok ? x.json() : null)).catch(() => null);
     if (r?.couches) r.couches.forEach((c) => (c.m = decoder(c.d, r.l * r.h)));
+    if (r) r.nom = nom;
     plans.set(nom, r);
   }
   const plan = plans.get(nom);
@@ -170,12 +172,22 @@ void main(){ float c = cos(pos.w), s = sin(pos.w); mat2 r = mat2(c, s, -s, c); n
  float av = smoothstep(.12, .34, p.x) * step(1., p.z); vec3 ventre = mix(vec3(p.z - 1.45, p.y * 1.1, .2 - p.x * .55 + max(0., p.z - 1.45) * .8), vec3(p.x + .1, p.y, p.z - 1.02), av); q = mix(q, ventre, pose.y);
  w = vec3(pos.xy + r * q.xy * t, pos.z + q.z * t); gl_Position = vp * vec4(w, 1.); }`;
 const FS_OBJ = `#version 300 es
-precision highp float; in vec3 nn; in float mat; in vec3 lp; in vec3 w; uniform vec4 c; uniform float uni; uniform float tenue; uniform vec3 oeil; out vec4 o;
+precision highp float; in vec3 nn; in float mat; in vec3 lp; in vec3 w; uniform vec4 c; uniform float uni; uniform float tenue; uniform vec3 oeil; out vec4 o;${TON}
 float hz(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5); }
 float bruit(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 e = vec2(1., 0.);
  return mix(mix(mix(hz(i), hz(i + e.xyy), f.x), mix(hz(i + e.yxy), hz(i + e.xxy), f.x), f.y), mix(mix(hz(i + e.yyx), hz(i + e.xyx), f.x), mix(hz(i + e.yxx), hz(i + 1.), f.x), f.y), f.z); }
 void main(){ vec3 n = normalize(nn); float l = .5 + .5 * max(dot(n, normalize(vec3(.35, -.5, .8))), 0.); float r = pow(1. - abs(n.z), 3.) * .1;
  vec3 m = mat > .75 || uni > .5 ? c.rgb * .92 : mat > .35 ? mix(vec3(.16, .17, .2), c.rgb, .1) : vec3(.3, .31, .34);
+ if (tenue > 1.5) {
+  // L'arme en main : polymère noir, métal, gants et manches, avec un reflet chaud venu d'en haut
+  vec3 v = normalize(-w), s = normalize(vec3(-.45, .5, .85)), b = normalize(vec3(-.8, -.5, .1)); float usure = bruit(lp * 70.), fin = bruit(lp * 400.), brillant = 26., eclat = .32;
+  if (mat > .75) { m = mix(vec3(.2, .21, .19), vec3(.31, .3, .25), smoothstep(.42, .58, bruit(lp * 26.))); m = mix(m, c.rgb, .12); m *= .82 + .36 * fin; eclat = .03; }
+  else if (mat > .35) { m = vec3(.062, .062, .066) * (.85 + .3 * usure + .25 * fin); }
+  else if (mat > .18) { m = vec3(.17, .165, .16) * (.8 + .4 * usure); eclat = .7; brillant = 48.; }
+  else { m = mix(vec3(.2, .175, .15), vec3(.15, .13, .115), usure) * (.88 + .24 * fin); eclat = .1; brillant = 12.; }
+  float dif = max(dot(n, s), 0.), rebond = max(dot(n, b), 0.), sp = pow(max(dot(n, normalize(s + v)), 0.), brillant), rim = pow(1. - max(dot(n, v), 0.), 3.);
+  o = vec4((m * (.38 + 1.15 * dif + .32 * rebond) + vec3(1., .86, .66) * (sp * eclat + rim * .07)) * teinte, 1.); return;
+ }
  if (tenue > .5) {
   // De près : treillis à motifs, brassards et bande du casque à la couleur de l'équipe, liseré de lumière
   vec3 k = lp * 11.; float a = bruit(k), b = bruit(k * 1.7 + 7.), tissu = .92 + .16 * bruit(lp * 90.);
@@ -185,7 +197,7 @@ void main(){ vec3 n = normalize(nn); float l = .5 + .5 * max(dot(n, normalize(ve
    m = mix(m, c.rgb * .85, max(bras, casque));
   }
   m *= tissu; float bord = pow(1. - abs(dot(n, normalize(oeil - w))), 3.);
-  o = vec4(m * (l * 1.05) + c.rgb * bord * .26, c.a); return;
+  o = vec4(ton(m * (l * 1.25)) + c.rgb * bord * .2, c.a); return;
  }
  o = vec4(m * l + r * (.3 + m), c.a); }`;
 const VS_CIEL = `#version 300 es
@@ -725,6 +737,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     gl.uniform1f(pObj.u.uni, 0);
     gl.uniform1f(pObj.u.tenue, vueYeux ? 1 : 0);
     gl.uniform3fv(pObj.u.oeil, oeil);
+    gl.uniform3fv(pObj.u.teinte, ambianceDe(plan?.nom).teinte);
     joueurs.forEach((j, i) => {
       const s = etats[i];
       j.e.hidden = true;
@@ -779,11 +792,11 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     if (vueYeux && vueYeux.k < 0.05) {
       const m = vueYeux.marche, r = joueurs[iYeux].f?.length ? 1 - (tirsRecents(joueurs[iYeux].f, e.t, 0.16)[0] ?? 0.16) / 0.16 : balles.reduce((x, c) => (c.tireur === e.yeux && e.t >= c.t && e.t - c.t < 0.16 ? Math.max(x, 1 - (e.t - c.t) / 0.16) : x), 0);
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.uniform1f(pObj.u.tenue, 0);
+      gl.uniform1f(pObj.u.tenue, 2);
       gl.uniformMatrix4fv(pObj.u.vp, false, mul(perspective(0.95, L / H, 0.02, 5), regarder([0, 0, 0], [1, 0, 0])));
-      // En visée, le point rouge vient devant l'œil
+      // En visée, la vitre du viseur vient devant l'œil
       const w = vueYeux.vise * vueYeux.vise * (3 - 2 * vueYeux.vise);
-      gl.uniform4f(pObj.u.pos, -r * 0.045 - w * 0.06, Math.sin(vueYeux.pas) * 0.012 * m + w * 0.115, -Math.abs(Math.cos(vueYeux.pas)) * 0.012 * m + r * 0.008 * (1 - w) + w * 0.073, 0);
+      gl.uniform4f(pObj.u.pos, -r * (0.045 - 0.025 * w) - w * 0.2, Math.sin(vueYeux.pas) * 0.012 * m * (1 - w * 0.8) + w * 0.115, -Math.abs(Math.cos(vueYeux.pas)) * 0.012 * m * (1 - w * 0.8) + r * 0.008 * (1 - w) + w * (0.155 - VITRE), 0);
       gl.uniform1f(pObj.u.t, 1);
       gl.uniform4f(pObj.u.c, ...COULEURS[joueurs[iYeux].camp].map((x, k) => x * 0.22 + [0.2, 0.21, 0.23][k]), 1);
       gl.bindVertexArray(gArme.v);
@@ -825,6 +838,11 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     suivre,
     yeux: voirParLesYeux,
     get dansLesYeux() { return e.yeux; },
+    /** Regard du joueur dont on a les yeux, en mètres et radians */
+    get regard() {
+      const j = e.yeux && joueurs.find((x) => x.pseudo === e.yeux), t = j && Math.min(e.t, j.mort), s = j && etatJoueur(j.p, t * 10), lu = j && regardLu(j.r, t);
+      return s ? { x: s.x / 10, y: s.y / 10, a: lu ? lu.a : regardAt(j.p, t * 10, etatJoueur) ?? 0, vise: lu?.vise || 0, accroupi: lu?.accroupi || 0, couche: lu?.couche || 0, etage: etageDe(s.z / 10) } : null;
+    },
     etage(i) { e.etage = i; dessiner(); },
     ecarter(oui) { e.ecartVoulu = oui ? 1 : 0; if (vraie && !cadre && joueurs.length) recentrer(); dessiner(); },
     camera(tour, pente, dist) { if (tour != null) e.tour = tour; if (pente != null) e.pente = pente; if (dist != null) e.dist = dist; dessiner(); },
