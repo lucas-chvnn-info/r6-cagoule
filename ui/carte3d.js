@@ -281,7 +281,7 @@ export function trousDe(gadgets, niveaux, { zone, l, h }, joueurs = [], morts = 
   };
   for (const g of gadgets) {
     const b = BRECHES[g.nom];
-    if (!b || !g.fin || !(g.fin[0] || g.fin[1])) continue;
+    if (!b || !g.fin || !(g.fin[0] || g.fin[1]) || heureBoum(g, 1) === Infinity) continue;
     const z = g.fin[2] / 10, etage = niveaux.reduce((e, n, i) => (z >= n.z - 0.6 ? i : e), 0), mur = murPres(etage, 'cassables', g.fin[0] / 10, g.fin[1] / 10);
     if (!mur || mur[4] > 0.7) continue;
     const [px, py, dx, dy] = mur;
@@ -318,7 +318,7 @@ export function trappesDe(vue, niveaux) {
   }
   for (const g of vue.gadgets || []) {
     const b = BRECHES[g.nom];
-    if (b && g.fin && (g.fin[0] || g.fin[1])) pres(g.fin[0] / 10, g.fin[1] / 10, g.fin[2] / 10 - 0.7, g.fin[2] / 10 + 0.7, 0.15, heureBoum(g, b[2]));
+    if (b && g.fin && (g.fin[0] || g.fin[1]) && heureBoum(g, 1) < Infinity) pres(g.fin[0] / 10, g.fin[1] / 10, g.fin[2] / 10 - 0.7, g.fin[2] / 10 + 0.7, 0.15, heureBoum(g, b[2]));
   }
   return [...out.values()].sort((a, b) => a.t - b.t);
 }

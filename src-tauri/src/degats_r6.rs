@@ -203,6 +203,11 @@ pub struct GadgetVu {
     /// Trajet d'un objet lancé
     #[serde(skip)]
     pub vol: Vol,
+    /// Fin de l'objet : tick, et s'il a explosé (ou s'est ouvert) plutôt que d'être détruit ou ramassé
+    #[serde(skip)]
+    pub arret: Option<(u32, bool)>,
+    #[serde(skip)]
+    objet: u32,
 }
 
 /// Un lancer : ses points tant qu'il bouge (tick, position en centimètres), et le dernier instant où l'objet existait
@@ -341,7 +346,8 @@ fn gadgets(f: &Flux, tr: &HashMap<u32, Trace>, m: &crate::replays_r6::Manche, co
                 out[i0].fin = bout(&v);
                 out[i0].vol = v;
             } else if let Some((joueur, operateur)) = lanceur(v.points[0].0, &v.points[0].1, 2.5) {
-                out.push(GadgetVu { tick: v.points[0].0, operateur, nom, joueur: Some(joueur), fin: bout(&v), vol: v });
+                let objet = out[i0].objet;
+                out.push(GadgetVu { tick: v.points[0].0, operateur, nom, joueur: Some(joueur), fin: bout(&v), vol: v, arret: None, objet });
             }
         }
     };
@@ -357,7 +363,7 @@ fn gadgets(f: &Flux, tr: &HashMap<u32, Trace>, m: &crate::replays_r6::Manche, co
             Some((_, DRONE)) => {}
             Some((op, nom)) => {
                 if let Some(j) = m.joueurs.iter().find(|j| j.operateur.as_deref() == Some(op)) {
-                    out.push(GadgetVu { tick: p.tick, operateur: op.to_string(), nom, joueur: Some(j.pseudo.clone()), fin: derniere(c.objet), vol: Vol::default() });
+                    out.push(GadgetVu { tick: p.tick, operateur: op.to_string(), nom, joueur: Some(j.pseudo.clone()), fin: derniere(c.objet), vol: Vol::default(), arret: None, objet: c.objet });
                     voler(&mut out, vols(&c));
                 }
             }
@@ -390,7 +396,7 @@ fn gadgets(f: &Flux, tr: &HashMap<u32, Trace>, m: &crate::replays_r6::Manche, co
             if dist > 2.0 || (nom == GRENADE && defenseur) {
                 continue;
             }
-            out.push(GadgetVu { tick: a.tick, operateur, nom, joueur: Some(joueur.clone()), fin: derniere(c.objet), vol: Vol::default() });
+            out.push(GadgetVu { tick: a.tick, operateur, nom, joueur: Some(joueur.clone()), fin: derniere(c.objet), vol: Vol::default(), arret: None, objet: c.objet });
             voler(&mut out, vols(&c));
         }
     }
@@ -402,7 +408,53 @@ fn gadgets(f: &Flux, tr: &HashMap<u32, Trace>, m: &crate::replays_r6::Manche, co
             unique.push(g);
         }
     }
+    // Une grenade qui finit sans exploser près d'un ADS ou d'un Mag-NET a été interceptée (11 fragmentations sur 12) ; ailleurs, elle a explosé
+    let defenses: Vec<(u32, [i32; 3])> = unique.iter().filter(|g| matches!(g.nom, "ADS" | "Mag-NET")).map(|g| (g.tick, g.fin)).collect();
+    for g in unique.iter_mut() {
+        let depuis = g.vol.dernier.unwrap_or(g.tick);
+        g.arret = tr.get(&g.objet).and_then(|t| t.fins.iter().find(|x| **x >= depuis)).map(|&x| {
+            let intercepte = || defenses.iter().any(|(t, q)| *t < x && (0..3).map(|i| f64::from(q[i] - g.fin[i]).powi(2)).sum::<f64>() < 3600.0);
+            (x, explose(f, g.nom, x) || (GRENADES.contains(&g.nom) && !intercepte()))
+        });
+    }
     unique
+}
+
+/// Effets joués par le jeu quand un gadget explose ou s'ouvre, d'après 3 409 fins d'objets : ils accompagnent les dégâts
+/// (piège EDD 16 fois sur 16, mine Gu 25 sur 26) et n'apparaissent presque jamais pour un autre gadget
+const SIGNATURES: [(&str, &[u64]); 24] = [
+    ("C4", &[0x191a4bd59, 0x2940391600, 0x31057f817]),
+    ("Claymore", &[0x94c0c2a68]),
+    ("Grenade à fragmentation", &[0x2d0283da00, 0x5ea61fe100]),
+    ("Grenade à impact", &[0x94c0c2c86, 0x7b5d84f6f]),
+    ("Grenade incapacitante", &[0x191a52228]),
+    ("Grenade fumigène", &[0x64a0cf417]),
+    ("Grenade IEM", &[0x59fe218fb1, 0x59fe22f693]),
+    ("Grenade à gaz", &[0x22b92c6e7f]),
+    ("Grenade KS79 Lifeline", &[0x108f84dcb7]),
+    ("Charge de brèche", &[0x4564610200, 0x1091abd65]),
+    ("Charge de brèche lourde", &[0x4271fe3fbf]),
+    ("Charge de brèche M120", &[0x1953749e8]),
+    ("Charge exothermique", &[0x63b37e9d9d]),
+    ("Charge à fragmentation", &[0x6d2c218c8]),
+    ("Lance explosive LV", &[0x352a406a06]),
+    ("X-KAIROS", &[0xa52ce0aba]),
+    ("Candela", &[0xd130226ee, 0xc510f03bd]),
+    ("Carreau fumigène", &[0x10ff9550ea]),
+    ("Piège EDD", &[0x5d15f6cb01]),
+    ("Mine Gu", &[0xc6b9d50a1, 0xc02a651ea]),
+    ("Mine Grzmot", &[0xf644dc47c]),
+    ("Airjab", &[0x2461bac58a]),
+    ("Volcán", &[0x54d3eecb5c, 0x6a66a3d07c]),
+    ("Shumikha", &[0x3908fbf45c]),
+];
+
+fn explose(f: &Flux, nom: &str, tick: u32) -> bool {
+    let Some((_, ids)) = SIGNATURES.iter().find(|s| s.0 == nom) else { return false };
+    f.blocs
+        .iter()
+        .filter(|k| k.section != 0 && k.tick + 4 >= tick && k.tick <= tick + 10)
+        .any(|k| ids.iter().any(|id| trouver(f.b, &id.to_le_bytes(), k.debut, k.fin).is_some()))
 }
 
 /// Environ une seconde (les ticks ne sont pas réguliers)
@@ -845,14 +897,24 @@ fn tenue(paquet: &[u8]) -> Option<Tenue> {
 
 struct Trace {
     points: Vec<Point>,
+    /// Ticks où le jeu a supprimé l'objet (un même numéro peut resservir ensuite)
+    fins: Vec<u32>,
     plus_gros: usize,
 }
+
+const SUPPRIME: &[u8] = &[0x63, 0x73, 0x85, 0xFE];
 
 fn traces(f: &Flux) -> HashMap<u32, Trace> {
     let b = f.b;
     let mut out: HashMap<u32, Trace> = HashMap::new();
     for k in f.blocs.iter().filter(|k| k.section == 0) {
         for (obj, q, n) in f.paquets(*k) {
+            if n == 4 && b.get(q..q + 4) == Some(SUPPRIME) {
+                if let Some(t) = out.get_mut(&obj) {
+                    t.fins.push(k.tick);
+                }
+                continue;
+            }
             if n < 18 || b.get(q + 1..q + 4) != Some(POSITION) || b[q + 4] & 0x80 == 0 {
                 continue;
             }
@@ -868,7 +930,7 @@ fn traces(f: &Flux) -> HashMap<u32, Trace> {
                     }
                 }
             }
-            let t = out.entry(obj).or_insert(Trace { points: Vec::new(), plus_gros: 0 });
+            let t = out.entry(obj).or_insert(Trace { points: Vec::new(), fins: Vec::new(), plus_gros: 0 });
             t.points.push(Point { tick: k.tick, x, y, z, cap, q, n });
             t.plus_gros = t.plus_gros.max(n);
         }
@@ -1232,9 +1294,12 @@ pub struct GadgetPlace {
     /// Vol d'un objet lancé, par 4 : centième de seconde, x, y, z en centimètres
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub vol: Vec<i32>,
-    /// Grenade : seconde où elle explose ou s'ouvre
+    /// Seconde où il explose ou s'ouvre
     #[serde(skip_serializing_if = "Option::is_none")]
     pub boum: Option<f64>,
+    /// Seconde où il est détruit ou ramassé, sans exploser
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fini: Option<f64>,
 }
 
 /// Effet qui reste en place : nuage de gaz, flammes ou essaim, à l'heure et sous la forme écrites par le jeu
@@ -1301,7 +1366,7 @@ pub struct Vue {
 }
 
 /// À augmenter quand la vue change : les manches gardées dans une version d'avant sont relues si le replay est encore là
-pub const VERSION_VUE: u8 = 9;
+pub const VERSION_VUE: u8 = 10;
 
 /// Objets créés par le jeu quand un gadget fait effet : modèle, gadget, durée habituelle (mesurée sur 225 manches) et rayon où chercher son volume
 const EFFETS: [(u64, &str, f64, f32); 4] =
@@ -1314,9 +1379,8 @@ fn effets(f: &Flux, tr: &HashMap<u32, Trace>, h: &[(u32, u32)], gadgets: &[Gadge
         let Some(&(_, nom, duree, rayon)) = EFFETS.iter().find(|e| e.0 == c.modele) else { continue };
         let Some(p) = tr.get(&c.objet).and_then(|t| t.points.iter().find(|p| p.x.abs() + p.y.abs() + p.z.abs() > 0.05)) else { continue };
         let Some(t) = ecoule_precis(h, p.tick) else { continue };
-        // Dernière nouvelle de l'objet : sa disparition. La manche s'est arrêtée avant : durée habituelle
-        let dernier = f.blocs.iter().filter(|k| k.section == 0 && k.tick > p.tick).take_while(|k| k.tick - p.tick < 9000).filter(|k| f.paquets(**k).iter().any(|x| x.0 == c.objet)).last();
-        let vie = dernier.and_then(|k| ecoule_precis(h, k.tick)).map(|x| x - t).filter(|v| (2.0..duree + 2.0).contains(v)).unwrap_or(duree);
+        // Supprimé par le jeu ; la manche s'est arrêtée avant : durée habituelle
+        let vie = tr[&c.objet].fins.iter().find(|x| **x > p.tick).and_then(|x| ecoule_precis(h, *x)).map(|x| x - t).filter(|v| (2.0..duree + 2.0).contains(v)).unwrap_or(duree);
         let mut points: Vec<[i32; 3]> = Vec::new();
         for k in f.blocs.iter().filter(|k| k.section == 1 && k.tick >= p.tick) {
             if ecoule_precis(h, k.tick).is_none_or(|x| x - t > 2.0) {
@@ -1561,11 +1625,13 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
     let arrondi = |t: f64| (t * 10.0).round() / 10.0;
     let gadgets = gadgets(&f, &tr, m, &corps);
     let effets = effets(&f, &tr, &h, &gadgets);
+    let centieme = |t: f64| (t * 100.0).round() / 100.0;
     let gadgets = gadgets
         .into_iter()
         .filter_map(|g| Some(GadgetPlace { t: arrondi(ecoule_a(&h, g.tick)?), nom: g.nom, operateur: g.operateur, joueur: g.joueur, fin: g.fin,
                 vol: if g.vol.points.len() < 2 { vec![] } else { g.vol.points.iter().filter_map(|(k, q)| Some([(ecoule_precis(&h, *k)? * 100.0).round() as i32, q[0], q[1], q[2]])).flatten().collect() },
-                boum: g.vol.dernier.filter(|_| GRENADES.contains(&g.nom)).and_then(|k| ecoule_precis(&h, k)).map(|t| (t * 100.0).round() / 100.0),
+                boum: g.arret.filter(|a| a.1).and_then(|a| ecoule_precis(&h, a.0)).map(centieme),
+                fini: g.arret.filter(|a| !a.1).and_then(|a| ecoule_precis(&h, a.0)).map(centieme),
             }))
         .collect();
     let morts = m.kills.iter().map(|k| MortPlace { t: (k.t * 100.0).round() / 100.0, tueur: k.tueur.clone(), victime: k.victime.clone(), headshot: k.headshot }).collect();

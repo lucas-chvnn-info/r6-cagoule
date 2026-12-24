@@ -1,10 +1,10 @@
 // explosions.js : charges de brèche et grenades à impact, à l'heure où leur mur s'ouvre (boule de feu, éclats, poussière) ;
 // nuages des fumigènes ; et gaz, flammes et essaims, à l'heure et sous la forme lues dans le replay.
 import { BRECHES } from './carte3d.js';
-import { heureBoum } from './vols.js';
+import { heureBoum, interceptee } from './vols.js';
 
-// Grenades : [délai si l'heure n'est pas lue, force, genre]
-const GRENADES = { 'Grenade à fragmentation': [3.4, 0.95], 'Grenade incapacitante': [2.3, 0.45, 'eclair'], 'Grenade IEM': [1, 0.35, 'iem'] };
+// Grenades et pièges : [délai si l'heure n'est pas lue (null : rien sans elle), force, genre]
+const GRENADES = { 'C4': [null, 1], 'Claymore': [null, 0.8], 'Piège EDD': [null, 0.6], 'Charge à fragmentation': [null, 0.9], 'Volcán': [null, 0.9], 'Mine Grzmot': [null, 0.4, 'eclair'], 'Candela': [null, 0.45, 'eclair'], 'Grenade KS79 Lifeline': [null, 0.55], 'Grenade à fragmentation': [3.4, 0.95], 'Grenade incapacitante': [2.3, 0.45, 'eclair'], 'Grenade IEM': [1, 0.35, 'iem'] };
 
 export const DUREE = 2.4;
 
@@ -13,8 +13,12 @@ export function explosionsDe(gadgets) {
   const out = [];
   for (const g of gadgets || []) {
     const b = BRECHES[g.nom], n = GRENADES[g.nom];
+    // Interceptée : une étincelle, sans explosion
+    if (interceptee(g) && g.fin) { out.push({ t: g.fini, x: g.fin[0] / 10, y: g.fin[1] / 10, z: g.fin[2] / 10, force: 0.15, genre: 'stop' }); continue; }
     if (!(b || n) || !g.fin || !(g.fin[0] || g.fin[1])) continue;
+    if (n?.[0] === null && g.boum == null) continue;
     const e = { t: heureBoum(g, b ? b[2] : n[0]), x: g.fin[0] / 10, y: g.fin[1] / 10, z: g.fin[2] / 10, force: b ? Math.min(1, b[0] / 1.15) : n[1] };
+    if (e.t === Infinity) continue;
     if (n?.[2]) e.genre = n[2];
     if (!out.some((o) => Math.abs(o.t - e.t) < 0.3 && Math.hypot(o.x - e.x, o.y - e.y, o.z - e.z) < 1)) out.push(e);
   }
@@ -29,7 +33,7 @@ const RAYON = 2.5;
 
 /** [{ t, fin, x, y, z }] : le nuage s'ouvre à `t` et se dissipe à `fin` */
 export function fumeesDe(gadgets) {
-  return (gadgets || []).filter((g) => FUMEES[g.nom] && g.fin && (g.fin[0] || g.fin[1])).map((g) => { const t = heureBoum(g, FUMEES[g.nom][0]); return { t, fin: t + FUMEES[g.nom][1], x: g.fin[0] / 10, y: g.fin[1] / 10, z: g.fin[2] / 10 }; });
+  return (gadgets || []).filter((g) => FUMEES[g.nom] && heureBoum(g, 1) < Infinity && g.fin && (g.fin[0] || g.fin[1])).map((g) => { const t = heureBoum(g, FUMEES[g.nom][0]); return { t, fin: t + FUMEES[g.nom][1], x: g.fin[0] / 10, y: g.fin[1] / 10, z: g.fin[2] / 10 }; });
 }
 
 /** Volutes d'un nuage : [dx, dy, dz, rayon, gris], arrêtées par les murs. `libre(angle)` : mètres libres dans cette direction */
@@ -124,6 +128,7 @@ export function dessinerExplosion(tri, ruban, x, z, age, oeil) {
   const vers = repere([x.x, x.y, z], oeil), d = Math.hypot(x.x - oeil[0], x.y - oeil[1], z - oeil[2]), rond = (cx, cy, cz, r, c, bord) => disque(tri, vers, [cx, cy, cz], r, c, bord);
   // Incapacitante et IEM : un éclair blanc ou bleu, sans feu ni poussière
   if (x.genre) {
+    if (x.genre === 'stop') { if (age < 0.3) rond(x.x, x.y, z, 0.25 + 1.6 * age, [0.7, 0.9, 1, 1 - age / 0.3], [0.3, 0.6, 1, 0]); return; }
     const k = (1 - age / 0.45) ** 2, c = x.genre === 'iem' ? [0.35, 0.65, 1] : [1, 1, 1];
     if (age < 0.45) { rond(x.x, x.y, z, 2.6 + 3 * age, [...c, 0.55 * k], [...c, 0]); rond(x.x, x.y, z, 0.7 + 2 * age, [1, 1, 1, k], [...c, 0]); }
     return;

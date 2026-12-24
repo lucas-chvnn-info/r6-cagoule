@@ -9,7 +9,7 @@ import { vieA } from './vie.js';
 import { creerFinesse } from './finesse.js';
 import { impactsDe } from './tirs.js';
 import { DUREE, dessinerEffet, dessinerExplosion, dessinerFumee, effetsDe, etaler, explosionsDe, fumeesDe, volutes } from './explosions.js';
-import { heureBoum, placeVol, trainee } from './vols.js';
+import { interceptee, placeVol, trainee } from './vols.js';
 import { regardAt, regardLu, tirsRecents, tangage, viser, ciblesDe, OEIL, COUCHE } from './yeux.js';
 
 const escV = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -298,7 +298,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     e.textContent = g.nom;
     etiquettes.append(e);
     // Une grenade n'est plus là après son explosion
-    return { ...g, camp: c, e, disparait: g.boum != null ? heureBoum(g, 1) : Infinity };
+    return { ...g, camp: c, e, disparait: g.boum ?? g.fini ?? Infinity, stop: interceptee(g) };
   });
 
   const e = {
@@ -703,7 +703,12 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       const age = e.t - g.t;
       g.ecran = null;
       g.e.hidden = true;
+      if (g.stop && e.t > g.disparait && e.t < g.disparait + 1.6 && voir(g.fin[2] / 10) > 0.5) {
+        const p = ecran(g.fin[0] / 10, g.fin[1] / 10, leve(g.fin[2] / 10) + 0.3);
+        if (p) { g.e.hidden = false; g.e.textContent = `${g.nom} interceptée`; g.e.style.transform = `translate(${p[0]}px, ${p[1] - 14}px) translate(-50%, -100%)`; }
+      }
       if (age < 0 || e.t > g.disparait) continue;
+      if (g.stop) g.e.textContent = g.nom;
       const vole = placeVol(g.vol, e.t), [px, py, pz] = vole ?? g.fin.map((x) => x / 10);
       const v = voir(pz), z = leve(pz) + (vole ? 0.05 : 0.3), choisi = e.survol === g;
       gl.uniform4f(pObj.u.pos, px, py, z, g.t);

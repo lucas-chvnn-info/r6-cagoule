@@ -16,11 +16,14 @@ test('vol : place entre deux points, rien avant ni après', () => {
 });
 test('explosion à l\'heure lue dans le replay, sinon au délai habituel', () => {
   assert.equal(heureBoum({ t: 10, boum: 13.2 }, 1), 13.2);
-  assert.equal(heureBoum({ t: 10, boum: 40 }, 1), 11);
+  assert.equal(heureBoum({ t: 10, boum: 40 }, 1), 40);
   assert.equal(heureBoum({ t: 10 }, 1), 11);
   const g = (nom, plus) => ({ nom, t: 10, fin: [10, 10, 10], ...plus });
   assert.deepEqual(explosionsDe([g('Grenade à fragmentation', { boum: 13.5 }), g('Grenade incapacitante', { t: 20 })]).map((x) => [x.t, x.genre]), [[13.5, undefined], [22.3, 'eclair']]);
   assert.equal(fumeesDe([g('Grenade fumigène', { boum: 13.2 })])[0].t, 13.2);
+  // Un C4 ne saute que si le replay le dit ; une grenade interceptée ne fait rien
+  assert.deepEqual(explosionsDe([g('C4', { boum: 41 }), g('C4', { fini: 30, fin: [90, 9, 9] }), g('C4', { fin: [50, 9, 9] }), g('Grenade à fragmentation', { fini: 12, fin: [70, 9, 9] })]).map((x) => [x.t, x.genre]), [[12, 'stop'], [41, undefined]]);
+  assert.equal(fumeesDe([g('Grenade fumigène', { fini: 12 })]).length, 0);
 });
 
 test('grenade gardée en main : l\'heure se compte depuis le lâcher', () => {
@@ -30,5 +33,7 @@ test('grenade gardée en main : l\'heure se compte depuis le lâcher', () => {
   assert.equal(lacher([1000, 0, 0, 0, 3000, 20, 0, 0]), null);
   assert.equal(lacher(undefined), null);
   assert.equal(heureBoum({ t: 10, vol: v, boum: 32.4 }, 1), 32.4);
-  assert.equal(heureBoum({ t: 10, vol: v, boum: 45 }, 1), 31);
+  assert.equal(heureBoum({ t: 10, vol: v }, 1), 31);
+  // Détruit ou intercepté : jamais d'explosion
+  assert.equal(heureBoum({ t: 10, vol: v, fini: 31 }, 1), Infinity);
 });

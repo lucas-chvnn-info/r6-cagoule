@@ -2264,6 +2264,11 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.63.0': [
+    { icone: 'cube', titre: 'C4, pièges et mines explosent', texte: 'À l’instant exact du replay. Un gadget détruit ou ramassé disparaît sans exploser.' },
+    { icone: 'cube', titre: 'Murs ouverts au bon moment', texte: 'Thermite, Hibana, Ash, Kali et les autres : l’heure est lue, plus estimée. Une charge détruite n’ouvre plus le mur.' },
+    { icone: 'cube', titre: 'Grenades interceptées', texte: 'L’ADS de Jäger et le Mag-NET de Wamai : tu vois quelle grenade a été arrêtée, et où.' },
+  ],
   '1.62.0': [
     { icone: 'recherche', titre: 'Dégâts du gaz et du feu', texte: 'Ils comptent enfin pour Smoke, Tachanka ou Capitão, et plus pour celui qui te regardait.' },
     { icone: 'cube', titre: 'Coastline à ciel ouvert', texte: 'La cour centrale n’a plus de plafond : on voit le ciel d’en bas, et le sol d’en haut.' },

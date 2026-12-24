@@ -9,11 +9,14 @@ export function lacher(vol) {
   return null;
 }
 
-/** Heure où une grenade explose ou s'ouvre : lue dans le replay si elle suit le lâcher de près, sinon `delai` secondes après lui */
+/** Heure où un gadget explose ou s'ouvre : lue dans le replay, sinon `delai` secondes après le lâcher ; jamais (Infinity) s'il a été détruit ou intercepté */
 export function heureBoum(g, delai) {
-  const de = lacher(g.vol) ?? g.t;
-  return g.boum != null && g.boum >= g.t && g.boum - de < 7 ? g.boum : de + delai;
+  if (g.boum != null && g.boum >= g.t) return g.boum;
+  return g.fini != null && g.nom !== 'S.E.L.M.A.' ? Infinity : (lacher(g.vol) ?? g.t) + delai;
 }
+
+/** Grenade arrêtée en vol par un ADS ou un Mag-NET : la seule façon, pour elle, de finir sans exploser */
+export const interceptee = (g) => g.fini != null && /^Grenade (à fragmentation|incapacitante|fumigène|IEM)$/.test(g.nom);
 
 /** Place (mètres) de l'objet à `t` secondes ; null avant le lancer et une fois arrivé */
 export function placeVol(vol, t) {
