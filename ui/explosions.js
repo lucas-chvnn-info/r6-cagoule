@@ -1,5 +1,5 @@
 // explosions.js : charges de brèche et grenades à impact, à l'heure où leur mur s'ouvre (boule de feu, éclats, poussière) ;
-// et nuages des fumigènes.
+// nuages des fumigènes ; et gaz, flammes et essaims, à l'heure et sous la forme lues dans le replay.
 import { BRECHES } from './carte3d.js';
 import { heureBoum } from './vols.js';
 
@@ -23,7 +23,7 @@ export function explosionsDe(gadgets) {
 
 const hasard = (n) => { const x = Math.sin(n * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); };
 
-// Fumigènes : [secondes entre le lancer et l'ouverture, durée du nuage]. Le gaz de Smoke, déclenché à distance, n'a pas d'heure connue : pas de nuage.
+// Fumigènes : [secondes entre le lancer et l'ouverture, durée du nuage].
 const FUMEES = { 'Grenade fumigène': [2.5, 10], 'Carreau fumigène': [0.6, 10] };
 const RAYON = 2.5;
 
@@ -48,6 +48,57 @@ export function dessinerFumee(tri, f, l, z, t, oeil) {
   for (const { c, v, d } of p) {
     const a = 0.62 * k * Math.min(1, Math.max(0, (d - 0.25) / 0.6)), gris = [v[4], v[4] * 1.01, v[4] * 1.04];
     disque(tri, repere(c, oeil), c, v[3] * (0.8 + 0.35 * g), [...gris, a], [...gris, 0], a * 0.8);
+  }
+}
+
+// Effets lus dans le replay : genre, rayon, volutes si le jeu donne peu de points
+const EFFETS = { 'Grenade à gaz': ['gaz', 2.8], 'Shumikha': ['feu', 1.7], 'Carreau asphyxiant': ['feu', 2.4], 'Ruche Kawan': ['essaim', 3] };
+
+/** [{ genre, t, fin, x, y, z, l }] : `l`, volutes placées sur les points du volume que le jeu a rempli */
+export function effetsDe(effets) {
+  return (effets || []).filter((e) => EFFETS[e.nom]).map((e) => {
+    const [genre, rayon] = EFFETS[e.nom], n = Math.floor(e.points.length / 3), garde = Math.min(genre === 'feu' ? 26 : 38, n), l = [];
+    for (let k = 0; k < garde; k++) {
+      const i = Math.floor(((k + 0.5) * n) / garde) * 3, h = (q) => hasard(k * 7 + q);
+      l.push([e.points[i] / 10 + (h(1) - 0.5) * 0.4, e.points[i + 1] / 10 + (h(2) - 0.5) * 0.4, e.points[i + 2] / 10, 0.6 + 0.35 * h(3), h(4)]);
+    }
+    return { genre, rayon, nom: e.nom, joueur: e.joueur, t: e.t, fin: e.fin, x: e.ici[0] / 10, y: e.ici[1] / 10, z: e.ici[2] / 10, l };
+  });
+}
+
+/** Volutes de secours, sur un disque arrêté par les murs, quand le jeu donne trop peu de points */
+export function etaler(f, libre) {
+  for (let n = 0; f.l.length < 18; n++) {
+    const a = n * 2.39996, loin = Math.max(0, Math.min(f.rayon * Math.sqrt((n + 0.5) / 18), libre(a) - 0.4));
+    f.l.push([Math.cos(a) * loin, Math.sin(a) * loin, 0.1, 0.55 + 0.3 * hasard(n + 300), hasard(n + 320)]);
+  }
+  return f;
+}
+
+/** Triangles d'un effet à `t` secondes ; `z` : hauteur affichée de son centre */
+export function dessinerEffet(tri, f, z, t, oeil) {
+  if (t < f.t || t > f.fin) return;
+  const k = Math.min(1, (t - f.t) / 0.7) * Math.min(1, (f.fin - t) / 1.2), g = 0.4 + 0.6 * Math.min(1, (t - f.t) / 0.7);
+  const p = f.l.map((v, n) => { const w = f.genre === 'essaim' ? 0.22 : 0.08, c = [f.x + v[0] * g + Math.sin(t * 0.7 + n) * w, f.y + v[1] * g + Math.cos(t * 0.6 + n * 2) * w, z + v[2] * g]; return { c, v, n, d: Math.hypot(c[0] - oeil[0], c[1] - oeil[1], c[2] - oeil[2]) }; }).sort((a, b) => b.d - a.d);
+  for (const { c, v, n, d } of p) {
+    const pres = k * Math.min(1, Math.max(0, (d - 0.25) / 0.6)), vers = repere(c, oeil);
+    if (f.genre === 'gaz') {
+      const o = 0.75 + 0.25 * v[4], a = 0.42 * pres;
+      disque(tri, vers, c, v[3] * 1.15, [0.66 * o, 0.7 * o, 0.24 * o, a], [0.5 * o, 0.56 * o, 0.18 * o, 0], a * 0.8);
+    } else if (f.genre === 'feu') {
+      // Langues de feu au sol, qui montent et s'effilent
+      const sol = c[2] - v[2] * g;
+      for (let q = 0; q < 3; q++) {
+        const m = (t * (1.1 + 0.5 * v[4]) + q / 3 + v[4]) % 1, r = v[3] * (0.62 - 0.42 * m), u = [c[0] + Math.sin(t * 5 + n + q) * 0.07 * m, c[1] + Math.cos(t * 4 + n * 2) * 0.07 * m, sol + 0.08 + m * 0.85];
+        disque(tri, vers, u, r, [1, 0.8 - 0.45 * m, 0.3 - 0.25 * m, 0.6 * pres * (1 - m)], [0.95, 0.25, 0.03, 0]);
+      }
+    } else {
+      disque(tri, vers, c, v[3], [0.12, 0.13, 0.15, 0.13 * pres], [0.12, 0.13, 0.15, 0]);
+      for (let q = 0; q < 7; q++) {
+        const h = (x) => hasard(n * 31 + q * 5 + x), a = t * (2 + 3 * h(1)) + h(2) * 6.28, r = 0.15 + 0.4 * h(3), u = [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r, c[2] + Math.sin(a * 1.7) * 0.35 + h(4) * 0.4];
+        disque(tri, vers, u, 0.028, [0.95, 0.72, 0.2, 0.95 * pres], [0.4, 0.28, 0.05, 0.3 * pres]);
+      }
+    }
   }
 }
 

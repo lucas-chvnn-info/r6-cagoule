@@ -9,7 +9,7 @@
 // la victime à cet instant (regard = cap du corps + 90°). Vérifié sur 279 kills : 96 % justes quand la visée est nette.
 
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 const NOM: &[u8] = &[0x22, 0x07, 0x94, 0x9B, 0xDC];
 const ID_JOUEUR: &[u8] = &[0xEE, 0xD4, 0x45, 0xC8, 0x08];
@@ -1226,6 +1226,19 @@ pub struct GadgetPlace {
     pub boum: Option<f64>,
 }
 
+/// Effet qui reste en place : nuage de gaz, flammes ou essaim, à l'heure et sous la forme écrites par le jeu
+#[derive(Serialize, Clone, Debug)]
+pub struct EffetPlace {
+    pub nom: &'static str,
+    pub t: f64,
+    pub fin: f64,
+    pub joueur: Option<String>,
+    /// Centre (décimètres)
+    pub ici: [i32; 3],
+    /// Volume rempli, arrêté par les murs du jeu : x, y, z par point, en décimètres depuis le centre
+    pub points: Vec<i32>,
+}
+
 #[derive(Serialize, Clone, Debug)]
 pub struct MortPlace {
     pub t: f64,
@@ -1257,12 +1270,63 @@ pub struct Vue {
     pub chrono: Vec<(u32, u32)>,
     pub joueurs: Vec<Trajet>,
     pub gadgets: Vec<GadgetPlace>,
+    pub effets: Vec<EffetPlace>,
     pub morts: Vec<MortPlace>,
     pub coups: Vec<CoupPlace>,
 }
 
 /// À augmenter quand la vue change : les manches gardées dans une version d'avant sont relues si le replay est encore là
-pub const VERSION_VUE: u8 = 8;
+pub const VERSION_VUE: u8 = 9;
+
+/// Objets créés par le jeu quand un gadget fait effet : modèle, gadget, durée habituelle (mesurée sur 225 manches) et rayon où chercher son volume
+const EFFETS: [(u64, &str, f64, f32); 4] =
+    [(0x54160a8450, "Grenade à gaz", 12.5, 4.0), (0x543d84699e, "Shumikha", 9.6, 3.0), (0x543d8472e8, "Carreau asphyxiant", 12.8, 3.5), (0x59a6bee65b, "Ruche Kawan", 25.8, 5.0)];
+
+fn effets(f: &Flux, tr: &HashMap<u32, Trace>, h: &[(u32, u32)], gadgets: &[GadgetVu]) -> Vec<EffetPlace> {
+    let Some(&(debut, fin)) = f.sections.first() else { return vec![] };
+    let mut out = Vec::new();
+    for c in creations(f.b, debut, fin) {
+        let Some(&(_, nom, duree, rayon)) = EFFETS.iter().find(|e| e.0 == c.modele) else { continue };
+        let Some(p) = tr.get(&c.objet).and_then(|t| t.points.iter().find(|p| p.x.abs() + p.y.abs() + p.z.abs() > 0.05)) else { continue };
+        let Some(t) = ecoule_precis(h, p.tick) else { continue };
+        // Dernière nouvelle de l'objet : sa disparition. La manche s'est arrêtée avant : durée habituelle
+        let dernier = f.blocs.iter().filter(|k| k.section == 0 && k.tick > p.tick).take_while(|k| k.tick - p.tick < 9000).filter(|k| f.paquets(**k).iter().any(|x| x.0 == c.objet)).last();
+        let vie = dernier.and_then(|k| ecoule_precis(h, k.tick)).map(|x| x - t).filter(|v| (2.0..duree + 2.0).contains(v)).unwrap_or(duree);
+        let mut points: Vec<[i32; 3]> = Vec::new();
+        for k in f.blocs.iter().filter(|k| k.section == 1 && k.tick >= p.tick) {
+            if ecoule_precis(h, k.tick).is_none_or(|x| x - t > 2.0) {
+                break;
+            }
+            // Volume : des points `x y z 1,0` à la suite
+            let (mut i, bout) = (k.debut, k.fin.min(f.b.len()));
+            while i + 32 <= bout {
+                if f.b[i + 12..i + 16] != UN || f.b[i + 28..i + 32] != UN {
+                    i += 1;
+                    continue;
+                }
+                let v = [f32_a(f.b, i), f32_a(f.b, i + 4), f32_a(f.b, i + 8)].map(|x| x.unwrap_or(f32::NAN));
+                let d = [v[0] - p.x, v[1] - p.y, v[2] - p.z];
+                if d[0].hypot(d[1]) < rayon && d[2].abs() < 2.5 {
+                    let q = d.map(dm);
+                    if !points.contains(&q) && points.len() < 200 {
+                        points.push(q);
+                    }
+                }
+                i += 16;
+            }
+        }
+        // Celui qui l'a lancé : le dernier gadget de ce nom arrivé tout près
+        let joueur = gadgets
+            .iter()
+            .filter(|g| g.nom == nom && g.tick <= p.tick && (g.fin[0] as f32 / 10.0 - p.x).hypot(g.fin[1] as f32 / 10.0 - p.y) < 2.0)
+            .max_by_key(|g| g.tick)
+            .and_then(|g| g.joueur.clone());
+        let centieme = |x: f64| (x * 100.0).round() / 100.0;
+        out.push(EffetPlace { nom, t: centieme(t), fin: centieme(t + vie), joueur, ici: [dm(p.x), dm(p.y), dm(p.z)], points: points.into_iter().flatten().collect() });
+    }
+    out
+}
+const UN: [u8; 4] = [0, 0, 0x80, 0x3F];
 
 /// Munitions totales d'une arme (chargeur et réserve) : une de moins par tir
 const MUNITIONS: [u8; 4] = [0x40, 0x0A, 0xC8, 0x29];
@@ -1332,10 +1396,10 @@ fn note_porteur(f: &Flux, tirs: &[u32], j: &Porteur) -> f64 {
 /// qui se suivent. `notes[groupe][joueur]` ; renvoie le joueur de chaque groupe (None : personne ne convient)
 fn repartir(notes: &[Vec<f64>]) -> Vec<Option<usize>> {
     let n = notes.first().map_or(0, |x| x.len()).min(10);
-    // État : (joueurs déjà servis, dernier servi + 1) → (note, choix faits)
-    let mut etats: HashMap<(u16, usize), (f64, Vec<Option<usize>>)> = HashMap::from([((0, 0), (0.0, vec![]))]);
+    // État : (joueurs déjà servis, dernier servi + 1) → (note, choix faits). Rangés : à égalité, le choix est toujours le même
+    let mut etats: BTreeMap<(u16, usize), (f64, Vec<Option<usize>>)> = BTreeMap::from([((0, 0), (0.0, vec![]))]);
     for g in notes {
-        let mut suite: HashMap<(u16, usize), (f64, Vec<Option<usize>>)> = HashMap::new();
+        let mut suite: BTreeMap<(u16, usize), (f64, Vec<Option<usize>>)> = BTreeMap::new();
         for ((pris, dernier), (note, choix)) in &etats {
             let mut poser = |cle, x: f64, j: Option<usize>| {
                 if suite.get(&cle).is_none_or(|a| a.0 < note + x) {
@@ -1470,7 +1534,9 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
         .collect();
     let corps: HashMap<String, u32> = acteurs.iter().filter_map(|a| Some((a.pseudo.clone(), a.corps?))).collect();
     let arrondi = |t: f64| (t * 10.0).round() / 10.0;
-    let gadgets = gadgets(&f, &tr, m, &corps)
+    let gadgets = gadgets(&f, &tr, m, &corps);
+    let effets = effets(&f, &tr, &h, &gadgets);
+    let gadgets = gadgets
         .into_iter()
         .filter_map(|g| Some(GadgetPlace { t: arrondi(ecoule_a(&h, g.tick)?), nom: g.nom, operateur: g.operateur, joueur: g.joueur, fin: g.fin,
                 vol: if g.vol.points.len() < 2 { vec![] } else { g.vol.points.iter().filter_map(|(k, q)| Some([(ecoule_precis(&h, *k)? * 100.0).round() as i32, q[0], q[1], q[2]])).flatten().collect() },
@@ -1483,7 +1549,7 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
         .unwrap_or_default();
     // Le kill qui finit la manche tombe juste après la dernière seconde du chrono : il doit rester visible
     let duree = m.kills.iter().map(|k| k.t.ceil() as u32 + 1).max().unwrap_or(0).max(m.ecoule_fin).min(m.ecoule_fin + 2);
-    Some(Vue { v: VERSION_VUE, map: m.map.clone(), manche: m.manche, moi: m.moi.clone(), duree, gagnee: bilan.and_then(|x| x.gagnee), chrono: sauts_chrono(f.b), joueurs, gadgets, morts, coups })
+    Some(Vue { v: VERSION_VUE, map: m.map.clone(), manche: m.manche, moi: m.moi.clone(), duree, gagnee: bilan.and_then(|x| x.gagnee), chrono: sauts_chrono(f.b), joueurs, gadgets, effets, morts, coups })
 }
 
 #[cfg(test)]

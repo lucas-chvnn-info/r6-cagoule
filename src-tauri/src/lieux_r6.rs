@@ -379,7 +379,7 @@ mod tests {
         let j = |pseudo: &str, equipe, p: &[i32]| Trajet { pseudo: pseudo.into(), operateur: None, equipe, p: p.to_vec(), r: vec![], pv: vec![], f: vec![] };
         let mort = |t: f64, tueur: &str, victime: &str| MortPlace { t, tueur: tueur.into(), victime: victime.into(), headshot: false };
         Vue {
-            v: 1, map: None, manche: 1, moi: Some("moi".into()), duree: 60, gagnee: None, chrono: vec![], gadgets: vec![], coups: vec![],
+            v: 1, map: None, manche: 1, moi: Some("moi".into()), duree: 60, gagnee: None, chrono: vec![], gadgets: vec![], effets: vec![], coups: vec![],
             joueurs: vec![j("moi", 0, &[0, 1, 1, 0, 0, 100, 50, 60, 30, 0, 200, 70, 80, 30, 0]), j("ami", 0, &[0, 5, 5, 5, 0]), j("lui", 1, &[90, 10, 20, 30, 0]), j("loin", 1, &[0, 9, 9, 9, 0])],
             morts: vec![mort(10.0, "moi", "lui"), mort(10.0, "moi", "ami"), mort(12.0, "ami", "loin"), mort(20.0, "loin", "moi")],
         }
@@ -398,7 +398,7 @@ mod tests {
         // Lui accroupi : sa tête est 30 cm plus bas, 1,7° à 10 m
         assert_eq!(mire(&moi, &Trajet { r: vec![900, 1800, 0, 1], ..lui.clone() }, 9.1).map(|x| x.0), Some(17));
         let v = Vue {
-            v: 1, map: None, manche: 1, moi: Some("moi".into()), duree: 20, gagnee: None, chrono: vec![], gadgets: vec![],
+            v: 1, map: None, manche: 1, moi: Some("moi".into()), duree: 20, gagnee: None, chrono: vec![], gadgets: vec![], effets: vec![],
             morts: vec![MortPlace { t: 9.8, tueur: "moi".into(), victime: "lui".into(), headshot: true }],
             coups: vec![CoupPlace { t: 9.7, tireur: "moi".into(), victime: "lui".into(), degats: 50, tete: false }, CoupPlace { t: 9.8, tireur: "moi".into(), victime: "lui".into(), degats: 60, tete: true }],
             joueurs: vec![moi, lui],

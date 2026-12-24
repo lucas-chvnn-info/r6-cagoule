@@ -2264,6 +2264,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.61.0': [
+    { icone: 'cube', titre: 'Gaz, feu et essaims en 3D', texte: 'Smoke, Tachanka, Capitão et Grim : l’effet apparaît quand il s’est déclenché, dure le bon temps et s’arrête aux murs.' },
+    { icone: 'recherche', titre: 'Tirs attribués de façon stable', texte: 'Dans quelques manches, une arme pouvait changer de joueur d’une lecture à l’autre.' },
+  ],
   '1.60.0': [
     { icone: 'cube', titre: 'De vrais toits', texte: 'Par les yeux d’un attaquant sur le toit, tu vois le toit, et plus l’intérieur des pièces.' },
     { icone: 'cube', titre: 'Dehors plus propre', texte: 'La bande noire au pied des bâtiments a disparu : terrain au sol, béton sur les passerelles.' },
