@@ -2215,6 +2215,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.81.0': [
+    { icone: 'recherche', titre: 'Les vrais logos des Champions classés', texte: 'Le numéro dans sa bande noire, comme dans le jeu : un logo pour le Ranked 3.0, un pour les saisons d’avant.' },
+  ],
   '1.80.0': [
     { icone: 'recherche', titre: 'Des rangs plus grands', texte: 'Logos de rang agrandis dans le scoreboard, le tracker en jeu et le profil ; numéro des Champions plus discret.' },
   ],

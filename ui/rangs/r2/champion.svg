@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="178" height="200" viewBox="10 4 570 640">
+<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d41a90"/><stop offset="1" stop-color="#ec3a6c"/></linearGradient><linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dd1674"/><stop offset="1" stop-color="#f28f93"/></linearGradient><linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f134a6"/><stop offset="1" stop-color="#ee2a68"/></linearGradient></defs>
+<g fill="none" stroke-width="14" stroke-linejoin="round"><polyline points="93,282 20,282 20,428 93,478" stroke="#d6479b"/><polyline points="497,282 570,282 570,428 497,478" stroke="#e4507f"/><polyline points="93,244 60,244 60,510 93,530" stroke="#eba2ca"/><polyline points="497,244 530,244 530,510 497,530" stroke="#eba2ca"/><polyline points="165,585 236,634 236,585" stroke="#f0aac9"/><polyline points="425,585 354,634 354,585" stroke="#f0aac9"/><polygon points="92,146 498,146 532,180 498,214 92,214 58,180" stroke="#dfbfd8"/></g>
+<polygon points="93,188 178,188 178,570 93,616" fill="url(#g)"/><polygon points="497,188 412,188 412,570 497,616" fill="url(#d)"/>
+<polygon points="93,188 178,188 178,232 93,232" fill="#c98fc6"/><polygon points="497,188 412,188 412,232 497,232" fill="#c98fc6"/>
+<g fill="#7a0a4a" opacity=".75"><polygon points="120,252 178,214 178,262 120,300" /><polygon points="470,252 412,214 412,262 470,300" /><polygon points="120,522 178,492 178,532 120,566" /><polygon points="470,522 412,492 412,532 470,566" /></g>
+<polygon points="178,188 412,188 412,560 295,640 178,560" fill="url(#c)"/>
+<path d="M219 220H371L295 290ZM219 486H371V508L295 565 219 508Z" fill="#f797c8"/><path d="M219 220 295 278 371 220V234L295 292 219 234ZM219 512 295 569 371 512V536L295 593 219 536Z" fill="#fdcfe4"/>
+<rect x="93" y="304" width="404" height="182" fill="#050505"/>
+<g fill="none" stroke="#fff" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"><path d="M175 238 138 205 175 171H415L452 205 415 238M295 122V171"/><path d="M220 122 197 48 245 75 295 14 345 75 393 48 370 122Z"/></g></svg>

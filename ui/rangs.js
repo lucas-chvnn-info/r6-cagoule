@@ -13,7 +13,8 @@ function serieRang(id, saison) {
 // Nom d'un rang (identifiant 0 à 40)
 function nomRang(id, saison = 0) {
   if (!id) return 'Non classé';
-  if (id === 36 && serieRang(id, saison) === 'r2') return 'Champion';
+  const serie = serieRang(id, saison);
+  if ((serie === 'r2' && id === 36) || (serie === 'ancien' && id === 25)) return 'Champion';
   return `${PALIERS[Math.min(7, Math.floor((id - 1) / 5))]} ${5 - ((id - 1) % 5)}`;
 }
 
@@ -30,12 +31,12 @@ function texteLegende(l) {
   return l ? `<b class="legende" title="Division Légende : ${l.points} points">Légende${l.place > 0 ? ` #${l.place.toLocaleString('fr-CH')}` : ''}</b>` : '';
 }
 
-// Logo d'un classement : le numéro d'un Champion prend la place de l'étoile, dans l'image
+// Logo d'un classement : un Champion classé a son propre logo, le numéro dans une bande noire à la place de l'étoile
 function logoPlace(r, saison, taille = 22) {
   const p = placeChampion(r, saison);
   if (!p) return logoRang(r.rang, saison, taille);
-  const police = Math.max(8, Math.round(taille * (p > 999 ? 0.27 : 0.32)));
-  return `<span class="logo-place${saison >= SAISON_RANKED_3 ? ' r3' : ''}" title="${nomRang(r.rang, saison)} · n° ${p} du classement">${logoRang(r.rang, saison, taille).replace(/ title="[^"]*"/, '')}<b style="font-size:${police}px">${p}</b></span>`;
+  const serie = serieRang(r.rang, saison), haut = Math.round(taille * 1.2);
+  return `<span class="logo-place ${serie}" title="${nomRang(r.rang, saison)} · n° ${p} du classement"><img class="logo-rang" src="rangs/${serie}/champion.svg" alt="${nomRang(r.rang, saison)}" style="height:${haut}px;width:auto"><b style="font-size:${Math.max(8, haut * (p > 999 ? 0.22 : 0.26)).toFixed(1)}px">${p}</b></span>`;
 }
 
 // Logo d'un rang ; `taille` = largeur visée en pixels (la hauteur suit)
