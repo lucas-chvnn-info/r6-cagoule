@@ -1,7 +1,7 @@
 // Essai de la vraie app sur un vrai Windows (CI) : elle s'ouvre, chaque page s'affiche sans erreur, le tableau de la partie aussi.
 // node scripts/essai-windows.mjs <exe> <dossier des captures>
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 
 const [exe, sortie] = process.argv.slice(2), PORT = 9333, erreurs = [], mesures = {};
@@ -34,6 +34,57 @@ const suivre = (p, nom) => {
   p.on('pageerror', (e) => erreurs.push(`${nom} : ${e.message}`));
   p.on('console', (m) => { if (m.type() === 'error') erreurs.push(`${nom} (console) : ${m.text()}`); });
 };
+
+/** Manche inventée sur Bank, au format gardé par l'app : dix joueurs qui marchent, trois kills */
+function mancheEssai(manche) {
+  const joueurs = Array.from({ length: 10 }, (_, i) => ({ pseudo: `Essai_${i}`, operateur: ['Ash', 'Doc', 'Ace', 'Mute', 'Thermite', 'Smoke', 'Bandit', 'Twitch', 'Jäger', 'Sledge'][i], equipe: i < 5 ? 0 : 1, p: Array.from({ length: 900 }, (_, k) => [10 + k, Math.round(60 * Math.cos(i + k / 90)) + (i - 5) * 12, Math.round(60 * Math.sin(i + k / 90)), 10, Math.round((i * 57 + k) % 360)]).flat() }));
+  const mort = (t, tueur, victime) => ({ t, tueur: `Essai_${tueur}`, victime: `Essai_${victime}`, headshot: t % 2 > 1 });
+  return { v: 2, map: 'Bank', manche, moi: 'Essai_0', duree: 90, gagnee: true, chrono: [[0, 45], [45, 180]], joueurs, gadgets: [], morts: [mort(60.4, 0, 6), mort(63.2, 0, 7), mort(80.5, 8, 0)], coups: [{ t: 60.1, tireur: 'Essai_0', victime: 'Essai_6', degats: 60, tete: false }] };
+}
+
+/** Parties 3D : une partie gardée, les yeux d'un joueur, un film, la vraie vidéo du round, le résumé */
+async function essaiParties(p) {
+  const partie = 'Match-2026-12-01_20-00-00-1', dossier = `${process.env.APPDATA}\\ch.lucas-chvnn.r6-cagoule\\rounds\\${partie}`, m = (mesures.parties3d = {});
+  const appeler = (nom, a) => p.evaluate((n, x) => window.__TAURI__.core.invoke(n, x), nom, a), clic = (q) => p.evaluate((x) => document.querySelector(x).click(), q);
+  const charge = () => jusqua('Lecteur 3D', () => p.evaluate(() => !!document.querySelector('.revoir .v3-canvas') && document.querySelector('.rv-attente').hidden), 40000);
+  mkdirSync(dossier, { recursive: true });
+  for (const n of [1, 2]) writeFileSync(`${dossier}\\R0${n}.json`, JSON.stringify(mancheEssai(n)));
+  writeFileSync(`${dossier}\\partie.json`, JSON.stringify({ mode: 'flex', manches: 2, nous: 4, eux: 1, operateur: 'Ash', map: 'Bank' }));
+  await clic('button[data-page="accueil"]');
+  await clic('button[data-page="parties"]');
+  await jusqua('Partie gardée', () => p.evaluate((x) => document.querySelector(`[data-revoir="${x}"] .pa-score`)?.textContent, partie), 20000);
+  const ouvrir = async () => { await clic(`[data-revoir="${partie}"]`); await charge(); await pause(1500); };
+  await ouvrir();
+  await p.screenshot({ path: `${sortie}/20-partie-3d.png` });
+  await clic('.rv-joueur.ennemi');
+  await pause(1500);
+  await p.screenshot({ path: `${sortie}/21-yeux.png` });
+  // Film de la 3D : écrit par la fenêtre, rangé par le moteur
+  await clic('.rv-filmer');
+  await pause(6000);
+  await clic('.rv-filmer');
+  const film = await jusqua('Film rangé', async () => (await appeler('clips_liste')).find((c) => c.chemin.includes('Films 3D')), 30000);
+  m.film = { fichier: film.chemin.split('\\').pop(), ko: Math.round(statSync(film.chemin).size / 1024) };
+  await clic('.rv-fermer');
+  // Ce film sert de vidéo du round : elle doit s'ouvrir et mener la 3D
+  if (film.chemin.endsWith('.mp4')) {
+    copyFileSync(film.chemin, `${dossier}\\R01.mp4`);
+    writeFileSync(`${dossier}\\R01.video.json`, JSON.stringify({ origine: 58, pauses: [[45, 1]], duree: 5, cale: true }));
+    m.place = await appeler('r6_videos_place');
+    await pause(500);
+    await ouvrir();
+    await clic('.rv-basculer');
+    m.video = await jusqua('Vidéo du round', () => p.evaluate(() => { const v = document.querySelector('.rv-video'); return !v.hidden && v.readyState >= 2 && { taille: [v.videoWidth, v.videoHeight], t: v.currentTime, jeu: Number(document.querySelector('.rv-temps input').value) }; }), 15000);
+    await pause(1000);
+    await p.screenshot({ path: `${sortie}/22-video-du-round.png` });
+  } else { erreurs.push('film : pas de MP4 sur Windows'); await ouvrir(); }
+  await clic('.rv-resumer');
+  m.resume = await jusqua('Résumé', () => p.evaluate(() => document.querySelector('.revoir.resume .rv-legende b')?.textContent), 20000);
+  await pause(2500);
+  await p.screenshot({ path: `${sortie}/23-resume.png` });
+  await clic('.rv-fermer');
+  await pause(500);
+}
 
 try {
   const nav = await jusqua('Interface', () => puppeteer.connect({ browserURL: `http://127.0.0.1:${PORT}`, defaultViewport: null }));
@@ -80,6 +131,7 @@ try {
     mesures.pages[nom] = await p.evaluate((n) => { const z = document.querySelector(`#page-${n}`); return { visible: !!z && z.offsetHeight > 0, deborde: document.documentElement.scrollWidth > innerWidth + 1 }; }, nom);
     if (!mesures.pages[nom].visible) erreurs.push(`page ${nom} invisible`);
   }
+  await essaiParties(p);
   // Ce que l'app a noté elle-même : commandes en échec, lentes ou sans réponse, et le diagnostic à copier
   mesures.commandes = await p.evaluate(async () => { const { suivi } = await import('./diagnostic.js'); return { erreurs: suivi.erreurs.map((e) => e.texte), lentes: suivi.lentes(), perdues: suivi.perdues() }; });
   mesures.moteur = await p.evaluate(() => window.__TAURI__.core.invoke('diagnostic_moteur'));
