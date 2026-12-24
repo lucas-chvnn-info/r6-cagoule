@@ -1543,3 +1543,4 @@ button.r6-saison { cursor: pointer; } button.r6-saison:hover:not(:disabled) { ba
 .tk-minis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
 .tk-mini { padding: 10px 13px; border-radius: 10px; background: rgba(255, 255, 255, .035); } .tk-mini b { display: block; font-size: 20px; line-height: 1.25; } .tk-mini span { font-size: 13px; } .tk-mini small { display: block; margin-top: 2px; color: var(--discret); font-size: 12px; }
 .rv-son .croix { display: none; } .rv-son.muet .croix { display: inline; } .rv-son.muet .ondes { display: none; } .rv-son.muet { color: var(--discret); }
+.rv-moments .flick i, .rv-moments .balle i { background: #ffc845; box-shadow: 0 0 7px rgba(255, 200, 69, .7); }

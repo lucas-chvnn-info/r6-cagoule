@@ -14,3 +14,8 @@ test('film : MP4 si possible, sinon WebM, sinon rien', () => {
   assert.match(formatVideo((t) => t.includes('webm')), /webm/);
   assert.equal(formatVideo(() => false), null);
 });
+test('film sonore : un format qui porte aussi le son', () => {
+  assert.match(formatVideo(() => true, true), /mp4.*mp4a/);
+  assert.match(formatVideo((t) => t.includes('webm'), true), /opus/);
+  assert.equal(formatVideo(() => false, true), null);
+});

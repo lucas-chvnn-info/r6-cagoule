@@ -26,7 +26,7 @@ export function entendre(tir, oreille) {
 
 /** `contexte` : remplacé dans les essais par un rendu hors ligne */
 export function creerSon(contexte = () => new AudioContext()) {
-  let ctx = null, bruit = null, sortie = null, avant = null, coupe = false;
+  let ctx = null, bruit = null, sortie = null, limite = null, film = null, avant = null, coupe = false;
   function preparer() {
     if (ctx) return;
     ctx = contexte();
@@ -34,7 +34,7 @@ export function creerSon(contexte = () => new AudioContext()) {
     const d = bruit.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // Beaucoup de tirs à la fois ne doivent jamais saturer
-    const limite = ctx.createDynamicsCompressor();
+    limite = ctx.createDynamicsCompressor();
     sortie = ctx.createGain();
     sortie.gain.value = 0.32;
     sortie.connect(limite).connect(ctx.destination);
@@ -79,6 +79,17 @@ export function creerSon(contexte = () => new AudioContext()) {
       }
     },
     couper(oui) { coupe = oui; avant = null; },
+    /** Le son en piste, pour un film de la 3D ; null si l'ordinateur n'a pas de son */
+    piste() {
+      try {
+        preparer();
+        ctx.resume?.().catch(() => {});
+        if (film) limite.disconnect(film);
+        film = ctx.createMediaStreamDestination();
+        limite.connect(film);
+        return film.stream.getAudioTracks()[0] || null;
+      } catch { return null; }
+    },
     fermer() { ctx?.close().catch(() => {}); ctx = null; },
   };
 }

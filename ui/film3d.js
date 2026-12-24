@@ -1,9 +1,10 @@
 // Filmer la 3D : ce qui est à l'écran, avec les noms, le chrono et le titre, dans un vrai fichier vidéo
 const FORMATS = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.4d0028', 'video/webm;codecs=vp9', 'video/webm'];
+const FORMATS_SON = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.640028,opus', 'video/mp4;codecs=avc1.4d0028,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'];
 const COULEURS = { moi: '#ffffff', allie: '#6f9bff', ennemi: '#ff5a67' };
 const POLICE = '"Segoe UI", system-ui, sans-serif';
 
-export const formatVideo = (possible) => FORMATS.find(possible) || null;
+export const formatVideo = (possible, son = false) => (son ? FORMATS_SON : FORMATS).find(possible) || null;
 
 /** Partie de la source à garder pour remplir l'image sans la déformer : [x, y, largeur, hauteur] */
 export function cadrer(l, h, L, H) {
@@ -82,15 +83,18 @@ export function peindreFilm(c, L, H, m) {
   }
 }
 
-/** Démarre un film. image(m) à chaque image de la 3D ; pause(oui) pendant les chargements ; finir() → Promise<{ octets, ext }> */
-export function filmer(hauteur) {
-  const type = formatVideo((t) => MediaRecorder.isTypeSupported(t));
+/** Démarre un film. image(m) à chaque image de la 3D ; pause(oui) pendant les chargements ; finir() → Promise<{ octets, ext }>.
+ *  `piste` : son des tirs. Un MP4 muet vaut mieux qu'un WebM sonore, que beaucoup d'apps refusent */
+export function filmer(hauteur, piste = null) {
+  const lit = (t) => MediaRecorder.isTypeSupported(t), muet = formatVideo(lit), sonore = piste && formatVideo(lit, true), avecSon = !!sonore && (sonore.includes('mp4') || !muet?.includes('mp4')), type = avecSon ? sonore : muet;
   if (!type) throw new Error("Windows ne sait pas faire de vidéo ici.");
   const H = hauteur >= 1000 ? 1080 : 720, L = (H * 16) / 9, toile = document.createElement('canvas');
   toile.width = L;
   toile.height = H;
   const c = toile.getContext('2d', { alpha: false }), morceaux = [];
-  const flux = toile.captureStream(60), m = new MediaRecorder(flux, { mimeType: type, videoBitsPerSecond: H === 1080 ? 14e6 : 8e6 });
+  const flux = toile.captureStream(60);
+  if (avecSon) flux.addTrack(piste);
+  const m = new MediaRecorder(flux, { mimeType: type, videoBitsPerSecond: H === 1080 ? 14e6 : 8e6, audioBitsPerSecond: 160000 });
   m.addEventListener('dataavailable', (e) => e.data.size && morceaux.push(e.data));
   m.start(1000);
   return {

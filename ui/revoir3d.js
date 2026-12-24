@@ -124,7 +124,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
   }
   function lancerFilm() {
     montrerVideo(false);
-    try { etat.film3d = Object.assign(filmer($('.v3-canvas').height), { resume: !!etat.resume, nom: `${etat.vue.map || 'Rainbow Six'} · ${etat.resume ? 'Résumé 3D' : `Manche ${etat.manche} en 3D`}` }); }
+    try { etat.film3d = Object.assign(filmer($('.v3-canvas').height, son.piste()), { resume: !!etat.resume, nom: `${etat.vue.map || 'Rainbow Six'} · ${etat.resume ? 'Résumé 3D' : `Manche ${etat.manche} en 3D`}` }); }
     catch (e) { return garder({ erreur: e.message }); }
     boite.classList.add('filme');
     $('.rv-filmer').title = 'Arrêter et garder la vidéo';

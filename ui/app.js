@@ -2258,6 +2258,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.47.0': [
+    { icone: 'chaud', titre: 'Flicks et tirs parfaits', texte: 'Dans la 3D, les moments clés repèrent les flicks de 45° et plus, et tes kills d’une seule balle en pleine tête.' },
+    { icone: 'montage', titre: 'Films 3D avec le son', texte: 'Les vidéos de la 3D que tu partages ont maintenant le bruit des tirs.' },
+  ],
   '1.46.0': [
     { icone: 'cube', titre: 'Les murs gardent les balles', texte: 'Par les yeux d’un joueur, chaque balle laisse son impact dans le mur, jusqu’à la fin de la manche.' },
     { icone: 'courbe', titre: 'La 3D reste fluide', texte: 'Si ton PC peine, l’image devient un peu moins fine au lieu de saccader. Et plus aucune barre de vie ne manque.' },

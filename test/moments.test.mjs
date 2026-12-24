@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { momentsCles, resumePartie } from '../ui/moments.js';
+import { exploit, momentsCles, resumePartie } from '../ui/moments.js';
 
 const joueurs = [['moi', 0], ['ami', 0], ['x', 1], ['y', 1], ['z', 1]].map(([pseudo, equipe]) => ({ pseudo, equipe }));
 const m = (t, tueur, victime) => ({ t, tueur, victime });
@@ -38,4 +38,17 @@ test('résumé : pas plus long que demandé, les plus beaux gardés', () => {
   assert.equal(l.length, 2);
   assert.equal(l[1].titre, 'Tes 3 kills');
   assert.deepEqual(resumePartie([{ manche: 1, vue: vue([]) }]), []);
+});
+
+test('exploits : flick et kill d\'une seule balle', () => {
+  // Le tueur regarde à 90° de sa cible, puis dessus 0,3 s plus tard
+  const p = (x, y) => [0, x, y, 0, 0, 90, x, y, 0, 0, 105, x, y, 0, 0, 200, x, y, 0, 0], r = (avant) => [900, avant, 0, 4, 960, avant, 0, 4, 985, 0, 0, 4, 1100, 0, 0, 4];
+  const v = (avant, f, tete = true) => ({ moi: 'a', chrono: [], gagnee: null, morts: [{ t: 10, tueur: 'a', victime: 'b', headshot: tete }], coups: [{ t: 10, tireur: 'a', victime: 'b', degats: 100, tete }], joueurs: [{ pseudo: 'a', equipe: 0, p: p(10, 10), r: r(avant), f }, { pseudo: 'b', equipe: 1, p: p(90, 10), r: r(1800), f: [] }] });
+  const m = (x) => exploit(x, x.morts[0]);
+  assert.deepEqual(m(v(900, [990, 0, 1000, 0])), { genre: 'flick', angle: 90 });
+  assert.deepEqual(m(v(50, [1000, 0])), { genre: 'balle' });
+  assert.equal(m(v(50, [990, 0, 1000, 0])), null);
+  assert.equal(m(v(50, [1000, 0], false)), null);
+  assert.equal(m(v(900, [])), null);
+  assert.ok(momentsCles(v(900, [1000, 0])).some((x) => x.titre === 'Flick de 90° : Toi'));
 });

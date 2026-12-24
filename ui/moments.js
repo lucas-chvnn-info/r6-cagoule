@@ -1,9 +1,30 @@
 // Moments clés d'une manche de Rainbow Six, pour y sauter dans le lecteur 3D. Sans page : testé avec Node.
-import { poses } from './vue3d.js';
+import { etatJoueur, poses } from './vue3d.js';
+import { regardLu } from './yeux.js';
 
 const VENGEANCE_S = 10;
 // Du plus au moins important : sert à choisir quand il y en a trop
-const POIDS = { clutch: 6, multi: 5, mort: 4, venge: 3, premier: 2, pose: 1 };
+const POIDS = { clutch: 6, multi: 5, flick: 4.5, mort: 4, balle: 3.5, venge: 3, premier: 2, pose: 1 };
+
+const FLICK = 45;
+/** Ce qu'un kill a d'exceptionnel, d'après le regard et les tirs du tueur : `flick`, l'angle tourné dans la demi-seconde avant
+ *  la première balle qui touche (1 % des kills), ou `balle` : une seule balle tirée, en pleine tête (4 %). null sinon. */
+export function exploit(vue, m) {
+  const a = vue.joueurs.find((j) => j.pseudo === m.tueur), b = vue.joueurs.find((j) => j.pseudo === m.victime);
+  if (!a?.f?.length || !b || a.equipe === b.equipe) return null;
+  const coups = (vue.coups || []).filter((c) => c.tireur === m.tueur && c.victime === m.victime && c.t > m.t - 6 && c.t <= m.t + 0.05);
+  if (!coups.length) return null;
+  const ecart = (t) => {
+    const g = regardLu(a.r, t), p = etatJoueur(a.p, t * 10), q = etatJoueur(b.p, t * 10);
+    if (!g || !p || !q || p.age || q.age) return null;
+    const w = Math.atan2(q.y - p.y, q.x - p.x) - g.a;
+    return (Math.abs(Math.atan2(Math.sin(w), Math.cos(w))) * 180) / Math.PI;
+  };
+  const t0 = Math.min(...coups.map((c) => c.t)), fin = ecart(t0), angle = Math.max(0, ...[0.2, 0.3, 0.4, 0.5, 0.6].map((d) => ecart(t0 - d) ?? 0));
+  if (fin != null && fin <= 10 && angle >= FLICK) return { genre: 'flick', angle: Math.round(angle) };
+  const tirs = a.f.filter((x, i) => i % 2 === 0 && x / 100 >= m.t - 3 && x / 100 <= m.t + 0.05).length;
+  return m.headshot && tirs === 1 && coups.length === 1 ? { genre: 'balle' } : null;
+}
 
 /** vue : manche rejouée ; max : nombre gardé. Renvoie [{ t, genre, titre, joueur }] dans l'ordre du temps. */
 export function momentsCles(vue, max = 6) {
@@ -17,6 +38,13 @@ export function momentsCles(vue, max = 6) {
   for (const p of equipe.keys()) {
     const k = kills.filter((m) => m.tueur === p);
     if (k.length >= (p === moi ? 2 : 3)) l.push({ t: k[0].t, genre: 'multi', titre: `${k.length >= 5 ? 'Ace' : `${k.length} kills`} : ${nom(p)}`, joueur: p });
+  }
+
+  // Exploits : les flicks de tout le monde, tes kills d'une seule balle
+  for (const m of kills) {
+    const x = exploit(vue, m);
+    if (x?.genre === 'flick') l.push({ t: m.t, genre: 'flick', titre: `Flick de ${x.angle}° : ${nom(m.tueur)}`, joueur: m.tueur });
+    else if (x && m.tueur === moi) l.push({ t: m.t, genre: 'balle', titre: 'Une balle, une tête : Toi', joueur: moi });
   }
 
   // Dernier de son équipe contre au moins deux adversaires
@@ -64,7 +92,7 @@ export function resumePartie(vues, max = 14) {
         // Les autres : seulement leurs belles séries
         if (p !== moi && s.length < (moi ? 3 : 2)) continue;
         const n = s.length, fin = s.at(-1).t + 1.4;
-        l.push({ manche, de: Math.max(0, s[0].t - 3.5), a: p === moi && mort && mort.t > s.at(-1).t ? Math.min(fin, mort.t) : fin, yeux: p, titre: p === moi ? (n >= 5 ? 'Ace !' : n > 1 ? `Tes ${n} kills` : `Tu élimines ${s[0].victime}`) : `${n >= 5 ? 'Ace' : `${n} kills`} de ${p}`, poids: (p === moi ? 3 : 1) + n * 2 });
+        l.push({ manche, de: Math.max(0, s[0].t - 3.5), a: p === moi && mort && mort.t > s.at(-1).t ? Math.min(fin, mort.t) : fin, yeux: p, titre: p === moi ? (n >= 5 ? 'Ace !' : n > 1 ? `Tes ${n} kills` : `${{ flick: 'Ton flick sur', balle: 'Une balle, une tête :' }[exploit(vue, s[0])?.genre] || 'Tu élimines'} ${s[0].victime}`) : `${n >= 5 ? 'Ace' : `${n} kills`} de ${p}`, poids: (p === moi ? 3 : 1) + n * 2 });
       }
     }
     if (mort) l.push({ manche, de: Math.max(0, mort.t - 4), a: mort.t + 1.4, yeux: adverse(mort) ? mort.tueur : moi, titre: adverse(mort) ? `Ta mort, vue par ${mort.tueur}` : 'Ta mort', poids: 4 });
