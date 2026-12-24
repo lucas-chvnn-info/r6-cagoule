@@ -285,6 +285,12 @@ impl Manche {
         }
     }
 
+    /// Vrai quand ce score termine une partie classée : 4 manches avec 2 d'écart, ou 5 en prolongation
+    pub fn classee_finie(&self) -> bool {
+        let (haut, bas) = (self.scores[0].max(self.scores[1]), self.scores[0].min(self.scores[1]));
+        haut >= 5 || (haut == 4 && bas <= 2)
+    }
+
     /// Kills du joueur qui enregistre, dans l'ordre
     pub fn mes_kills(&self) -> Vec<&Kill> {
         let Some(moi) = &self.moi else { return vec![] };
@@ -896,6 +902,13 @@ mod tests {
             type_partie: 2,
             liste: 245225348570,
         }
+    }
+
+    #[test]
+    fn fin_de_partie_classee() {
+        let fin = |a, b| Manche { scores: [a, b], ..manche(&[], 0, 0) }.classee_finie();
+        assert!(fin(4, 0) && fin(2, 4) && fin(5, 3) && fin(4, 5));
+        assert!(!fin(3, 0) && !fin(3, 3) && !fin(4, 3) && !fin(3, 4));
     }
 
     #[test]

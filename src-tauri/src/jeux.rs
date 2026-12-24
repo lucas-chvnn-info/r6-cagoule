@@ -102,8 +102,8 @@ pub fn stats_ubisoft(etat: &Etat, joueurs: &[(String, String)]) -> Result<std::c
         let (mut recues, repondus): (std::collections::HashMap<String, crate::ubisoft::StatsUbi>, Vec<String>) = if perso {
             (crate::ubisoft::stats(&manquants.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>())?, manquants.iter().map(|(p, _)| p.clone()).collect())
         } else {
-            // Tes comptes : des points à jour après chaque partie
-            let frais = manquants.iter().all(|(p, _)| miens.contains(p));
+            // Des points tout frais, mais une seule fois par partie classée : les appels de la source sont comptés
+            let frais = manquants.iter().all(|(p, _)| miens.contains(p)) && POINTS_FRAIS.swap(false, std::sync::atomic::Ordering::SeqCst);
             let r = crate::ubisoft::stats_serveur(&serveur, &manquants, frais)?;
             let repondus = r.keys().cloned().collect();
             (r.into_iter().filter_map(|(p, s)| s.map(|s| (p, s))).collect(), repondus)
@@ -150,17 +150,50 @@ pub fn rafraichir_ubisoft(app: &AppHandle, joueurs: Vec<(String, String)>) {
     });
 }
 
-/// Après le jeu : un dernier relevé de tes points, sinon ceux de la dernière partie ne seraient vus qu'à la prochaine.
-/// Un peu plus de 4 min après, pour que tes stats gardées en cache soient périmées.
+/// Une manche classée a été jouée depuis le dernier relevé des points
+static CLASSEE_JOUEE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// La prochaine demande de tes stats passe devant la mémoire du serveur
+static POINTS_FRAIS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Après une partie ou à la sortie du jeu : un relevé de tes points, sinon ils ne seraient vus qu'à la partie suivante.
+/// Quelques minutes après, le temps qu'Ubisoft les compte.
 fn relever_points(app: &AppHandle) {
     let app = app.clone();
     let _ = thread::Builder::new().name("points".into()).spawn(move || {
         thread::sleep(Duration::from_secs(250));
         let compte = app.state::<Arc<Etat>>().rencontres.lock().unwrap().comptes().into_iter().next();
         if let Some(c) = compte {
+            use std::sync::atomic::Ordering;
+            if CLASSEE_JOUEE.swap(false, Ordering::SeqCst) {
+                POINTS_FRAIS.store(true, Ordering::SeqCst);
+                // Périmées, mais toujours affichées si la source ne répond pas
+                if let (Some(x), Some(t)) = (app.state::<Arc<Etat>>().ubisoft.lock().unwrap().get_mut(&c.profil.to_lowercase()), Instant::now().checked_sub(Duration::from_secs(300))) {
+                    x.0 = t;
+                }
+            }
             rafraichir_ubisoft(&app, vec![(c.profil, c.pseudo)]);
         }
     });
+}
+
+/// À chaque manche : relève les points quand une partie classée se termine (ou qu'une autre commence après un abandon)
+fn suivre_partie(app: &AppHandle, partie: &str, manche: &crate::replays_r6::Manche) {
+    use std::sync::atomic::Ordering;
+    static DERNIERE: Mutex<String> = Mutex::new(String::new());
+    let autre = {
+        let mut d = DERNIERE.lock().unwrap();
+        let autre = !d.is_empty() && *d != partie;
+        *d = partie.to_string();
+        autre
+    };
+    let avant = CLASSEE_JOUEE.load(Ordering::SeqCst);
+    let classee = matches!(manche.mode(), Some("flex" | "solo_duo" | "classee"));
+    if classee {
+        CLASSEE_JOUEE.store(true, Ordering::SeqCst);
+    }
+    if (classee && manche.classee_finie()) || (autre && avant) {
+        relever_points(app);
+    }
 }
 
 #[derive(Serialize, Clone)]
@@ -657,6 +690,7 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                             if let Some(v) = crate::degats_r6::vue(&flux, &manche, Some(&b)) {
                                 crate::rounds::ranger(&crate::rounds::racine(&etat.stock), &partie, manche.manche, &v, &resume_partie(&manche));
                             }
+                            suivre_partie(&app, &partie, &manche);
                             b.partie = partie;
                             rafraichir_ubisoft(&app, b.joueurs.iter().map(|j| (j.profil.clone(), j.pseudo.clone())).collect());
                             let inconnus: u32 = b.coups.iter().filter(|c| c.tireur.is_none()).map(|c| c.degats).sum();
