@@ -352,9 +352,9 @@ function afficherRang() {
   zone.innerHTML = `<span class="ac-saison">${esc(nomSaison(x.saison, x.nom))}</span>
     <button class="ac-anneau" id="ac-profil" title="${reste ? `Encore ${reste} points pour la division suivante` : 'Voir mon profil'}">
       <svg viewBox="-14 -14 148 148" aria-hidden="true"><circle cx="60" cy="60" r="70" class="hud-graduations"/><path d="M60 -4 A64 64 0 0 1 124 60 M60 124 A64 64 0 0 1 -4 60" class="hud-arcs"/><circle cx="60" cy="60" r="52" class="ac-fond"/><circle cx="60" cy="60" r="52" class="ac-valeur" pathLength="100" stroke-dasharray="${Math.round(part * 100)} 100"/></svg>
-      ${logoRang(r.rang, x.saison, 78)}</button>
-    <strong class="ac-rang-nom">${nomRang(r.rang, x.saison)}</strong>
-    <span class="discret">${r.rang ? `${r.points} points · ` : ''}${esc(c.pseudo)}</span>
+      ${logoPlace(r, x.saison, 78)}</button>
+    <strong class="ac-rang-nom">${r.rang ? `${r.points} points` : 'Non classé'}</strong>
+    <span class="discret">${esc(c.pseudo)}</span>
     ${x.solo_duo ? `<div class="choix-duree ac-files">${[['flex', 'Flex', x], ['solo_duo', 'Solo/duo', x.solo_duo]].map(([f, nom, y]) => `<button data-file="${f}"${f === file ? ' class="actif"' : ''} aria-pressed="${f === file}" title="${nomRang(y.rang, x.saison)} · ${y.points} points">${logoRang(y.rang, x.saison, 15)}${nom}</button>`).join('')}</div>` : ''}
     <div class="ac-trio"><div><b>${r.morts ? (r.kills / r.morts).toFixed(2) : '–'}</b><small>KD</small></div><div><b>${parts ? Math.round((100 * r.victoires) / parts) : '–'}<i>%</i></b><small>victoires</small></div><div><b>${parts}</b><small>parties</small></div></div>`;
 }
@@ -2215,8 +2215,12 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.79.0': [
+    { icone: 'recherche', titre: 'Les Légendes', texte: 'Division Légende : place si elle est connue, points, KD et victoires, saison par saison.' },
+    { icone: 'recherche', titre: 'La place des Champions', texte: 'Le numéro d’un Champion est écrit dans son logo, saison par saison. Les rangs se lisent à l’image, leur nom au survol.' },
+  ],
   '1.78.0': [
-    { icone: 'recherche', titre: 'La place des Champions', texte: '« Top 123 » à côté du rang : scoreboard, tracker en jeu, et chaque saison de ton profil.' },
+    { icone: 'recherche', titre: 'La place des Champions', texte: 'Première version : corrigée dans la 1.79.0.' },
   ],
   '1.77.0': [
     { icone: 'recherche', titre: 'Toutes ses saisons', texte: 'Dans le tracker en jeu : le rang, le pic, le KD et les victoires d’un joueur, saison par saison. Molette pour remonter.' },

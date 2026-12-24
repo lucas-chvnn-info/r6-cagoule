@@ -49,6 +49,9 @@ pub struct StatsUbi {
     /// Classement solo/duo (depuis Y11S4, en plus de la flex) ; absent tant que la source ne le donne pas
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub solo_duo: Option<RangFile>,
+    /// Division Légende (depuis Y11S3) : ses propres points, sa place et ses chiffres
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legende: Option<RangFile>,
     /// Nom de la saison donné par la source, pour les saisons plus récentes que cette version
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nom: Option<String>,
@@ -483,6 +486,7 @@ pub fn lire_rangs(v: &Value, out: &mut HashMap<String, StatsUbi>) {
                 classe: tableau == "ranked",
                 saison: n("/profile/season_id"),
                 solo_duo: None,
+                legende: None,
                 nom: None,
                 details: None,
             };

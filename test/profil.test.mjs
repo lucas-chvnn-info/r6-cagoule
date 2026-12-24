@@ -4,7 +4,8 @@ import { choisir, codeSaison, nomSaison, profilHtml, saisonEnCours, saisonsDe } 
 
 const x = (saison, victoires, plus = {}) => ({ saison, rang: 25, points: 3436, pic_saison: 28, kills: 40, morts: 50, victoires, defaites: 10, abandons: 0, classe: true, ...plus });
 globalThis.logoRang = () => '';
-globalThis.topChampion = (p) => (p > 0 ? `Top ${p}` : '');
+globalThis.logoPlace = () => '';
+globalThis.texteLegende = (l) => (l ? `Légende ${l.place}` : '');
 globalThis.nomRang = (id) => `rang ${id}`;
 
 test('noms et codes des saisons', () => {

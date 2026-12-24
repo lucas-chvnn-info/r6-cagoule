@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-Object.assign(globalThis, { logoRang: (r) => `[r${r}]`, nomRang: (r) => `Rang ${r}`, topChampion: (p) => (p > 0 ? `Top ${p}` : ''), icone: (o) => `[${o}]` });
+import { readFileSync } from 'node:fs';
+const vraies = new Function(`${readFileSync(new URL('../ui/rangs.js', import.meta.url), 'utf8')}; return { logoPlace, placeChampion, texteLegende };`)();
+Object.assign(globalThis, { logoRang: (r) => `[r${r}]`, nomRang: (r) => `Rang ${r}`, icone: (o) => `[${o}]`, logoPlace: vraies.logoPlace, texteLegende: vraies.texteLegende });
 const { historique, suiviHtml, tendance } = await import('../ui/suivi-jeu.js');
 
 const x = (saison, kills, morts, plus = {}) => ({ saison, rang: 20, points: 2500, pic_saison: 22, kills, morts, victoires: 6, defaites: 4, abandons: 0, classe: true, ...plus });
@@ -29,13 +31,37 @@ test('fiche : toutes les saisons, avec rang et pic', () => {
   const j = { pseudo: 'J', profil: 'P', equipe: 0, operateur: 'Ash' };
   const html = suiviHtml({ joueurs: [j], moi: 'autre', monEquipe: 0, mode: 'flex', stats: { J: x(44, 90, 100) }, saisons: { p: Array.from({ length: 12 }, (_, i) => x(43 - i, 80, 100, { rang: 15 })) }, ubiOk: true, choisi: 'J', armes: { J: [{ operateur: 'Ash', arme: 'R4-C', fois: 1, kills: 1, degats: 50 }] } });
   assert.equal(html.match(/class="sj-ligne"/g).length, 13);
-  assert.ok(html.includes('Rang 15') && html.includes('Rang 22'));
+  assert.ok(html.includes('rangs/r2/15.webp') && html.includes('rangs/r3/22.webp'));
 });
 
-test('Champion : sa place, dans le classement joué seulement', () => {
+test('Champion : une place seulement là où le jeu en donne une', () => {
+  const p = (saison, rang, place = 786) => vraies.placeChampion({ rang, place }, saison);
+  // Ranked 3.0 : Champion 1 seulement
+  assert.deepEqual([p(44, 40), p(44, 39), p(42, 38), p(44, 40, 0)], [786, 0, 0, 0]);
+  // Avant : tout Champion
+  assert.deepEqual([p(28, 36), p(41, 36), p(41, 35), p(17, 25)], [786, 786, 0, 786]);
+  // Écrite dans le logo
+  assert.ok(vraies.logoPlace({ rang: 36, place: 786 }, 28, 46).includes('>786</b>'));
+  assert.ok(vraies.logoPlace({ rang: 40, place: 62 }, 44, 46).includes('>62</b>'));
+  assert.ok(!vraies.logoPlace({ rang: 38, place: 62 }, 44, 46).includes('62'));
+});
+
+test('Champion : sa place dans le classement joué, et dans les anciennes saisons sans rang', () => {
   const j = { pseudo: 'J', profil: 'P', equipe: 0, operateur: 'Ash' };
-  const duo = { rang: 40, points: 5100, place: 0, pic_saison: 40, kills: 30, morts: 10, victoires: 5, defaites: 1, abandons: 0 };
-  const vue = (mode) => suiviHtml({ joueurs: [j], moi: 'J', monEquipe: 0, mode, stats: { J: x(44, 90, 100, { rang: 38, place: 123, solo_duo: duo }) }, saisons: {}, ubiOk: true });
-  assert.equal(vue('flex').match(/Top 123/g).length, 3);
-  assert.ok(!vue('solo_duo').includes('Top'));
+  const duo = { rang: 40, points: 5100, place: 62, pic_saison: 40, kills: 30, morts: 10, victoires: 5, defaites: 1, abandons: 0 };
+  const vue = (mode, gardees = []) => suiviHtml({ joueurs: [j], moi: 'J', monEquipe: 0, mode, stats: { J: x(44, 90, 100, { rang: 31, solo_duo: duo }) }, saisons: { p: gardees }, ubiOk: true });
+  assert.equal(vue('solo_duo').match(/>62<\/b>/g).length, 3);
+  assert.ok(!vue('flex').includes('>62</b>'));
+  const vieille = vue('flex', [x(17, 0, 0, { rang: 0, place: 32, pic_saison: 0, victoires: 0, defaites: 0 }), x(10, 0, 0, { rang: 0, pic_saison: 0, victoires: 0, defaites: 0 })]);
+  assert.ok(vieille.includes('>32</b>') && vieille.includes('ancien/25.webp'));
+  assert.equal(vieille.match(/class="sj-ligne"/g).length, 2);
+});
+
+test('Légende : à part, avec ou sans place connue', () => {
+  const j = { pseudo: 'J', profil: 'P', equipe: 0, operateur: 'Ash' };
+  const l = (place) => ({ rang: 40, points: 5440, place, pic_saison: 40, kills: 710, morts: 507, victoires: 43, defaites: 25, abandons: 0 });
+  const html = suiviHtml({ joueurs: [j], moi: 'J', monEquipe: 0, mode: 'flex', stats: { J: x(44, 90, 100, { rang: 40, place: 62, legende: l(12) }) }, saisons: { p: [x(43, 90, 100, { legende: l(0) })] }, ubiOk: true });
+  assert.equal(html.match(/Légende #12/g).length, 3);
+  assert.equal(html.match(/class="sj-ligne sous"/g).length, 2);
+  assert.ok(html.includes('1.40') && html.includes('5440 points'));
 });

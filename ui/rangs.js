@@ -17,9 +17,25 @@ function nomRang(id, saison = 0) {
   return `${PALIERS[Math.min(7, Math.floor((id - 1) / 5))]} ${5 - ((id - 1) % 5)}`;
 }
 
-// Place dans le classement des Champions : « Top 123 », vide si elle n'est pas connue
-function topChampion(place) {
-  return place > 0 ? `<b class="top" title="Place dans le classement des Champions">Top ${place.toLocaleString('fr-CH')}</b>` : '';
+// Place dans le classement des Champions. Depuis le Ranked 3.0 (saison 42), seul Champion 1 en a une ; avant, tout
+// Champion pouvait en avoir une, écrite sur son logo. Vérifié sur les vraies saisons d'un joueur pro.
+function placeChampion(r, saison) {
+  if (!(r?.place > 0)) return 0;
+  const champion = saison >= SAISON_RANKED_3 ? r.rang === 40 : saison >= 28 ? r.rang === 36 : r.rang === 25;
+  return champion ? r.place : 0;
+}
+
+// Division Légende : « Légende #12 », ou « Légende » si la place n'est pas connue ; vide pour les autres
+function texteLegende(l) {
+  return l ? `<b class="legende" title="Division Légende : ${l.points} points">Légende${l.place > 0 ? ` #${l.place.toLocaleString('fr-CH')}` : ''}</b>` : '';
+}
+
+// Logo d'un classement : le numéro d'un Champion prend la place de l'étoile, dans l'image
+function logoPlace(r, saison, taille = 22) {
+  const p = placeChampion(r, saison);
+  if (!p) return logoRang(r.rang, saison, taille);
+  const police = Math.max(9, Math.round(taille * (p > 999 ? 0.34 : 0.42)));
+  return `<span class="logo-place${saison >= SAISON_RANKED_3 ? ' r3' : ''}" title="${nomRang(r.rang, saison)} · n° ${p} du classement">${logoRang(r.rang, saison, taille).replace(/ title="[^"]*"/, '')}<b style="font-size:${police}px">${p}</b></span>`;
 }
 
 // Logo d'un rang ; `taille` = largeur visée en pixels (la hauteur suit)

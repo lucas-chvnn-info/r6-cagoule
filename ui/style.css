@@ -1408,4 +1408,5 @@ button.r6-saison { cursor: pointer; } button.r6-saison:hover:not(:disabled) { ba
 .vr-absente { margin: auto; color: var(--discret); }
 .r6-video { padding: 5px 9px; } .r6-video svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; vertical-align: middle; }
 
-.top { color: #ff6b9d; font-weight: 700; white-space: nowrap; } .pr-points .top { color: #ff6b9d; } .r6-rang .top { font-size: 12.5px; }
+.logo-place { position: relative; display: inline-block; line-height: 0; } .logo-place b { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: 42%; padding: 0 1px; box-sizing: border-box; background: #000; color: #fff; text-align: center; line-height: 1.35; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; } .logo-place.r3 b { background: #4a0b2a; }
+.legende { color: #f5d36c; font-weight: 700; white-space: nowrap; }

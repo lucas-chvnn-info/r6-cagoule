@@ -469,9 +469,10 @@ fn r6_saisons(app: AppHandle, profil: String) -> Vec<ubisoft::StatsUbi> {
                 std::collections::btree_map::Entry::Occupied(mut e) => {
                     let a = e.get_mut();
                     if s.victoires + s.defaites >= a.victoires + a.defaites {
-                        let duo = a.solo_duo.take();
+                        let (duo, legende) = (a.solo_duo.take(), a.legende.take());
                         *a = s;
                         a.solo_duo = a.solo_duo.take().or(duo);
+                        a.legende = a.legende.take().or(legende);
                     }
                 }
             }
