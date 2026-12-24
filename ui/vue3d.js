@@ -4,14 +4,15 @@
 import { programmeGl } from './gl.js';
 import { creerCarte, adoucir, contour } from './carte3d.js';
 import { decorColle } from './calage.js';
-import { operateur, couche, armeEnMain, VITRE } from './corps3d.js';
+import { operateur, couche, armeEnMain, pistoletEnMain, VITRE, HAUSSE } from './corps3d.js';
+import { armeA, ballesA } from './arme.js';
 import { ambianceDe, TON } from './ambiances.js';
 import { vieA } from './vie.js';
 import { creerFinesse } from './finesse.js';
 import { impactsDe } from './tirs.js';
 import { DUREE, dessinerEffet, dessinerExplosion, dessinerFumee, effetsDe, etaler, explosionsDe, fumeesDe, volutes } from './explosions.js';
 import { interceptee, placeVol, trainee } from './vols.js';
-import { regardAt, regardLu, tirsRecents, tangage, viser, ciblesDe, OEIL, COUCHE } from './yeux.js';
+import { regardAt, regardLu, tirsRecents, tangage, viser, ciblesDe, OEIL, COUCHE, PENCHE, BASCULE, BASCULE_ARME } from './yeux.js';
 
 const escV = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 /** Nom de fichier d'une map dans cartes/ */
@@ -33,9 +34,10 @@ export const perspective = (fov, aspect, pres, loin) => {
 export const norme = (v) => { const n = Math.hypot(...v) || 1; return v.map((x) => x / n); };
 export const croix = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const point = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const regarder = (oeil, cible) => {
+export const regarder = (oeil, cible, roulis = 0) => {
   const z = norme([oeil[0] - cible[0], oeil[1] - cible[1], oeil[2] - cible[2]]);
-  const x = norme(croix([0, 0, 1], z)), y = croix(z, x);
+  const d = norme(croix([0, 0, 1], z)), h = croix(z, d), c = Math.cos(roulis), s = Math.sin(roulis);
+  const x = d.map((v, i) => v * c - h[i] * s), y = h.map((v, i) => v * c + d[i] * s);
   return new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -point(x, oeil), -point(y, oeil), -point(z, oeil), 1]);
 };
 
@@ -160,13 +162,14 @@ const FS_MUR = `#version 300 es
 precision highp float; in float k; uniform vec3 c; uniform float a; out vec4 o;
 void main(){ o = vec4(c, a * (.75 - .68 * k + .5 * smoothstep(.95, 1., k))); }`;
 const VS_OBJ = `#version 300 es
-in vec3 p; in vec3 n; uniform mat4 vp; uniform vec4 pos; uniform float t; uniform vec2 marche; uniform vec2 arme; uniform vec2 pose; out vec3 nn; out float mat; out vec3 lp; out vec3 w;
+in vec3 p; in vec3 n; uniform mat4 vp; uniform vec4 pos; uniform float t; uniform vec2 marche; uniform vec2 arme; uniform vec3 pose; out vec3 nn; out float mat; out vec3 lp; out vec3 w;
 // Marche : les jambes se balancent depuis la hanche, le pied qui avance se lève
 void main(){ float c = cos(pos.w), s = sin(pos.w); mat2 r = mat2(c, s, -s, c); nn = vec3(r * n.xy, n.z); mat = length(n); lp = p; vec3 q = p;
  float j = clamp((.92 - p.z) / .92, 0., 1.) * marche.y, f = marche.x + (p.y > 0. ? 0. : 3.14159); q.x += sin(f) * j; q.z += max(0., cos(f)) * j * .35;
  // Arme : baissée tant que le joueur ne vise pas (arme.y), puis tout le buste suit son regard vertical (arme.x)
  float b = arme.y * smoothstep(.08, .3, p.x) * step(1.1, p.z); q.xz = vec2(.05, 1.4) + mat2(cos(b), -sin(b), sin(b), cos(b)) * (q.xz - vec2(.05, 1.4));
  float h = arme.x * smoothstep(1.02, 1.25, p.z); q.xz = vec2(0., 1.25) + mat2(cos(h), sin(h), -sin(h), cos(h)) * (q.xz - vec2(0., 1.25));
+ q.y -= pose.z * .22 * smoothstep(.85, 1.6, p.z);
  // Accroupi : les jambes se plient, le buste descend ; couché : à plat ventre, l'arme devant lui
  float cu = clamp(p.z / .92, 0., 1.); q.z -= pose.x * .3 * cu; q.x += pose.x * sin(cu * 3.14159) * .2 * (p.y > 0. ? 1. : .35);
  float av = smoothstep(.12, .34, p.x) * step(1., p.z); vec3 ventre = mix(vec3(p.z - 1.45, p.y * 1.1, .2 - p.x * .55 + max(0., p.z - 1.45) * .8), vec3(p.x + .1, p.y, p.z - 1.02), av); q = mix(q, ventre, pose.y);
@@ -258,7 +261,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
   const carre = tableau(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), [[pSol.a('p'), 2]]);
   const debout = operateur(), objet = (f) => tableau(f, [[pObj.a('p'), 3], [pObj.a('n'), 3]]);
   const gPion = objet(debout), gTombe = objet(couche(debout));
-  let gArme = null;
+  let gArme = null, gPistolet = null;
   const gLosange = tableau(losange(), [[pObj.a('p'), 3], [pObj.a('n'), 3]]);
   const libre = tableau(null, [[pLibre.a('p'), 3], [pLibre.a('c'), 4]]);
 
@@ -383,7 +386,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     e.tete = [0, 0];
     e.vue = null;
     e.cibles = j ? ciblesDe(vue, pseudo, etatJoueur) : [];
-    if (j) { e.suivi = pseudo; gArme ||= objet(armeEnMain()); }
+    if (j) { e.suivi = pseudo; gArme ||= objet(armeEnMain()); gPistolet ||= objet(pistoletEnMain()); }
     else if (avant) { e.suivi = avant; e.vDist = 38; const s = etatJoueur(joueurs.find((x) => x.pseudo === avant).p, e.t * 10); if (s) { e.cible = [s.x / 10, s.y / 10, s.z / 10]; e.dist = 24; } }
     boite.classList.toggle('v3-yeux', !!j);
     boite.dispatchEvent(new CustomEvent('yeux', { detail: e.yeux }));
@@ -486,13 +489,13 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     const iYeux = e.yeux ? joueurs.findIndex((j) => j.pseudo === e.yeux) : -1, sY = etats[iYeux]?.x != null ? etats[iYeux] : null;
     let vueYeux = null;
     if (sY) {
-      const jy = joueurs[iYeux], fin = Math.min(e.t, jy.mort), lu = aTerre(regardLu(jy.r, fin), jy.pv, fin), g = lu ? lu.a : regardAt(jy.p, fin * 10, etatJoueur), v = e.vue, but = { x: sY.x / 10, y: sY.y / 10, z: leve(sY.z / 10), a: g == null ? v?.a ?? 0 : viser(e.cibles, fin, g, lu ? 0.08 : 0.35), p: lu ? lu.p : tangage(e.cibles, fin), vise: lu && !sY.mort ? lu.vise : 0, bas: lu ? lu.bas : 0, k: sY.mort ? 1 : 0 };
+      const jy = joueurs[iYeux], fin = Math.min(e.t, jy.mort), lu = aTerre(regardLu(jy.r, fin), jy.pv, fin), g = lu ? lu.a : regardAt(jy.p, fin * 10, etatJoueur), v = e.vue, but = { x: sY.x / 10, y: sY.y / 10, z: leve(sY.z / 10), a: g == null ? v?.a ?? 0 : viser(e.cibles, fin, g, lu ? 0.08 : 0.35), p: lu ? lu.p : tangage(e.cibles, fin), vise: lu && !sY.mort ? lu.vise : 0, bas: lu ? lu.bas : 0, penche: lu && !sY.mort ? lu.penche * (1 - lu.couche) : 0, k: sY.mort ? 1 : 0 };
       if (vraie) [but.x, but.y] = vraie.place(but.x, but.y, etageDe(sY.z / 10));
       // Saut dans le temps ou premier affichage : la caméra y est tout de suite
       if (!v || Math.hypot(but.x - v.x, but.y - v.y) > 4 || !e.joue) e.vue = { ...but, pas: v?.pas || 0, v: 0 };
       else {
         const m = 1 - Math.exp(-dt * 14 * Math.max(1, e.vitesse)), d = Math.hypot(but.x - v.x, but.y - v.y) * m;
-        for (const c of ['x', 'y', 'z', 'p', 'vise', 'bas']) v[c] += (but[c] - v[c]) * m;
+        for (const c of ['x', 'y', 'z', 'p', 'vise', 'bas', 'penche']) v[c] += (but[c] - v[c]) * m;
         v.a += Math.atan2(Math.sin(but.a - v.a), Math.cos(but.a - v.a)) * m;
         v.k += (but.k - v.k) * (1 - Math.exp(-dt * 2.2));
         v.pas += d * 2.1; // balancement des pas
@@ -500,13 +503,13 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       }
       if (!doigts.size && (e.tete[0] || e.tete[1])) { const r = Math.exp(-dt * 3); e.tete = Math.hypot(...e.tete) < 0.004 ? [0, 0] : e.tete.map((x) => x * r); encore = true; }
       const w = e.vue, a = w.a + e.tete[0], p = Math.max(-1.4, Math.min(1.4, w.p + e.tete[1] - w.k * 0.75)), marche = Math.min(1, w.v / 3) * (1 - w.k), recul = w.k * 3.2;
-      const o = [w.x - Math.cos(a) * recul, w.y - Math.sin(a) * recul, w.z + OEIL - w.bas + Math.sin(w.pas * 2) * 0.022 * marche + w.k * 1.1];
-      vueYeux = { o, a, p, marche: marche * (1 - w.vise * 0.6), pas: w.pas, k: w.k, vise: w.vise, sol: w.z, haut: null };
+      const cote = w.penche * PENCHE, o = [w.x - Math.cos(a) * recul + Math.sin(a) * cote, w.y - Math.sin(a) * recul - Math.cos(a) * cote, w.z + OEIL - w.bas + Math.sin(w.pas * 2) * 0.022 * marche + w.k * 1.1];
+      vueYeux = { o, a, p, marche: marche * (1 - w.vise * 0.6), pas: w.pas, k: w.k, vise: w.vise, penche: w.penche, sol: w.z, haut: null };
     }
     const cp = Math.cos(e.pente), oeil = vueYeux ? vueYeux.o : [e.cible[0] + Math.cos(e.tour) * cp * e.dist, e.cible[1] + Math.sin(e.tour) * cp * e.dist, e.cible[2] + Math.sin(e.pente) * e.dist];
     const champ = e.fov * (1 - 0.2 * (vueYeux?.vise || 0)); // l'arme épaulée resserre la vue, comme dans le jeu
     const vp = vueYeux
-      ? mul(perspective(champ, L / H, 0.06, 400), regarder(oeil, [oeil[0] + Math.cos(vueYeux.a) * Math.cos(vueYeux.p), oeil[1] + Math.sin(vueYeux.a) * Math.cos(vueYeux.p), oeil[2] + Math.sin(vueYeux.p)]))
+      ? mul(perspective(champ, L / H, 0.06, 400), regarder(oeil, [oeil[0] + Math.cos(vueYeux.a) * Math.cos(vueYeux.p), oeil[1] + Math.sin(vueYeux.a) * Math.cos(vueYeux.p), oeil[2] + Math.sin(vueYeux.p)], vueYeux.penche * BASCULE))
       : mul(perspective(0.75, L / H, 0.5, 600), regarder(oeil, e.cible));
     const ecran = (x, y, z) => { const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]; return w < (vueYeux ? 0.3 : 0.1) ? null : [((vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w + 1) * 0.5 * L, (1 - (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w) * 0.5 * H, w]; };
 
@@ -761,7 +764,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
         gl.uniform2f(pObj.u.marche, j.phase, Math.min(0.34, vit * 0.09));
         const lu = aTerre(regardLu(j.r, e.t), j.pv, e.t);
         gl.uniform2f(pObj.u.arme, lu ? lu.p : 0, lu ? 0.55 * (1 - lu.vise) * (1 - lu.couche) : 0);
-        gl.uniform2f(pObj.u.pose, lu ? lu.accroupi : 0, lu ? lu.couche : 0);
+        gl.uniform3f(pObj.u.pose, lu ? lu.accroupi : 0, lu ? lu.couche : 0, lu ? lu.penche : 0);
         haut -= lu ? lu.bas : 0;
         // De loin, les pions grossissent pour rester lisibles
         gl.uniform1f(pObj.u.t, grand);
@@ -779,7 +782,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       }
       gl.uniform2f(pObj.u.marche, 0, 0);
       gl.uniform2f(pObj.u.arme, 0, 0);
-      gl.uniform2f(pObj.u.pose, 0, 0);
+      gl.uniform3f(pObj.u.pose, 0, 0, 0);
       const p = e.noms || suivi ? ecran(s.x / 10, s.y / 10, z + (s.mort ? 0.5 : haut * grand)) : null;
       if (!p || p[0] < -40 || p[0] > L + 40 || p[1] < -20 || p[1] > H + 40) return;
       j.e.hidden = false;
@@ -790,18 +793,22 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       if (surImage) j.vu = { nom: j.camp === 'moi' ? 'Toi' : j.pseudo, camp: j.camp, x: p[0], y: p[1], mort: s.mort, opacite: v < 0.5 ? 0.25 : 1 };
     });
     // L'arme du joueur, par-dessus tout, balancée par ses pas
-    if (vueYeux && vueYeux.k < 0.05) {
+    const enMain = vueYeux && armeA(joueurs[iYeux], e.t);
+    if (vueYeux && vueYeux.k < 0.05 && !(enMain?.range > 0.99)) {
       const m = vueYeux.marche, r = joueurs[iYeux].f?.length ? 1 - (tirsRecents(joueurs[iYeux].f, e.t, 0.16)[0] ?? 0.16) / 0.16 : balles.reduce((x, c) => (c.tireur === e.yeux && e.t >= c.t && e.t - c.t < 0.16 ? Math.max(x, 1 - (e.t - c.t) / 0.16) : x), 0);
+      // Rangée ou sortie : l'arme passe sous l'écran ; rechargement : elle s'abaisse et bascule
+      const petit = enMain?.dessin === 3, plein = enMain ? ballesA(joueurs[iYeux], petit ? 1 : 0, e.t)?.recharge || 0 : 0, geste = Math.min(1, Math.sin(plein * Math.PI) * 1.6), bas = (enMain?.range || 0) * 0.4 + geste * 0.045;
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.uniform1f(pObj.u.tenue, 2);
-      gl.uniformMatrix4fv(pObj.u.vp, false, mul(perspective(0.95, L / H, 0.02, 5), regarder([0, 0, 0], [1, 0, 0])));
+      gl.uniformMatrix4fv(pObj.u.vp, false, mul(perspective(0.95, L / H, 0.02, 5), regarder([0, 0, 0], [1, 0, 0], -vueYeux.penche * BASCULE_ARME - geste * 0.4)));
       // En visée, la vitre du viseur vient devant l'œil
       const w = vueYeux.vise * vueYeux.vise * (3 - 2 * vueYeux.vise);
-      gl.uniform4f(pObj.u.pos, -r * (0.045 - 0.025 * w) - w * 0.2, Math.sin(vueYeux.pas) * 0.012 * m * (1 - w * 0.8) + w * 0.115, -Math.abs(Math.cos(vueYeux.pas)) * 0.012 * m * (1 - w * 0.8) + r * 0.008 * (1 - w) + w * (0.155 - VITRE), 0);
+      gl.uniform4f(pObj.u.pos, -r * (0.045 - 0.025 * w) - w * 0.2, Math.sin(vueYeux.pas) * 0.012 * m * (1 - w * 0.8) + w * 0.115, -Math.abs(Math.cos(vueYeux.pas)) * 0.012 * m * (1 - w * 0.8) + r * 0.008 * (1 - w) + w * (0.155 - (petit ? HAUSSE : VITRE)) - bas, 0);
       gl.uniform1f(pObj.u.t, 1);
       gl.uniform4f(pObj.u.c, ...COULEURS[joueurs[iYeux].camp].map((x, k) => x * 0.22 + [0.2, 0.21, 0.23][k]), 1);
-      gl.bindVertexArray(gArme.v);
-      gl.drawArrays(gl.TRIANGLES, 0, gArme.n);
+      const forme = petit ? gPistolet : gArme;
+      gl.bindVertexArray(forme.v);
+      gl.drawArrays(gl.TRIANGLES, 0, forme.n);
     }
     surImage?.(toile);
     if (vueYeux && Math.abs(vueYeux.k - (sY.mort ? 1 : 0)) > 0.01 && e.joue) encore = true;

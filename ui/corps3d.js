@@ -124,6 +124,31 @@ export function couche(debout) {
   return o;
 }
 
+/** Hauteur des organes de visée du pistolet, au-dessus de son axe (mètres) */
+export const HAUSSE = 0.036;
+/** Pistolet tenu à deux mains, vu à travers les yeux */
+export function pistoletEnMain() {
+  const o = [], x = 0.4, y = -0.115, z = -0.155;
+  // Culasse striée, carcasse, canon, pontet, poignée
+  boite(o, [x + 0.085, y, z + 0.014], [0.19, 0.027, 0.028], ARME);
+  for (let k = 0; k < 6; k++) boite(o, [x + 0.003 + k * 0.007, y, z + 0.014], [0.003, 0.029, 0.022], SOMBRE);
+  boite(o, [x + 0.085, y, z - 0.009], [0.165, 0.025, 0.02], SOMBRE);
+  capsule(o, [x + 0.17, y, z + 0.014], [x + 0.186, y, z + 0.014], 0.0075, 0.0075, SOMBRE, 1, 12);
+  boite(o, [x + 0.075, y, z - 0.044], [0.05, 0.009, 0.004], SOMBRE);
+  boite(o, [x + 0.1, y, z - 0.031], [0.004, 0.009, 0.028], SOMBRE);
+  capsule(o, [x + 0.028, y, z - 0.015], [x + 0.002, y, z - 0.105], 0.0165, 0.0185, SOMBRE, 1, 14);
+  for (const c of [-1, 1]) boite(o, [x + 0.002, y + c * 0.0075, z + 0.031], [0.008, 0.006, 0.01], SOMBRE);
+  boite(o, [x + 0.168, y, z + 0.031], [0.008, 0.0042, 0.01], ARME);
+  // Deux avant-bras qui se rejoignent, mains serrées sur la poignée
+  capsule(o, [0.04, -0.33, -0.42], [x - 0.055, y - 0.035, z - 0.09], 0.052, 0.035, TENUE, 1, 18);
+  capsule(o, [x - 0.055, y - 0.032, z - 0.088], [x + 0.01, y - 0.012, z - 0.045], 0.035, 0.03, GANT, 1, 16);
+  capsule(o, [0.08, 0.2, -0.44], [x - 0.03, y + 0.06, z - 0.105], 0.053, 0.035, TENUE, 1, 18);
+  capsule(o, [x - 0.03, y + 0.057, z - 0.103], [x + 0.03, y + 0.026, z - 0.062], 0.034, 0.028, GANT, 1, 16);
+  for (let k = 0; k < 4; k++) capsule(o, [x + 0.05, y + 0.028, z - 0.034 - k * 0.0195], [x + 0.046, y - 0.026, z - 0.036 - k * 0.0195], 0.0108, 0.0098, GANT, 1, 10);
+  capsule(o, [x + 0.01, y + 0.021, z - 0.012], [x + 0.07, y + 0.019, z - 0.004], 0.0098, 0.0085, GANT, 1, 10);
+  return new Float32Array(o);
+}
+
 /** Arme et avant-bras vus à travers les yeux (origine : l'œil, x devant) */
 export function armeEnMain() {
   const o = [], y = -0.115, z = -0.155;

@@ -2,6 +2,8 @@
 
 /** Hauteur des yeux d'un opérateur debout (m) */
 export const OEIL = 1.62;
+/** Penché : décalage de la tête (m), bascule de la vue et de l'arme (radians), d'après de vrais clips */
+export const PENCHE = 0.2, BASCULE = 0.21, BASCULE_ARME = 0.15;
 /** De combien les yeux descendent, accroupi puis couché : mesuré sur les tirs à la tête de vraies parties */
 export const ACCROUPI = 0.3, COUCHE = 1.15;
 
@@ -34,7 +36,7 @@ export function tangage(cibles, t) {
 
 /**
  * Regard lu dans le replay (manches rangées depuis la 1.40) à `t` secondes : { a, p } en radians, `vise` de 0 à 1.
- * `r` : suites de 4 nombres (centièmes de seconde, cap et hauteur en dixièmes de degré, tenue : 0 debout, 1 accroupi, 2 couché, + 4 arme épaulée)
+ * `r` : suites de 4 nombres (centièmes de seconde, cap et hauteur en dixièmes de degré, tenue : 0 debout, 1 accroupi, 2 couché, + 4 arme épaulée, + 8 penché à gauche, + 16 à droite)
  * `accroupi` et `couche` de 0 à 1, `bas` : de combien les yeux descendent
  */
 export function regardLu(r, t) {
@@ -47,7 +49,7 @@ export function regardLu(r, t) {
   const dt = r[j] - r[i], k = dt > 0 ? Math.max(0, Math.min(1, dt <= 30 ? (c - r[i]) / dt : 1 - (r[j] - c) / 12)) : 0;
   const tourne = ((r[j + 1] - r[i + 1] + 5400) % 3600) - 1800;
   const passe = (f) => { const x = f(r[i + 3]); return x + (f(r[j + 3]) - x) * k; }, accroupi = passe((x) => +((x & 3) === 1)), couche = passe((x) => +((x & 3) === 2));
-  return { a: (r[i + 1] + tourne * k) * rad, p: (r[i + 2] + (r[j + 2] - r[i + 2]) * k) * rad, vise: passe((x) => +!!(x & 4)), accroupi, couche, bas: accroupi * ACCROUPI + couche * COUCHE };
+  return { a: (r[i + 1] + tourne * k) * rad, p: (r[i + 2] + (r[j + 2] - r[i + 2]) * k) * rad, vise: passe((x) => +!!(x & 4)), penche: passe((x) => (x & 16 ? 1 : x & 8 ? -1 : 0)), accroupi, couche, bas: accroupi * ACCROUPI + couche * COUCHE };
 }
 
 /** Regard horizontal recentré sur la victime au moment du tir : l'écart du replay (quelques degrés) disparaît */

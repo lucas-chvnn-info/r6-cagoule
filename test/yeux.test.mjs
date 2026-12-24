@@ -52,6 +52,10 @@ test('regard lu dans le replay : passage par 0°, visée progressive, joueur imm
   // Immobile puis tourné : il regarde encore au même endroit à mi-chemin
   assert.ok(Math.abs(regardLu(r, 1).a - 0.0873) < 0.001);
   assert.ok(Math.abs(regardLu(r, 5).a - 1.658) < 0.001);
+  // Penché à gauche (8), puis à droite (16) : passe par le milieu, sans toucher à la posture
+  const q = regardLu([0, 0, 0, 9, 20, 0, 0, 21], 0.1);
+  assert.ok(q.penche === 0 && q.accroupi === 1 && q.vise === 0.5);
+  assert.equal(regardLu([0, 0, 0, 16, 20, 0, 0, 16], 0.1).penche, 1);
   assert.equal(regardLu([], 1), null);
   assert.equal(regardLu(undefined, 1), null);
 });

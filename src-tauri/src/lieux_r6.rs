@@ -385,7 +385,7 @@ mod tests {
     use crate::degats_r6::{CoupPlace, MortPlace, Vue};
 
     fn vue() -> Vue {
-        let j = |pseudo: &str, equipe, p: &[i32]| Trajet { pseudo: pseudo.into(), operateur: None, equipe, p: p.to_vec(), r: vec![], pv: vec![], f: vec![] };
+        let j = |pseudo: &str, equipe, p: &[i32]| Trajet { pseudo: pseudo.into(), operateur: None, equipe, p: p.to_vec(), r: vec![], pv: vec![], f: vec![], a: vec![], b: vec![] };
         let mort = |t: f64, tueur: &str, victime: &str| MortPlace { par: None, t, tueur: tueur.into(), victime: victime.into(), headshot: false };
         Vue {
             v: 1, map: None, manche: 1, moi: Some("moi".into()), duree: 60, gagnee: None, chrono: vec![], gadgets: vec![], effets: vec![], coups: vec![],
@@ -397,7 +397,7 @@ mod tests {
     #[test]
     fn placement_de_la_mire() {
         // Moi à l'origine, lui à 10 m sur l'axe des x, tous deux debout et immobiles
-        let j = |pseudo: &str, equipe, p: Vec<i32>, r: Vec<i32>| Trajet { pseudo: pseudo.into(), operateur: None, equipe, p, r, pv: vec![], f: vec![] };
+        let j = |pseudo: &str, equipe, p: Vec<i32>, r: Vec<i32>| Trajet { pseudo: pseudo.into(), operateur: None, equipe, p, r, pv: vec![], f: vec![], a: vec![], b: vec![] };
         let moi = j("moi", 0, vec![90, 1, 0, 0, 0, 110, 1, 0, 0, 0], vec![900, 3550, 0, 0, 920, 50, 0, 4, 1050, 0, 0, 4]);
         let lui = j("lui", 1, vec![90, 101, 0, 0, 180, 110, 101, 0, 0, 180], vec![900, 1800, 0, 0]);
         // 5° à droite, puis 5° à gauche : le regard passe par 0° sans faire le tour
@@ -467,7 +467,7 @@ mod tests {
     fn regard_de_la_victime() {
         // Je suis à l'ouest et je regarde l'est (0°) ; lui aussi : il me tourne le dos
         let mut v = vue();
-        v.joueurs = vec![Trajet { pseudo: "moi".into(), operateur: None, equipe: 0, p: vec![90, 10, 10, 0, 0], r: vec![], pv: vec![], f: vec![] }, Trajet { pseudo: "lui".into(), operateur: None, equipe: 1, p: vec![90, 110, 10, 0, 0], r: vec![], pv: vec![], f: vec![] }];
+        v.joueurs = vec![Trajet { pseudo: "moi".into(), operateur: None, equipe: 0, p: vec![90, 10, 10, 0, 0], r: vec![], pv: vec![], f: vec![], a: vec![], b: vec![] }, Trajet { pseudo: "lui".into(), operateur: None, equipe: 1, p: vec![90, 110, 10, 0, 0], r: vec![], pv: vec![], f: vec![], a: vec![], b: vec![] }];
         v.morts.truncate(1);
         assert_eq!(lieux(&v)[0].angle, Some(180));
         v.joueurs[1].p[4] = 225;
@@ -496,7 +496,7 @@ mod tests {
 
     #[test]
     fn faits_de_la_manche() {
-        let j = |pseudo: &str, equipe| Trajet { pseudo: pseudo.into(), operateur: None, equipe, p: vec![], r: vec![], pv: vec![], f: vec![] };
+        let j = |pseudo: &str, equipe| Trajet { pseudo: pseudo.into(), operateur: None, equipe, p: vec![], r: vec![], pv: vec![], f: vec![], a: vec![], b: vec![] };
         let mort = |t: f64, tueur: &str, victime: &str| MortPlace { par: None, t, tueur: tueur.into(), victime: victime.into(), headshot: false };
         let v = |morts| Vue { joueurs: vec![j("moi", 0), j("ami", 0), j("x", 1), j("y", 1), j("z", 1)], morts, gagnee: Some(true), ..vue() };
         // y tue ami, je le venge et je finis seul contre trois

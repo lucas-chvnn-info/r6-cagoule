@@ -1,6 +1,7 @@
 // Revoir une manche en 3D : plein écran façon spectateur (joueurs des deux camps, chrono, barre de temps, étages)
 import { vieA } from './vie.js';
 import { hudHtml, majHud, nomEtage } from './hud3d.js';
+import { armeA } from './arme.js';
 import { creerVue3d, chargerPlan, chronoA, debutAction, etatJoueur, poses } from './vue3d.js';
 import { explosionsDe } from './explosions.js';
 import { creerSon, oreilleDe } from './son3d.js';
@@ -279,7 +280,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     $('.rv-degats').style.opacity = mort ? 0.55 : coup((c) => c.victime === n, 0.8) * 0.9;
     $('.rv-mire').style.opacity = mort ? 0 : '';
     const v3 = etat.vue3d, r = v3.regard;
-    $('.rv-mire').classList.toggle('vise', !!r && r.vise > 0.6);
+    $('.rv-mire').classList.toggle('vise', !!r && r.vise > 0.6 && ![0, 1, 3, 4].includes(armeA(v.joueurs.find((j) => j.pseudo === n), t)?.main));
     majHud($('.hd'), {
       vue: v, pseudo: n, t, regard: r, camp: campDe, etage: r && etat.rdc != null ? nomEtage(r.etage, etat.rdc) : '',
       allies: v.joueurs.filter((j) => j.pseudo !== n && (campDe(j.pseudo) === 'ennemi') === (campDe(n) === 'ennemi') && !v.morts.some((m) => m.victime === j.pseudo && m.t <= t)).map((j) => etatJoueur(j.p, t * 10)).filter((s) => s && (s.x || s.y)).map((s) => [s.x / 10, s.y / 10]),

@@ -894,6 +894,8 @@ struct Tenue {
     tangage: Option<f32>,
     vise: bool,
     posture: u8,
+    /// Penché : -1 à gauche, 1 à droite (champ à 124 octets avant l'ancre : 0, -90 ou 90 degrés)
+    penche: i8,
 }
 
 const ANCRE_TENUE: &[u8] = &[0x8F, 0xC2, 0xF5, 0x3D];
@@ -920,7 +922,13 @@ fn tenue(paquet: &[u8]) -> Option<Tenue> {
         Some(k) if k == CLE_POSTURE => u32_a(paquet, i - 244).filter(|x| *x <= 2).unwrap_or(0) as u8,
         _ => 0,
     };
-    Some(Tenue { tangage: tangage.filter(|a| a.abs() <= 80.0), vise, posture })
+    // Vérifié sur 369 coups au but : le tir part 15 cm à droite à 90, 24 cm à gauche à -90
+    let penche = match i.checked_sub(124).and_then(|k| f32_a(paquet, k)) {
+        Some(90.0) => 1,
+        Some(-90.0) => -1,
+        _ => 0,
+    };
+    Some(Tenue { tangage: tangage.filter(|a| a.abs() <= 80.0), vise, posture, penche })
 }
 
 struct Trace {
@@ -1309,12 +1317,18 @@ pub struct Trajet {
     pub equipe: u8,
     pub p: Vec<i32>,
     /// Regard, plus fin que `p` : 4 nombres par point (centièmes de seconde, cap et angle vertical en dixièmes de degré,
-    /// tenue : 0 debout, 1 accroupi, 2 couché, + 4 arme épaulée)
+    /// tenue : 0 debout, 1 accroupi, 2 couché, + 4 arme épaulée, + 8 penché à gauche, + 16 à droite)
     pub r: Vec<i32>,
     /// Vie : 3 nombres par changement (centièmes de seconde, PV, 1 = à terre), le premier point donne les PV de départ
     pub pv: Vec<i32>,
     /// Tous ses tirs, qu'ils touchent ou non : 2 nombres par tir (centièmes de seconde, arme : 0 principale, 1 secondaire)
     pub f: Vec<i32>,
+    /// Ce qu'il a en main : 2 nombres par changement (centièmes de seconde, 0 rien, 2 principale, 3 secondaire, 1 et 4 gadgets)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub a: Vec<i32>,
+    /// Ses balles : 5 nombres par changement (centièmes de seconde, arme, chargeur, réserve, 1 = il recharge)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub b: Vec<i32>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -1405,7 +1419,7 @@ pub struct Vue {
 }
 
 /// À augmenter quand la vue change : les manches gardées dans une version d'avant sont relues si le replay est encore là
-pub const VERSION_VUE: u8 = 11;
+pub const VERSION_VUE: u8 = 12;
 
 /// Objets créés par le jeu quand un gadget fait effet : modèle, gadget, durée habituelle (mesurée sur 225 manches) et rayon où chercher son volume
 const EFFETS: [(u64, &str, f64, f32); 4] =
@@ -1459,41 +1473,185 @@ const UN: [u8; 4] = [0, 0, 0x80, 0x3F];
 /// Munitions totales d'une arme (chargeur et réserve) : une de moins par tir
 const MUNITIONS: [u8; 4] = [0x40, 0x0A, 0xC8, 0x29];
 
+/// Balles restantes dans le chargeur, et rechargement en cours (0 ou 1)
+const CHARGEUR: [u8; 4] = [0x77, 0xCA, 0x96, 0xDE];
+const RECHARGE: [u8; 4] = [0xDD, 0x26, 0x3E, 0x65];
+/// Inventaire d'un joueur : arme en main (2 principale, 3 secondaire, 0 mains prises) et emplacement choisi (1 et 4 : gadgets)
+const EN_MAIN: [u8; 4] = [0x66, 0xAC, 0x77, 0x24];
+const CHOISI: [u8; 4] = [0x6F, 0xD5, 0x28, 0xEB];
+
+/// État d'une arme à un tick : balles en tout, dans le chargeur, rechargement
+type Balles = (u32, u32, u32, bool);
+
 /// Armes d'un joueur, principale puis secondaire : ticks des tirs de chacune
+#[derive(Default)]
 struct Armes {
     tirs: Vec<Vec<u32>>,
+    /// Place de chaque arme dans le fichier, et ses balles au fil du temps
+    places: Vec<usize>,
+    balles: Vec<Vec<Balles>>,
+    /// Ce que le joueur a en main au fil du temps, quand son inventaire est reconnu
+    mains: Vec<(u32, u8)>,
+}
+
+impl Armes {
+    /// Principale et secondaire d'un opérateur, rangées à 288, 305 ou 320 octets l'une de l'autre
+    fn paire(&self) -> bool {
+        self.places.len() == 2 && (286..=330).contains(&(self.places[1] - self.places[0]))
+    }
+
+    /// Tirs faits avec l'arme que cet inventaire dit en main, et tirs en tout
+    fn accord(&self, inv: &Inventaire) -> (usize, usize) {
+        let tirs = || self.tirs.iter().enumerate().flat_map(|(k, l)| l.iter().map(move |t| (k as u8 + 2, *t)));
+        (tirs().filter(|(k, t)| valeur_a(&inv.main, *t) == Some(*k)).count(), tirs().count())
+    }
+}
+
+#[derive(Default)]
+struct Inventaire {
+    place: usize,
+    main: Vec<(u32, u8)>,
+    choisi: Vec<(u32, u8)>,
+}
+
+fn valeur_a(l: &[(u32, u8)], t: u32) -> Option<u8> {
+    l.partition_point(|x| x.0 <= t).checked_sub(1).map(|i| l[i].1)
+}
+
+impl Inventaire {
+    /// L'arme en main ; mains prises : le gadget choisi, sinon rien
+    fn mains(&self) -> Vec<(u32, u8)> {
+        let mut ticks: Vec<u32> = self.main.iter().chain(&self.choisi).map(|x| x.0).collect();
+        ticks.sort_unstable();
+        ticks.dedup();
+        let mut out: Vec<(u32, u8)> = Vec::new();
+        for t in ticks {
+            let v = match (valeur_a(&self.main, t).unwrap_or(0), valeur_a(&self.choisi, t).unwrap_or(0)) {
+                (m @ (2 | 3), _) => m,
+                (_, c @ (1 | 4)) => c,
+                _ => 0,
+            };
+            if out.last().is_none_or(|x| x.1 != v) {
+                out.push((t, v));
+            }
+        }
+        out
+    }
+}
+
+/// Relie chaque inventaire à ses armes. Écrit en même temps qu'elles, il les suit de 440 à 1 200 octets. Créé pendant la
+/// préparation (attaque), il les précède : elles arrivent plus tard, dans le même ordre que les inventaires, et le
+/// meilleur accord avec les tirs les relie.
+fn relier(groupes: &mut [Armes], inventaires: &[Inventaire], places: &[usize]) {
+    let mut libres: Vec<&Inventaire> = Vec::new();
+    for inv in inventaires {
+        let seul = !places.iter().any(|p| *p < inv.place && inv.place - p < 400);
+        let voisin = groupes.iter().rposition(|g| g.paire() && inv.place > g.places[1]).filter(|&k| {
+            let (loin, (ok, n)) = (inv.place - groupes[k].places[1], groupes[k].accord(inv));
+            seul && groupes[k].mains.is_empty() && ok * 10 >= n * 9 && (440..if n > 0 { 1200 } else { 800 }).contains(&loin)
+        });
+        match voisin {
+            Some(k) => groupes[k].mains = inv.mains(),
+            None => libres.push(inv),
+        }
+    }
+    let tard: Vec<usize> = (0..groupes.len()).filter(|&k| groupes[k].paire() && groupes[k].mains.is_empty()).collect();
+    // notes[i][j] : meilleure note avec les i premiers inventaires et les j premiers groupes
+    let accord = |i: usize, j: usize| {
+        let g = &groupes[tard[j]];
+        let (ok, n) = g.accord(libres[i]);
+        if g.places[0] < libres[i].place { -1 } else { ok as i32 - 5 * (n - ok) as i32 }
+    };
+    let mut notes = vec![vec![0i32; tard.len() + 1]; libres.len() + 1];
+    for i in 1..=libres.len() {
+        for j in 1..=tard.len() {
+            notes[i][j] = notes[i - 1][j].max(notes[i][j - 1]).max(notes[i - 1][j - 1] + accord(i - 1, j - 1));
+        }
+    }
+    let (mut i, mut j, mut paires) = (libres.len(), tard.len(), Vec::new());
+    while i > 0 && j > 0 {
+        if notes[i][j] == notes[i - 1][j] {
+            i -= 1;
+        } else if notes[i][j] == notes[i][j - 1] {
+            j -= 1;
+        } else {
+            (i, j) = (i - 1, j - 1);
+            paires.push((tard[j], i));
+        }
+    }
+    for (k, i) in paires {
+        groupes[k].mains = libres[i].mains();
+    }
+}
+
+/// Une arme lue dans le fichier : place de sa première mention, ticks des tirs, balles au fil du temps
+#[derive(Default)]
+struct Arme {
+    place: usize,
+    tirs: Vec<u32>,
+    balles: Vec<Balles>,
 }
 
 /// Toutes les armes du replay, regroupées par porteur : la secondaire est rangée juste derrière la principale
 fn armes(f: &Flux) -> Vec<Armes> {
     let b = f.b;
     let debut = f.sections.get(1).map_or(f.debut, |s| s.0);
-    // Objet → (place de sa première mention, munitions, ticks des tirs)
-    let mut objets: HashMap<u32, (usize, u32, Vec<u32>)> = HashMap::new();
+    let mut objets: HashMap<u32, Arme> = HashMap::new();
+    let mut inventaires: HashMap<u32, Inventaire> = HashMap::new();
     for (i, obj) in enregistrements(b, debut, b.len()) {
         let Some(t) = f.tick(i) else { continue };
         for (champ, v) in champs_objet(b, i) {
-            if champ != MUNITIONS {
-                continue;
+            match champ {
+                EN_MAIN | CHOISI => {
+                    let o = inventaires.entry(obj).or_insert(Inventaire { place: i, ..Default::default() });
+                    if champ == EN_MAIN { &mut o.main } else { &mut o.choisi }.push((t, v.min(9) as u8));
+                }
+                MUNITIONS | CHARGEUR | RECHARGE => {
+                    let o = objets.entry(obj).or_insert(Arme { place: i, ..Default::default() });
+                    let avant = o.balles.last().copied();
+                    let mut n = avant.unwrap_or((t, u32::MAX, 0, false));
+                    n.0 = t;
+                    match champ {
+                        MUNITIONS => {
+                            // Plus de 3 d'un coup : ce n'est pas un tir (arme changée, munitions rendues)
+                            if n.1 != u32::MAX && v < n.1 && n.1 - v <= 3 {
+                                o.tirs.extend(std::iter::repeat_n(t, (n.1 - v) as usize));
+                            }
+                            n.1 = v;
+                        }
+                        CHARGEUR => n.2 = v,
+                        _ => n.3 = v == 1,
+                    }
+                    match o.balles.last_mut() {
+                        Some(x) if x.0 == t => *x = n,
+                        _ if avant.is_some_and(|x| (x.1, x.2, x.3) == (n.1, n.2, n.3)) => {}
+                        _ => o.balles.push(n),
+                    }
+                }
+                _ => {}
             }
-            let o = objets.entry(obj).or_insert((i, v, vec![]));
-            // Plus de 3 d'un coup : ce n'est pas un tir (arme changée, munitions rendues)
-            if v < o.1 && o.1 - v <= 3 {
-                o.2.extend(std::iter::repeat_n(t, (o.1 - v) as usize));
-            }
-            o.1 = v;
         }
     }
-    let mut l: Vec<(usize, Vec<u32>)> = objets.into_values().map(|o| (o.0, o.2)).collect();
-    l.sort_by_key(|x| x.0);
-    let (mut out, mut avant): (Vec<Armes>, usize) = (vec![], 0);
-    for (place, tirs) in l {
+    // Un objet sans munitions n'est pas une arme (même champ « rechargement » ailleurs)
+    let mut l: Vec<Arme> = objets.into_values().filter(|a| a.balles.iter().any(|x| x.1 != u32::MAX)).collect();
+    l.sort_by_key(|x| x.place);
+    let places: Vec<usize> = l.iter().map(|x| x.place).collect();
+    let mut out: Vec<Armes> = vec![];
+    let jumelles = |i: usize| places.get(i + 1).is_some_and(|p| (286..=330).contains(&(p - places[i])));
+    for (i, a) in l.into_iter().enumerate() {
         match out.last_mut() {
-            Some(a) if place - avant < 400 && a.tirs.len() < 2 => a.tirs.push(tirs),
-            _ => out.push(Armes { tirs: vec![tirs] }),
+            // Un gadget à munitions rangé juste avant la principale ne prend pas la place de la secondaire
+            Some(g) if g.tirs.len() < 2 && a.place - g.places[g.places.len() - 1] < 400 && (jumelles(i - 1) || !jumelles(i)) => {
+                g.tirs.push(a.tirs);
+                g.places.push(a.place);
+                g.balles.push(a.balles);
+            }
+            _ => out.push(Armes { tirs: vec![a.tirs], places: vec![a.place], balles: vec![a.balles], mains: vec![] }),
         }
-        avant = place;
     }
+    let mut inventaires: Vec<Inventaire> = inventaires.into_values().collect();
+    inventaires.sort_by_key(|x| x.place);
+    relier(&mut out, &inventaires, &places);
     out.retain(|a| a.tirs.iter().any(|t| !t.is_empty()));
     out
 }
@@ -1551,8 +1709,19 @@ fn repartir(notes: &[Vec<f64>]) -> Vec<Option<usize>> {
     etats.into_values().max_by(|a, b| a.0.total_cmp(&b.0)).map(|x| x.1).unwrap_or_default()
 }
 
+/// Ce qu'un joueur fait de ses armes
+#[derive(Default)]
+struct Feu {
+    /// (tick, arme : 0 principale, 1 secondaire)
+    tirs: Vec<(u32, u8)>,
+    /// (tick, 0 rien, 2 principale, 3 secondaire, 1 et 4 gadgets)
+    mains: Vec<(u32, u8)>,
+    /// (arme, balles à un tick)
+    balles: Vec<(u8, Balles)>,
+}
+
 /// Tous les tirs de chaque joueur, qu'ils touchent ou non : (tick, arme : 0 principale, 1 secondaire)
-fn tirs_des_joueurs(f: &Flux, tr: &HashMap<u32, Trace>, acteurs: &[Acteur], vies: &HashMap<String, Vie>, coups: &[Coup]) -> HashMap<String, Vec<(u32, u8)>> {
+fn tirs_des_joueurs(f: &Flux, tr: &HashMap<u32, Trace>, acteurs: &[Acteur], vies: &HashMap<String, Vie>, coups: &[Coup]) -> HashMap<String, Feu> {
     let groupes = armes(f);
     let porteurs: Vec<Porteur> = acteurs
         .iter()
@@ -1568,13 +1737,18 @@ fn tirs_des_joueurs(f: &Flux, tr: &HashMap<u32, Trace>, acteurs: &[Acteur], vies
         l
     };
     let notes: Vec<Vec<f64>> = groupes.iter().map(|g| (melange(g), g)).map(|(t, _)| porteurs.iter().map(|j| note_porteur(f, &t, j)).collect()).collect();
-    let mut out: HashMap<String, Vec<(u32, u8)>> = HashMap::new();
+    let mut out: HashMap<String, Feu> = HashMap::new();
     for (g, j) in groupes.iter().zip(repartir(&notes)) {
         let Some(j) = j else { continue };
-        let l = out.entry(acteurs[j].pseudo.clone()).or_default();
-        let deja = !l.is_empty();
-        l.extend(g.tirs.iter().enumerate().flat_map(|(k, t)| t.iter().map(move |t| (*t, (k > 0 || deja) as u8))));
-        l.sort_unstable();
+        let x = out.entry(acteurs[j].pseudo.clone()).or_default();
+        let deja = !x.tirs.is_empty() && !g.paire();
+        x.tirs.extend(g.tirs.iter().enumerate().flat_map(|(k, t)| t.iter().map(move |t| (*t, (k > 0 || deja) as u8))));
+        x.tirs.sort_unstable();
+        if x.mains.is_empty() && !g.mains.is_empty() {
+            x.mains = g.mains.clone();
+            x.balles = g.balles.iter().enumerate().flat_map(|(k, l)| l.iter().filter(|b| b.1 != u32::MAX).map(move |b| (k as u8, *b))).collect();
+            x.balles.sort_unstable_by_key(|b| b.1 .0);
+        }
     }
     out
 }
@@ -1634,7 +1808,7 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
                     if let Some(x) = f.b.get(q.q..q.q + q.n).and_then(tenue) {
                         let cap = ((q.cap + 90.0).rem_euclid(360.0) * 10.0) as i32;
                         let haut = x.tangage.map_or(vu.map_or(0, |v| v.2), |a| (a * 10.0).round() as i32);
-                        let n = (t, cap, haut, x.posture as i32 | (x.vise as i32) << 2);
+                        let n = (t, cap, haut, x.posture as i32 | (x.vise as i32) << 2 | [8, 0, 16][(x.penche + 1) as usize]);
                         if vu.is_none_or(|v| ((n.1 - v.1 + 5400).rem_euclid(3600) - 1800).abs() > BOUGE_REGARD || (n.2 - v.2).abs() > BOUGE_REGARD || n.3 != v.3 || t - v.0 >= RAPPEL_VUE) {
                             r.extend([n.0, n.1, n.2, n.3]);
                             vu = Some(n);
@@ -1657,7 +1831,10 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
                     avant = Some(n);
                 }
             }
-            Trajet { pseudo: a.pseudo.clone(), operateur: m.joueurs.iter().find(|j| j.pseudo == a.pseudo).and_then(|j| j.operateur.clone()), equipe: a.equipe, p, r, pv: vies.get(&a.pseudo).map(|v| serie_pv(v, &h)).unwrap_or_default(), f: feu.get(&a.pseudo).map(|l| l.iter().filter_map(|x| Some([(ecoule_precis(&h, x.0)? * 100.0) as i32, x.1 as i32])).flatten().collect()).unwrap_or_default() }
+            Trajet { pseudo: a.pseudo.clone(), operateur: m.joueurs.iter().find(|j| j.pseudo == a.pseudo).and_then(|j| j.operateur.clone()), equipe: a.equipe, p, r, pv: vies.get(&a.pseudo).map(|v| serie_pv(v, &h)).unwrap_or_default(), 
+                a: feu.get(&a.pseudo).map(|x| x.mains.iter().filter_map(|m| Some([(ecoule_precis(&h, m.0)? * 100.0) as i32, m.1 as i32])).flatten().collect()).unwrap_or_default(),
+                b: feu.get(&a.pseudo).map(|x| x.balles.iter().filter_map(|(k, b)| Some([(ecoule_precis(&h, b.0)? * 100.0) as i32, *k as i32, b.2 as i32, b.1.saturating_sub(b.2) as i32, b.3 as i32])).flatten().collect()).unwrap_or_default(),
+                f: feu.get(&a.pseudo).map(|x| x.tirs.iter().filter_map(|x| Some([(ecoule_precis(&h, x.0)? * 100.0) as i32, x.1 as i32])).flatten().collect()).unwrap_or_default() }
         })
         .collect();
     let corps: HashMap<String, u32> = acteurs.iter().filter_map(|a| Some((a.pseudo.clone(), a.corps?))).collect();
@@ -1728,6 +1905,20 @@ mod tests {
     }
 
     #[test]
+    fn inventaires_relies_aux_armes() {
+        let g = |p: usize, a: &[u32], b: &[u32]| Armes { tirs: vec![a.to_vec(), b.to_vec()], places: vec![p, p + 305], ..Default::default() };
+        let inv = |place, l: &[(u32, u8)]| Inventaire { place, main: l.to_vec(), choisi: vec![(5, 4)] };
+        // Défense : juste avant l'inventaire. Attaque : plus loin, dans le même ordre ; un groupe sans accord reste seul
+        let mut l = vec![g(1000, &[100], &[200]), g(90_000, &[300], &[]), g(91_000, &[400], &[500, 510]), g(92_000, &[600], &[])];
+        let i = [inv(1889, &[(50, 2), (150, 3)]), inv(5000, &[(350, 2), (450, 3)]), inv(5275, &[(10, 0), (550, 2)])];
+        relier(&mut l, &i, &[1000, 1305, 4832, 5107]);
+        assert_eq!(l[0].mains, vec![(5, 4), (50, 2), (150, 3)]);
+        assert!(l[1].mains.is_empty());
+        assert_eq!(l[2].mains, vec![(5, 4), (350, 2), (450, 3)]);
+        assert_eq!(l[3].mains, vec![(5, 4), (550, 2)]);
+    }
+
+    #[test]
     fn armes_reparties() {
         // Deux groupes qui se suivent pour le premier joueur, un groupe douteux laissé de côté, puis l'autre joueur
         assert_eq!(repartir(&[vec![9.0, 1.0], vec![4.0, -2.0], vec![-3.0, -9.0], vec![2.0, 6.0]]), vec![Some(0), Some(0), None, Some(1)]);
@@ -1756,9 +1947,10 @@ mod tests {
         poser(240, CLE_TENUE);
         poser(256, &(-29.2f32).to_le_bytes());
         poser(300, ANCRE_TENUE);
+        poser(176, &90f32.to_le_bytes());
         poser(308, &1f32.to_le_bytes());
         poser(312, &0.15f32.to_le_bytes());
-        assert_eq!(tenue(&p), Some(Tenue { tangage: Some(-29.2), vise: true, posture: 1 }));
+        assert_eq!(tenue(&p), Some(Tenue { tangage: Some(-29.2), vise: true, posture: 1, penche: 1 }));
         // Champ facultatif absent : la clé est 4 octets plus près, l'angle aussi
         let mut q = p.clone();
         q[240..244].copy_from_slice(&[7; 4]);
@@ -1767,7 +1959,8 @@ mod tests {
         q[308..312].copy_from_slice(&0f32.to_le_bytes());
         // Repère de la posture absent : debout
         q[24] = 1;
-        assert_eq!(tenue(&q), Some(Tenue { tangage: Some(12.5), vise: false, posture: 0 }));
+        q[176..180].copy_from_slice(&(-90f32).to_le_bytes());
+        assert_eq!(tenue(&q), Some(Tenue { tangage: Some(12.5), vise: false, posture: 0, penche: -1 }));
         assert_eq!(tenue(&p[..200]), None);
     }
 

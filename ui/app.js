@@ -2303,6 +2303,11 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.72.0': [
+    { icone: 'jouer', titre: 'La vraie arme en main', texte: 'Par les yeux d’un joueur : fusil ou pistolet, balles du chargeur et de la réserve, rechargements, lus dans le replay. L’arme se range quand il a les mains prises.' },
+    { icone: 'cube', titre: 'On se penche', texte: 'La vue et les personnages se penchent à gauche et à droite, comme dans la partie.' },
+    { icone: 'recherche', titre: 'Moins de mémoire', texte: 'La map 3D de l’accueil rend vraiment sa mémoire quand tu changes de page.' },
+  ],
   '1.71.1': [
     { icone: 'jouer', titre: 'Par ses yeux, comme dans le jeu', texte: 'En 3D, clique sur un joueur : bandeau des opérateurs, PV, posture, boussole, fil des kills et « 4 VS 2 », placés comme dans R6. Clique dans le bandeau pour changer de joueur.' },
     { icone: 'cube', titre: 'Chaque map a son ambiance', texte: 'Pierre, brique, béton, boiseries, poutres et lumières chaudes : les couleurs des 14 maps sont relevées sur de vraies parties.' },
