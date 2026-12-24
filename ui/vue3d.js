@@ -8,7 +8,7 @@ import { operateur, couche, armeEnMain } from './corps3d.js';
 import { vieA } from './vie.js';
 import { creerFinesse } from './finesse.js';
 import { impactsDe } from './tirs.js';
-import { DUREE, dessinerExplosion, explosionsDe } from './explosions.js';
+import { DUREE, dessinerExplosion, dessinerFumee, explosionsDe, fumeesDe, volutes } from './explosions.js';
 import { regardAt, regardLu, tirsRecents, tangage, viser, ciblesDe, OEIL, COUCHE } from './yeux.js';
 
 const escV = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -253,7 +253,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
   const vraie = plan?.v === 3 ? creerCarte(gl, plan, { programme, tableau, decoder, redessiner: () => dessiner() }) : null;
   // Murs ouverts par les charges, au fil de la manche
   const trous = vraie ? vraie.trous(vue, etatJoueur) : [], ouverts = () => trous.filter((x) => x.t <= e.t);
-  const explosions = explosionsDe(vue.gadgets);
+  const explosions = explosionsDe(vue.gadgets), fumees = fumeesDe(vue.gadgets);
   // Impacts de balles dans les murs : calculés au premier regard par les yeux d'un joueur
   let impacts = null;
   const pas = plan?.pas ? plan.pas / 10 : 0.25;
@@ -640,6 +640,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
         for (let n = 0; n < 8; n++) { const q = (x) => [b[0] - cy * Math.cos(x) * r, b[1] + cx * Math.cos(x) * r, b[2] + Math.sin(x) * r]; tri.push(...b, 1, 0.9, 0.65, k, ...q(n * 0.7854), 1, 0.6, 0.2, 0, ...q((n + 1) * 0.7854), 1, 0.6, 0.2, 0); }
       }
     });
+    for (const f of fumees) if (e.t >= f.t && e.t < f.fin && (vueYeux || voir(f.z) === 1)) dessinerFumee(tri, f, (f.l ??= volutes((a) => (vraie ? vraie.vision(etageDe(f.z), f.x, f.y, a, 4, trous.filter((o) => o.t <= f.t)) : 4))), leve(f.z), e.t, oeil);
     for (const x of explosions) if (e.t >= x.t && e.t - x.t < DUREE && voir(x.z)) dessinerExplosion(tri, ruban, x, leve(x.z), e.t - x.t, oeil);
     for (const c of vue.coups || []) {
       const age = e.t - c.t;

@@ -2264,6 +2264,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.51.0': [
+    { icone: 'cube', titre: 'Fumigènes en 3D', texte: 'Le nuage se forme après le lancer, remplit la pièce, s’arrête aux murs et se dissipe après 10 secondes.' },
+  ],
   '1.50.0': [
     { icone: 'clips', titre: 'Clips auto des exploits', texte: 'Réglages → Clips → « Exploits » : un flick ou une balle en pleine tête devient un clip, même avec un seul kill. Éteint au départ.' },
     { icone: 'recherche', titre: 'Duels entre étages', texte: 'Le tracker compte à part tes kills et tes morts à travers un sol, une trappe ou un escalier.' },
