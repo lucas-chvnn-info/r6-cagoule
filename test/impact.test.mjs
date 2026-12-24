@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { conseilDuels, duels, impact, conseilImpact, conseilTemps, nomTranche, parTemps } from '../ui/impact.js';
+import { conseilVisee, visee, conseilDuels, duels, impact, conseilImpact, conseilTemps, nomTranche, parTemps } from '../ui/impact.js';
+import { viseeHtml } from '../ui/tracker-vues.js';
 
 const m = (f, attaque = true) => ({ attaque, lieux: [], faits: { gagnee: false, kills: 0, mort: true, premier: null, vengee: false, venges: 0, clutch: null, ...f } });
 const l = (n, f, a) => Array.from({ length: n }, () => m(f, a));
@@ -46,4 +47,16 @@ test('duels : distance, regard et conseils nets seulement', () => {
   assert.match(conseilDuels(d), /moins de 5 m.*10 à 20 m/);
   assert.match(conseilDuels({ ...d, morts: { n: 30, face: 15, cote: 9, dos: 6 } }), /^50 %/);
   assert.equal(duels([manche(Array(30).fill(x(true, 3)))], 'defense'), null);
+});
+
+test('ta visée : médianes, arme épaulée, conseil net seulement', () => {
+  const l = (kill, mire, vise) => ({ kill, moi: [0, 0, 0], lui: [50, 0, 0], t: 60, mire, vise });
+  const m = (n, mort) => Array.from({ length: n }, (_, i) => ({ attaque: true, lieux: [l(true, 30 + (i % 3) * 10, true), l(false, 120, i % 10 < mort)], mires: [50, 60] }));
+  assert.equal(visee(m(10, 5)), null);
+  const v = visee(m(30, 3));
+  assert.deepEqual([v.n, v.toi, v.autres, v.morts, v.epaule.kills.part, v.epaule.morts.part], [30, 4, 5.5, 12, 1, 0.3]);
+  assert.match(conseilVisee(v), /^Dans 70 %/);
+  assert.match(conseilVisee(visee(m(30, 8))), /Très bon placement/);
+  assert.equal(visee(m(30, 3), 'defense'), null);
+  assert.match(viseeHtml(v, null), /4,0°/);
 });

@@ -1535,3 +1535,8 @@ button.r6-saison { cursor: pointer; } button.r6-saison:hover:not(:disabled) { ba
 .rv-scene.v3-yeux ~ .rv-etages { display: none; }
 .rv-scene.v3-yeux ~ .rv-moments { left: 230px; right: 18px; }
 @media (max-width: 1100px) { .rv-scene.v3-yeux ~ .rv-moments { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; } .rv-scene.v3-yeux ~ .rv-moments button { flex: none; pointer-events: auto; } }
+.tk-cible svg > .rond { fill: none; } .tk-cible svg > .rond:first-child { fill: rgba(255, 255, 255, .03); }
+.tk-cible svg > .tete { fill: #6d7079; stroke: none; } .tk-cible svg > path.tete { fill-opacity: 1; }
+.tk-cible .toi { --c: var(--accent-clair); } .tk-cible .autres { --c: #9a9da6; } .tk-cible .morts { --c: var(--rouge); }
+.tk-cible svg > .toi, .tk-cible svg > .autres, .tk-cible svg > .morts { fill: var(--c); stroke: var(--fond, #1b1c1f); stroke-width: 2; stroke-dasharray: none; }
+.tk-sous { display: block; margin-bottom: 8px; color: var(--discret); font-size: 12px; }

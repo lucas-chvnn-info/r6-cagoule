@@ -186,3 +186,16 @@ export function duelsHtml(d, conseil) {
   const portee = (x) => { const n = x.kills + x.morts; return `<div class="tk-contre" title="${pluriel(x.kills, 'kill')}, ${pluriel(x.morts, 'mort')}"><strong>${x.nom}</strong><i class="tk-jauge"><i class="${n && x.kills / n < 0.5 ? 'moins' : ''}" style="width:${n ? (100 * x.kills) / n : 0}%"></i></i><b>${n ? `${x.kills} – ${x.morts}` : '—'}</b></div>`; };
   return `<h2 title="Kills et morts selon la distance, et d'où viennent les tirs qui te tuent">Tes duels</h2><div class="tk-duels">${rose}<div class="tk-portees">${d.portees.map(portee).join('')}</div></div>${conseil ? `<p class="im-conseil">${esc(conseil)}</p>` : ''}`;
 }
+
+/** Ta visée : une cible où ta mire et celle des autres sont à leur vraie distance de l'ennemi */
+export function viseeHtml(v, conseil) {
+  const f = (x) => x.toFixed(1).replace('.', ','), r = (x) => 20 + 74 * Math.min(1, x / 12), pc = (x) => `${Math.round(100 * x.part)} %`;
+  const point = (x, angle, c) => { const a = (angle * Math.PI) / 180; return `<circle class="${c}" cx="${(100 + r(x) * Math.cos(a)).toFixed(1)}" cy="${(100 - r(x) * Math.sin(a)).toFixed(1)}" r="6"/>`; };
+  const cible = `<svg viewBox="0 0 200 200" role="img" aria-label="Ta mire est à ${f(v.toi)} degrés de l'ennemi avant tes kills">${[2, 5, 8, 12].map((x) => `<circle class="rond" cx="100" cy="100" r="${r(x).toFixed(1)}"/>`).join('')}
+    <circle class="tete" cx="100" cy="95" r="7"/><path class="tete" d="M88 112a12 9 0 0 1 24 0z"/>${v.autres != null ? point(v.autres, 150, 'autres') : ''}${v.morts != null ? point(v.morts, -50, 'morts') : ''}${point(v.toi, 40, 'toi')}</svg>`;
+  const ligne = (c, nom, x, aide) => (x == null ? '' : `<li class="${c}" title="${aide}"><b>${f(x)}°</b>${nom}</li>`), e = v.epaule;
+  const barre = (nom, x) => (x ? `<div class="tk-contre" title="Sur ${pluriel(x.n, 'duel')}"><strong>${nom}</strong><i class="tk-jauge"><i class="${x.part < 0.5 ? 'moins' : ''}" style="width:${100 * x.part}%"></i></i><b>${pc(x)}</b></div>` : '');
+  return `<h2 title="Où était ta mire une demi-seconde avant le premier coup de chaque duel. Plus c'est petit, mieux elle était placée">Ta visée</h2><div class="tk-duels"><div class="tk-rose tk-cible">${cible}<ul>
+    ${ligne('toi', 'tes kills', v.toi, `Écart médian sur ${pluriel(v.n, 'kill')}`)}${ligne('autres', 'les autres joueurs', v.autres, 'Kills des autres joueurs de tes parties')}${ligne('morts', 'tes morts', v.morts, 'Où était ta mire quand tu as perdu le duel')}</ul></div>
+    ${e.kills || e.morts ? `<div class="tk-portees"><small class="tk-sous">Arme épaulée au premier coup</small>${barre('Tes kills', e.kills)}${barre('Tes morts', e.morts)}</div>` : ''}</div>${conseil ? `<p class="im-conseil">${esc(conseil)}</p>` : ''}`;
+}

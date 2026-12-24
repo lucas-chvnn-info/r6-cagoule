@@ -8,14 +8,14 @@ import { ouvrirRevoir } from './revoir3d.js';
 import { clipsDe, contreOperateurs, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
 import { MODES } from './tableau-calculs.js';
 import { choisir, nomSaison, profilHtml, saisonEnCours, saisonsDe, saisonsHtml } from './profil.js';
-import { calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, duelsHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
+import { viseeHtml, calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, duelsHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
 import { aRevoir, completer, fusionner, filtrer, issue as issuePartie } from './parties.js';
 import { choisirMoments } from './bestof.js';
 import { creerChaleur, pointsDe, resumer } from './chaleur3d.js';
 import { NIVEAUX, calculer, comparer, resumerR6 } from './trophees.js';
 import { creerTrophees3d } from './trophees3d.js';
-import { impact, conseilImpact, conseilTemps, conseilDuels, duels, parTemps } from './impact.js';
+import { visee, conseilVisee, impact, conseilImpact, conseilTemps, conseilDuels, duels, parTemps } from './impact.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -2258,6 +2258,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.43.0': [
+    { icone: 'recherche', titre: 'Ta visée', texte: 'Dans le tracker : où était ta mire juste avant chaque duel, comparée aux autres joueurs, et si ton arme était épaulée.' },
+  ],
   '1.42.0': [
     { icone: 'cube', titre: 'Les PV de chaque joueur, en direct', texte: 'Dans la 3D, chaque carte montre les PV exacts à chaque instant, et les joueurs mis à terre rampent au sol.' },
   ],
@@ -2936,6 +2939,9 @@ function afficherImpact(manches) {
   const duel = duels(manches, campImpact);
   $('#r6-duels').hidden = !duel;
   if (duel) $('#r6-duels').innerHTML = duelsHtml(duel, conseilDuels(duel));
+  const mire = visee(manches, campImpact);
+  $('#r6-visee').hidden = !mire;
+  if (mire) $('#r6-visee').innerHTML = viseeHtml(mire, conseilVisee(mire));
   if (temps) $('#r6-temps').innerHTML = graphiqueTemps(temps, conseilTemps(temps));
   zone.hidden = !impact(manches);
   if (zone.hidden) return;

@@ -66,3 +66,21 @@ export function conseilDuels(d) {
   if (taux(mieux) - taux(pire) < 0.15 || taux(pire) >= 0.5) return null;
   return `Tu gagnes surtout tes duels « ${mieux.nom.toLowerCase()} », beaucoup moins « ${pire.nom.toLowerCase()} » : choisis ta distance.`;
 }
+
+const mediane = (l) => { const t = [...l].sort((a, b) => a - b), m = t.length >> 1; return t.length ? (t.length % 2 ? t[m] : (t[m - 1] + t[m]) / 2) : null; };
+/** Ta visée : distance entre ta mire et l'ennemi une demi-seconde avant tes duels gagnés (degrés), comparée aux autres joueurs
+ *  de tes parties, et arme épaulée ou non au premier coup. null sous 15 kills mesurés. */
+export function visee(manches, camp = '') {
+  const m = manches.filter((x) => !camp || x.attaque === (camp === 'attaque')), l = m.flatMap((x) => x.lieux), deg = (x) => (x == null ? null : x / 10);
+  const kills = l.filter((x) => x.kill && x.mire != null).map((x) => x.mire), morts = l.filter((x) => !x.kill && x.mire != null).map((x) => x.mire), autres = m.flatMap((x) => x.mires || []);
+  if (kills.length < 15) return null;
+  const part = (kill) => { const v = l.filter((x) => x.kill === kill && x.vise != null); return v.length >= 10 ? { n: v.length, part: v.filter((x) => x.vise).length / v.length } : null; };
+  return { n: kills.length, toi: deg(mediane(kills)), morts: morts.length >= 10 ? deg(mediane(morts)) : null, autres: autres.length >= 30 ? deg(mediane(autres)) : null, epaule: { kills: part(true), morts: part(false) } };
+}
+export function conseilVisee(v) {
+  if (!v) return null;
+  if (v.epaule.morts?.n >= 20 && v.epaule.morts.part < 0.45) return `Dans ${Math.round(100 * (1 - v.epaule.morts.part))} % de tes duels perdus, ton arme n'était pas épaulée : vise avant d'ouvrir un angle.`;
+  if (v.autres && v.n >= 25 && v.toi > v.autres * 1.25) return 'Ta mire part de plus loin que celle des autres : garde-la à hauteur de tête, là où l\'ennemi va apparaître.';
+  if (v.autres && v.n >= 25 && v.toi < v.autres * 0.8) return 'Très bon placement : ta mire est déjà presque sur l\'ennemi avant le duel.';
+  return null;
+}
