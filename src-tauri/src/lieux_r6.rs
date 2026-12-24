@@ -217,7 +217,7 @@ mod tests {
     use crate::degats_r6::{MortPlace, Trajet, Vue};
 
     fn vue() -> Vue {
-        let j = |pseudo: &str, equipe, p: &[i32]| Trajet { pseudo: pseudo.into(), operateur: None, equipe, p: p.to_vec() };
+        let j = |pseudo: &str, equipe, p: &[i32]| Trajet { pseudo: pseudo.into(), operateur: None, equipe, p: p.to_vec(), r: vec![] };
         let mort = |t: f64, tueur: &str, victime: &str| MortPlace { t, tueur: tueur.into(), victime: victime.into(), headshot: false };
         Vue {
             v: 1, map: None, manche: 1, moi: Some("moi".into()), duree: 60, gagnee: None, chrono: vec![], gadgets: vec![], coups: vec![],
@@ -250,7 +250,7 @@ mod tests {
     fn regard_de_la_victime() {
         // Je suis à l'ouest et je regarde l'est (0°) ; lui aussi : il me tourne le dos
         let mut v = vue();
-        v.joueurs = vec![Trajet { pseudo: "moi".into(), operateur: None, equipe: 0, p: vec![90, 10, 10, 0, 0] }, Trajet { pseudo: "lui".into(), operateur: None, equipe: 1, p: vec![90, 110, 10, 0, 0] }];
+        v.joueurs = vec![Trajet { pseudo: "moi".into(), operateur: None, equipe: 0, p: vec![90, 10, 10, 0, 0], r: vec![] }, Trajet { pseudo: "lui".into(), operateur: None, equipe: 1, p: vec![90, 110, 10, 0, 0], r: vec![] }];
         v.morts.truncate(1);
         assert_eq!(lieux(&v)[0].angle, Some(180));
         v.joueurs[1].p[4] = 225;
@@ -279,7 +279,7 @@ mod tests {
 
     #[test]
     fn faits_de_la_manche() {
-        let j = |pseudo: &str, equipe| Trajet { pseudo: pseudo.into(), operateur: None, equipe, p: vec![] };
+        let j = |pseudo: &str, equipe| Trajet { pseudo: pseudo.into(), operateur: None, equipe, p: vec![], r: vec![] };
         let mort = |t: f64, tueur: &str, victime: &str| MortPlace { t, tueur: tueur.into(), victime: victime.into(), headshot: false };
         let v = |morts| Vue { joueurs: vec![j("moi", 0), j("ami", 0), j("x", 1), j("y", 1), j("z", 1)], morts, gagnee: Some(true), ..vue() };
         // y tue ami, je le venge et je finis seul contre trois

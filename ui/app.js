@@ -2258,6 +2258,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.40.0': [
+    { icone: 'cube', titre: 'Le vrai regard des joueurs', texte: 'Par les yeux d’un joueur, tu vois exactement où il vise, en haut et en bas aussi : c’est lu dans le replay.' },
+    { icone: 'recherche', titre: 'Debout, accroupi, couché', texte: 'Les opérateurs s’accroupissent, se couchent et épaulent leur arme au bon moment.' },
+  ],
   '1.39.0': [
     { icone: 'cube', titre: 'La vue par les yeux, bien plus vraie', texte: 'De vraies portes avec linteau et encadrement, des opérateurs en treillis qui marchent, leur ombre au sol.' },
   ],

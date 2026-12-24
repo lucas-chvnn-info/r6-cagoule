@@ -2,6 +2,8 @@
 
 /** Hauteur des yeux d'un opérateur debout (m) */
 export const OEIL = 1.62;
+/** De combien les yeux descendent, accroupi puis couché : mesuré sur les tirs à la tête de vraies parties */
+export const ACCROUPI = 0.3, COUCHE = 1.15;
 
 /** Regard horizontal lissé (degrés) : moyenne des directions autour de `t` (dixièmes de seconde) */
 export function regardAt(p, t, etatJoueur, largeur = 1.6) {
@@ -16,7 +18,7 @@ export function regardAt(p, t, etatJoueur, largeur = 1.6) {
 }
 
 /**
- * Regard vertical (radians). Le replay ne le donne pas : il est connu quand le joueur touche quelqu'un
+ * Regard vertical (radians) pour les manches rangées avant la 1.40, sans `r` : connu quand le joueur touche quelqu'un
  * (la balle part de ses yeux vers la victime) ; entre deux tirs, il revient à l'horizontale.
  * `cibles` : [{ t, dz, d }] en secondes et mètres, triées
  */
@@ -30,12 +32,30 @@ export function tangage(cibles, t) {
   return Math.max(-0.9, Math.min(0.9, v));
 }
 
+/**
+ * Regard lu dans le replay (manches rangées depuis la 1.40) à `t` secondes : { a, p } en radians, `vise` de 0 à 1.
+ * `r` : suites de 4 nombres (centièmes de seconde, cap et hauteur en dixièmes de degré, tenue : 0 debout, 1 accroupi, 2 couché, + 4 arme épaulée)
+ * `accroupi` et `couche` de 0 à 1, `bas` : de combien les yeux descendent
+ */
+export function regardLu(r, t) {
+  const n = (r?.length || 0) / 4, c = t * 100;
+  if (!n || c < r[0] - 50) return null;
+  let a = 0, b = n - 1;
+  while (a < b) { const m = (a + b + 1) >> 1; if (r[m * 4] <= c) a = m; else b = m - 1; }
+  const i = a * 4, j = Math.min(i + 4, r.length - 4), rad = Math.PI / 1800;
+  // Un joueur immobile n'est noté que toutes les 1,5 s : son regard tourne juste avant le point suivant, pas pendant tout ce temps
+  const dt = r[j] - r[i], k = dt > 0 ? Math.max(0, Math.min(1, dt <= 30 ? (c - r[i]) / dt : 1 - (r[j] - c) / 12)) : 0;
+  const tourne = ((r[j + 1] - r[i + 1] + 5400) % 3600) - 1800;
+  const passe = (f) => { const x = f(r[i + 3]); return x + (f(r[j + 3]) - x) * k; }, accroupi = passe((x) => +((x & 3) === 1)), couche = passe((x) => +((x & 3) === 2));
+  return { a: (r[i + 1] + tourne * k) * rad, p: (r[i + 2] + (r[j + 2] - r[i + 2]) * k) * rad, vise: passe((x) => +!!(x & 4)), accroupi, couche, bas: accroupi * ACCROUPI + couche * COUCHE };
+}
+
 /** Regard horizontal recentré sur la victime au moment du tir : l'écart du replay (quelques degrés) disparaît */
-export function viser(cibles, t, regard) {
+export function viser(cibles, t, regard, ecart = 0.35) {
   let r = regard, fort = 0;
   for (const c of cibles) {
     const k = poids(t - c.t), e = Math.atan2(Math.sin(c.a - regard), Math.cos(c.a - regard));
-    if (k > fort && Math.abs(e) < 0.35) { fort = k; r = regard + e * k; }
+    if (k > fort && Math.abs(e) < ecart) { fort = k; r = regard + e * k; }
   }
   return r;
 }

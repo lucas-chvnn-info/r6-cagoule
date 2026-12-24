@@ -5,7 +5,7 @@ import { programmeGl } from './gl.js';
 import { creerCarte, adoucir, contour } from './carte3d.js';
 import { decorColle } from './calage.js';
 import { operateur, couche, armeEnMain } from './corps3d.js';
-import { regardAt, tangage, viser, ciblesDe, OEIL } from './yeux.js';
+import { regardAt, regardLu, tangage, viser, ciblesDe, OEIL } from './yeux.js';
 
 const escV = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 /** Nom de fichier d'une map dans cartes/ */
@@ -150,10 +150,16 @@ const FS_MUR = `#version 300 es
 precision highp float; in float k; uniform vec3 c; uniform float a; out vec4 o;
 void main(){ o = vec4(c, a * (.75 - .68 * k + .5 * smoothstep(.95, 1., k))); }`;
 const VS_OBJ = `#version 300 es
-in vec3 p; in vec3 n; uniform mat4 vp; uniform vec4 pos; uniform float t; uniform vec2 marche; out vec3 nn; out float mat; out vec3 lp; out vec3 w;
+in vec3 p; in vec3 n; uniform mat4 vp; uniform vec4 pos; uniform float t; uniform vec2 marche; uniform vec2 arme; uniform vec2 pose; out vec3 nn; out float mat; out vec3 lp; out vec3 w;
 // Marche : les jambes se balancent depuis la hanche, le pied qui avance se lève
 void main(){ float c = cos(pos.w), s = sin(pos.w); mat2 r = mat2(c, s, -s, c); nn = vec3(r * n.xy, n.z); mat = length(n); lp = p; vec3 q = p;
  float j = clamp((.92 - p.z) / .92, 0., 1.) * marche.y, f = marche.x + (p.y > 0. ? 0. : 3.14159); q.x += sin(f) * j; q.z += max(0., cos(f)) * j * .35;
+ // Arme : baissée tant que le joueur ne vise pas (arme.y), puis tout le buste suit son regard vertical (arme.x)
+ float b = arme.y * smoothstep(.08, .3, p.x) * step(1.1, p.z); q.xz = vec2(.05, 1.4) + mat2(cos(b), -sin(b), sin(b), cos(b)) * (q.xz - vec2(.05, 1.4));
+ float h = arme.x * smoothstep(1.02, 1.25, p.z); q.xz = vec2(0., 1.25) + mat2(cos(h), sin(h), -sin(h), cos(h)) * (q.xz - vec2(0., 1.25));
+ // Accroupi : les jambes se plient, le buste descend ; couché : à plat ventre, l'arme devant lui
+ float cu = clamp(p.z / .92, 0., 1.); q.z -= pose.x * .3 * cu; q.x += pose.x * sin(cu * 3.14159) * .2 * (p.y > 0. ? 1. : .35);
+ float av = smoothstep(.12, .34, p.x) * step(1., p.z); vec3 ventre = mix(vec3(p.z - 1.45, p.y * 1.1, .2 - p.x * .55 + max(0., p.z - 1.45) * .8), vec3(p.x + .1, p.y, p.z - 1.02), av); q = mix(q, ventre, pose.y);
  w = vec3(pos.xy + r * q.xy * t, pos.z + q.z * t); gl_Position = vp * vec4(w, 1.); }`;
 const FS_OBJ = `#version 300 es
 precision highp float; in vec3 nn; in float mat; in vec3 lp; in vec3 w; uniform vec4 c; uniform float uni; uniform float tenue; uniform vec3 oeil; out vec4 o;
@@ -449,13 +455,13 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     const iYeux = e.yeux ? joueurs.findIndex((j) => j.pseudo === e.yeux) : -1, sY = etats[iYeux]?.x != null ? etats[iYeux] : null;
     let vueYeux = null;
     if (sY) {
-      const jy = joueurs[iYeux], fin = Math.min(e.t, jy.mort), g = regardAt(jy.p, fin * 10, etatJoueur), v = e.vue, but = { x: sY.x / 10, y: sY.y / 10, z: leve(sY.z / 10), a: g == null ? v?.a ?? 0 : viser(e.cibles, fin, g), p: tangage(e.cibles, fin), k: sY.mort ? 1 : 0 };
+      const jy = joueurs[iYeux], fin = Math.min(e.t, jy.mort), lu = regardLu(jy.r, fin), g = lu ? lu.a : regardAt(jy.p, fin * 10, etatJoueur), v = e.vue, but = { x: sY.x / 10, y: sY.y / 10, z: leve(sY.z / 10), a: g == null ? v?.a ?? 0 : viser(e.cibles, fin, g, lu ? 0.08 : 0.35), p: lu ? lu.p : tangage(e.cibles, fin), vise: lu && !sY.mort ? lu.vise : 0, bas: lu ? lu.bas : 0, k: sY.mort ? 1 : 0 };
       if (vraie) [but.x, but.y] = vraie.place(but.x, but.y, etageDe(sY.z / 10));
       // Saut dans le temps ou premier affichage : la caméra y est tout de suite
       if (!v || Math.hypot(but.x - v.x, but.y - v.y) > 4 || !e.joue) e.vue = { ...but, pas: v?.pas || 0, v: 0 };
       else {
         const m = 1 - Math.exp(-dt * 14 * Math.max(1, e.vitesse)), d = Math.hypot(but.x - v.x, but.y - v.y) * m;
-        for (const c of ['x', 'y', 'z', 'p']) v[c] += (but[c] - v[c]) * m;
+        for (const c of ['x', 'y', 'z', 'p', 'vise', 'bas']) v[c] += (but[c] - v[c]) * m;
         v.a += Math.atan2(Math.sin(but.a - v.a), Math.cos(but.a - v.a)) * m;
         v.k += (but.k - v.k) * (1 - Math.exp(-dt * 2.2));
         v.pas += d * 2.1; // balancement des pas
@@ -463,12 +469,13 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       }
       if (!doigts.size && (e.tete[0] || e.tete[1])) { const r = Math.exp(-dt * 3); e.tete = Math.hypot(...e.tete) < 0.004 ? [0, 0] : e.tete.map((x) => x * r); encore = true; }
       const w = e.vue, a = w.a + e.tete[0], p = Math.max(-1.4, Math.min(1.4, w.p + e.tete[1] - w.k * 0.75)), marche = Math.min(1, w.v / 3) * (1 - w.k), recul = w.k * 3.2;
-      const o = [w.x - Math.cos(a) * recul, w.y - Math.sin(a) * recul, w.z + OEIL + Math.sin(w.pas * 2) * 0.022 * marche + w.k * 1.1];
-      vueYeux = { o, a, p, marche, pas: w.pas, k: w.k, haut: null };
+      const o = [w.x - Math.cos(a) * recul, w.y - Math.sin(a) * recul, w.z + OEIL - w.bas + Math.sin(w.pas * 2) * 0.022 * marche + w.k * 1.1];
+      vueYeux = { o, a, p, marche: marche * (1 - w.vise * 0.6), pas: w.pas, k: w.k, vise: w.vise, sol: w.z, haut: null };
     }
     const cp = Math.cos(e.pente), oeil = vueYeux ? vueYeux.o : [e.cible[0] + Math.cos(e.tour) * cp * e.dist, e.cible[1] + Math.sin(e.tour) * cp * e.dist, e.cible[2] + Math.sin(e.pente) * e.dist];
+    const champ = e.fov * (1 - 0.2 * (vueYeux?.vise || 0)); // l'arme épaulée resserre la vue, comme dans le jeu
     const vp = vueYeux
-      ? mul(perspective(e.fov, L / H, 0.06, 400), regarder(oeil, [oeil[0] + Math.cos(vueYeux.a) * Math.cos(vueYeux.p), oeil[1] + Math.sin(vueYeux.a) * Math.cos(vueYeux.p), oeil[2] + Math.sin(vueYeux.p)]))
+      ? mul(perspective(champ, L / H, 0.06, 400), regarder(oeil, [oeil[0] + Math.cos(vueYeux.a) * Math.cos(vueYeux.p), oeil[1] + Math.sin(vueYeux.a) * Math.cos(vueYeux.p), oeil[2] + Math.sin(vueYeux.p)]))
       : mul(perspective(0.75, L / H, 0.5, 600), regarder(oeil, e.cible));
     const ecran = (x, y, z) => { const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]; return w < (vueYeux ? 0.3 : 0.1) ? null : [((vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w + 1) * 0.5 * L, (1 - (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w) * 0.5 * H, w]; };
 
@@ -483,7 +490,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       if (e.auto == null || action === e.auto) { e.auto = action; e.autre = 0; } else { e.autre += dt; if (e.autre > 0.5 || !e.joue) { e.auto = action; e.autre = 0; } }
       action = e.auto;
     }
-    const vise = vueYeux ? etageDe(vueYeux.o[2] - OEIL) : e.etage >= 0 ? e.etage : action != null ? action : e.suivi && e.ecart < 0.05 ? etageDe((etats[joueurs.findIndex((j) => j.pseudo === e.suivi)]?.z ?? 0) / 10) : etages.length;
+    const vise = vueYeux ? etageDe(vueYeux.sol) : e.etage >= 0 ? e.etage : action != null ? action : e.suivi && e.ecart < 0.05 ? etageDe((etats[joueurs.findIndex((j) => j.pseudo === e.suivi)]?.z ?? 0) / 10) : etages.length;
     const voir = (z) => { const k = etageDe(z); return k > vise ? 0.07 : k < vise && vise < etages.length ? 0.55 : 1; };
 
     if (vueYeux) {
@@ -491,7 +498,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       gl.disable(gl.BLEND);
       gl.useProgram(pCiel.p);
       gl.uniform4f(pCiel.u.vue, vueYeux.a, vueYeux.p, 0, 0);
-      gl.uniform2f(pCiel.u.champ, Math.tan(e.fov / 2) * (L / H), Math.tan(e.fov / 2));
+      gl.uniform2f(pCiel.u.champ, Math.tan(champ / 2) * (L / H), Math.tan(champ / 2));
       gl.bindVertexArray(carre.v);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
@@ -507,7 +514,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       e.vus = e.vus.map((v, k) => { const q = v + (buts[k] - v) * doux; if (Math.abs(buts[k] - q) < 0.01) return buts[k]; encore = true; return q; });
       if (vueYeux) {
         // Dans un escalier, l'étage du dessus apparaît et le plafond s'efface
-        const n = vise, sol = etages[n], monte = Math.max(0, Math.min(1, (vueYeux.o[2] - OEIL - sol - 1.1) / 0.3));
+        const n = vise, sol = etages[n], monte = Math.max(0, Math.min(1, (vueYeux.sol - sol - 1.1) / 0.3));
         vraie.dessiner(vp, leve, etages.map((_, k) => (k === n ? 1 : k === n + 1 && monte > 0 ? 1 : k < n && k >= vraie.rdc ? 1 : k < n && n === vraie.rdc ? 0 : k < n ? 1 : 0)), { etage: n, plafond: 1 - monte }, ouverts());
       } else vraie.dessiner(vp, leve, e.vus, null, ouverts());
     }
@@ -591,9 +598,9 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       const a = joueurs.findIndex((j) => j.pseudo === c.tireur), b = joueurs.findIndex((j) => j.pseudo === c.victime);
       const s = etats[a], q = etats[b];
       if (!s || !q || s.x == null || q.x == null) continue;
-      const k = 1 - age / 0.7, co = COULEURS[joueurs[a].camp];
-      const canon = vueYeux && a === iYeux ? [oeil[0] + Math.cos(vueYeux.a) * 0.9 + Math.sin(vueYeux.a) * 0.11, oeil[1] + Math.sin(vueYeux.a) * 0.9 - Math.cos(vueYeux.a) * 0.11, oeil[2] - 0.13] : [s.x / 10, s.y / 10, leve(s.z / 10) + 1.4];
-      const touche = [q.x / 10, q.y / 10, leve(q.z / 10) + (c.tete ? 1.62 : 1.25)];
+      const k = 1 - age / 0.7, co = COULEURS[joueurs[a].camp], bas = (i, t) => regardLu(joueurs[i].r, t)?.bas || 0;
+      const canon = vueYeux && a === iYeux ? [oeil[0] + Math.cos(vueYeux.a) * 0.9 + Math.sin(vueYeux.a) * 0.11, oeil[1] + Math.sin(vueYeux.a) * 0.9 - Math.cos(vueYeux.a) * 0.11, oeil[2] - 0.13] : [s.x / 10, s.y / 10, leve(s.z / 10) + 1.4 - bas(a, e.t)];
+      const touche = [q.x / 10, q.y / 10, leve(q.z / 10) + (c.tete ? 1.62 : 1.25) - bas(b, c.t)];
       ruban(canon, touche, vueYeux ? 0.014 : 0.05, [...co, k], [...co, k]);
       if (vueYeux) { ruban([canon[0], canon[1], canon[2]], [touche[0], touche[1], touche[2] + 0.03], 0.006, [1, 0.95, 0.8, k], [1, 0.95, 0.8, k]); continue; }
       const R = 0.4 + age * 1.8, z = leve(q.z / 10) + 0.09;
@@ -656,6 +663,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       if (!s || s.x == null || (vueYeux && i === iYeux && vueYeux.k < 0.25)) return;
       const v = vueYeux ? 1 : voir(s.z / 10), perdu = s.age > 20, z = leve(s.z / 10), suivi = e.suivi === j.pseudo;
       const grand = vueYeux ? 1 : Math.max(1, e.dist / 58), forme = s.mort ? gTombe : gPion;
+      let haut = 2;
       gl.bindVertexArray(forme.v);
       if (s.mort) {
         gl.uniform4f(pObj.u.pos, s.x / 10, s.y / 10, z, ((s.r < 0 ? 0 : s.r) * Math.PI) / 180);
@@ -669,6 +677,10 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
         j.vuA = [s.x, s.y];
         j.phase = (j.phase || 0) + (d < 1 ? d * 4.2 : 0);
         gl.uniform2f(pObj.u.marche, j.phase, Math.min(0.34, vit * 0.09));
+        const lu = regardLu(j.r, e.t);
+        gl.uniform2f(pObj.u.arme, lu ? lu.p : 0, lu ? 0.55 * (1 - lu.vise) * (1 - lu.couche) : 0);
+        gl.uniform2f(pObj.u.pose, lu ? lu.accroupi : 0, lu ? lu.couche : 0);
+        haut -= lu ? lu.bas : 0;
         // De loin, les pions grossissent pour rester lisibles
         gl.uniform1f(pObj.u.t, grand);
         // Derrière un étage ou un mur : visible en transparence
@@ -684,7 +696,9 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
         gl.drawArrays(gl.TRIANGLES, 0, gPion.n);
       }
       gl.uniform2f(pObj.u.marche, 0, 0);
-      const p = e.noms || suivi ? ecran(s.x / 10, s.y / 10, z + (s.mort ? 0.5 : 2 * grand)) : null;
+      gl.uniform2f(pObj.u.arme, 0, 0);
+      gl.uniform2f(pObj.u.pose, 0, 0);
+      const p = e.noms || suivi ? ecran(s.x / 10, s.y / 10, z + (s.mort ? 0.5 : haut * grand)) : null;
       if (!p || p[0] < -40 || p[0] > L + 40 || p[1] < -20 || p[1] > H + 40) return;
       j.e.hidden = false;
       j.e.className = `v3-joueur ${j.camp}${s.mort ? ' mort' : ''}${perdu ? ' perdu' : ''}${suivi ? ' suivi' : ''}${p[2] > 125 ? ' loin' : ''}`;
@@ -699,7 +713,9 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.uniform1f(pObj.u.tenue, 0);
       gl.uniformMatrix4fv(pObj.u.vp, false, mul(perspective(0.95, L / H, 0.02, 5), regarder([0, 0, 0], [1, 0, 0])));
-      gl.uniform4f(pObj.u.pos, -r * 0.045, Math.sin(vueYeux.pas) * 0.012 * m, -Math.abs(Math.cos(vueYeux.pas)) * 0.012 * m + r * 0.008, 0);
+      // En visée, le point rouge vient devant l'œil
+      const w = vueYeux.vise * vueYeux.vise * (3 - 2 * vueYeux.vise);
+      gl.uniform4f(pObj.u.pos, -r * 0.045 - w * 0.06, Math.sin(vueYeux.pas) * 0.012 * m + w * 0.115, -Math.abs(Math.cos(vueYeux.pas)) * 0.012 * m + r * 0.008 * (1 - w) + w * 0.073, 0);
       gl.uniform1f(pObj.u.t, 1);
       gl.uniform4f(pObj.u.c, ...COULEURS[joueurs[iYeux].camp].map((x, k) => x * 0.22 + [0.2, 0.21, 0.23][k]), 1);
       gl.bindVertexArray(gArme.v);

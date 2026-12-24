@@ -1,13 +1,13 @@
 // tirs.js : une balle qui touche quelqu'un derrière un mur cassable y a forcément percé un trou.
 // Le replay ne donne pas ces trous : la ligne entre le tireur et sa victime les place, avec leur hauteur.
-import { OEIL } from './yeux.js';
+import { OEIL, regardLu } from './yeux.js';
 
 /** coups : [{ t, tireur, victime, tete }] ; niveaux : [{ z, zone, murs, cassables }] ; trous : déjà connus.
  *  Un mur plein sur la ligne : la place est trop incertaine, rien n'est percé.
  *  Renvoie [{ t, etage, x, y, dx, dy, demi, bas, haut, brut }], hauteurs au-dessus de l'étage. */
 export function meurtrieres(coups, joueurs, niveaux, { zone, l, h }, trous, etatJoueur) {
-  const out = [], trajets = new Map(joueurs.map((j) => [j.pseudo, j.p]));
-  const place = (n, t) => { const p = trajets.get(n), s = p && etatJoueur(p, t * 10); return s && !s.age && (s.x || s.y) ? { x: s.x / 10, y: s.y / 10, z: s.z / 10 } : null; };
+  const out = [], trajets = new Map(joueurs.map((j) => [j.pseudo, j]));
+  const place = (n, t) => { const j = trajets.get(n), s = j && etatJoueur(j.p, t * 10); return s && !s.age && (s.x || s.y) ? { x: s.x / 10, y: s.y / 10, z: s.z / 10, bas: regardLu(j.r, t)?.bas || 0 } : null; };
   for (const c of coups) {
     const a = place(c.tireur, c.t), b = place(c.victime, c.t);
     if (!a || !b) continue;
@@ -28,7 +28,7 @@ export function meurtrieres(coups, joueurs, niveaux, { zone, l, h }, trous, etat
     if (plein) continue;
     for (const m of murs) {
       if (m.a - m.de > 0.9) continue; // tir le long du mur : pas une traversée
-      const q = (m.de + m.a) / 2, x = a.x + ux * q, y = a.y + uy * q, za = a.z + OEIL, zb = b.z + (c.tete ? 1.6 : 1.25), milieu = za + ((zb - za) * q) / d - n.z;
+      const q = (m.de + m.a) / 2, x = a.x + ux * q, y = a.y + uy * q, za = a.z + OEIL - a.bas, zb = b.z + (c.tete ? 1.6 : 1.25) - b.bas, milieu = za + ((zb - za) * q) / d - n.z;
       const deja = out.find((o) => o.etage === etage && Math.hypot(o.x - x, o.y - y) < 0.3);
       if (deja) { deja.bas = Math.min(deja.bas, milieu - 0.16); deja.haut = Math.max(deja.haut, milieu + 0.16); deja.demi = 0.28; continue; }
       out.push({ t: c.t - 0.1, etage, x, y, dx: -uy, dy: ux, demi: 0.2, bas: milieu - 0.16, haut: milieu + 0.16, brut: 1 });

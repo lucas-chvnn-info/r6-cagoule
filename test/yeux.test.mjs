@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ciblesDe, regardAt, tangage, viser } from '../ui/yeux.js';
+import { ciblesDe, regardAt, regardLu, tangage, viser } from '../ui/yeux.js';
 import { etatJoueur } from '../ui/vue3d.js';
 import { degager } from '../ui/carte3d.js';
 import { operateur, armeEnMain, couche } from '../ui/corps3d.js';
@@ -43,4 +43,15 @@ test('personnages : triangles entiers, à taille humaine', () => {
   assert.equal(couche(o).length, o.length);
   assert.equal(armeEnMain().length % 18, 0);
   assert.ok([...o].every(Number.isFinite));
+});
+
+test('regard lu dans le replay : passage par 0°, visée progressive, joueur immobile', () => {
+  const r = [0, 3550, 0, 0, 20, 50, -100, 4, 170, 950, -100, 4];
+  const m = regardLu(r, 0.1);
+  assert.ok(Math.abs(Math.sin(m.a)) < 0.01 && Math.cos(m.a) > 0.99 && Math.abs(m.p + 0.0873) < 0.001 && m.vise === 0.5);
+  // Immobile puis tourné : il regarde encore au même endroit à mi-chemin
+  assert.ok(Math.abs(regardLu(r, 1).a - 0.0873) < 0.001);
+  assert.ok(Math.abs(regardLu(r, 5).a - 1.658) < 0.001);
+  assert.equal(regardLu([], 1), null);
+  assert.equal(regardLu(undefined, 1), null);
 });

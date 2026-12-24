@@ -622,6 +622,46 @@ struct Point {
     y: f32,
     z: f32,
     cap: f32,
+    /// Paquet d'origine : début et taille
+    q: usize,
+    n: usize,
+}
+
+/// Tenue d'un joueur, lue dans le paquet de son corps : regard vertical en degrés (-75 à 75), arme épaulée
+/// (visée) et posture : 0 debout, 1 accroupi, 2 couché (la tête touchée est 30 cm plus bas quand la victime est accroupie).
+/// Repères trouvés dans les paquets et vérifiés sur de vrais tirs (écart médian de 2° avec la direction de la victime).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Tenue {
+    tangage: Option<f32>,
+    vise: bool,
+    posture: u8,
+}
+
+const ANCRE_TENUE: &[u8] = &[0x8F, 0xC2, 0xF5, 0x3D];
+const CLE_TENUE: &[u8] = &[0x24, 0xEA, 0xC4, 0xDB];
+const CLE_POSTURE: &[u8] = &[0x18, 0x1F, 0xA0, 0x1D];
+
+fn tenue(paquet: &[u8]) -> Option<Tenue> {
+    // Deux constantes fixes, 0,12 puis 0,15 douze octets plus loin, encadrent le drapeau « en visée »
+    let mut p = trouver(paquet, ANCRE_TENUE, 100, paquet.len());
+    let i = loop {
+        let i = p?;
+        if f32_a(paquet, i + 12).is_some_and(|k| (k - 0.15).abs() < 1e-4) {
+            break i;
+        }
+        p = trouver(paquet, ANCRE_TENUE, i + 1, paquet.len());
+    };
+    let vise = f32_a(paquet, i + 8)? > 0.5;
+    // Le champ de l'angle recule de 8 octets quand un champ facultatif manque avant lui
+    let tangage = [(60, 16), (56, 8)].into_iter().find_map(|(ecart, place)| {
+        let k = i.checked_sub(ecart)?;
+        (paquet.get(k..k + 4)? == CLE_TENUE).then(|| f32_a(paquet, k + place))?
+    });
+    let posture = match i.checked_sub(276).and_then(|k| paquet.get(k..k + 4)) {
+        Some(k) if k == CLE_POSTURE => u32_a(paquet, i - 244).filter(|x| *x <= 2).unwrap_or(0) as u8,
+        _ => 0,
+    };
+    Some(Tenue { tangage: tangage.filter(|a| a.abs() <= 80.0), vise, posture })
 }
 
 struct Trace {
@@ -650,7 +690,7 @@ fn traces(f: &Flux) -> HashMap<u32, Trace> {
                 }
             }
             let t = out.entry(obj).or_insert(Trace { points: Vec::new(), plus_gros: 0 });
-            t.points.push(Point { tick: k.tick, x, y, z, cap });
+            t.points.push(Point { tick: k.tick, x, y, z, cap, q, n });
             t.plus_gros = t.plus_gros.max(n);
         }
     }
@@ -979,6 +1019,9 @@ pub struct Trajet {
     pub operateur: Option<String>,
     pub equipe: u8,
     pub p: Vec<i32>,
+    /// Regard, plus fin que `p` : 4 nombres par point (centièmes de seconde, cap et angle vertical en dixièmes de degré,
+    /// tenue : 0 debout, 1 accroupi, 2 couché, + 4 arme épaulée)
+    pub r: Vec<i32>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -1026,7 +1069,7 @@ pub struct Vue {
 }
 
 /// À augmenter quand la vue change : les manches gardées dans une version d'avant sont relues si le replay est encore là
-pub const VERSION_VUE: u8 = 2;
+pub const VERSION_VUE: u8 = 3;
 
 /// Valeurs du chrono à chaque saut : au début, au passage à l'action, à la pose du désamorceur
 fn sauts_chrono(b: &[u8]) -> Vec<(u32, u32)> {
@@ -1051,6 +1094,9 @@ fn sauts_chrono(b: &[u8]) -> Vec<(u32, u32)> {
 /// savait plus où il était (joueur loin, non transmis au client)
 const PAS_VUE: i32 = 25;
 const RAPPEL_VUE: i32 = 150;
+/// Regard : 10 points par seconde au plus, seulement quand il bouge (en dixièmes de degré)
+const PAS_REGARD: i32 = 10;
+const BOUGE_REGARD: i32 = 12;
 
 pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>) -> Option<Vue> {
     let f = Flux::ouvrir(donnees)?;
@@ -1063,7 +1109,8 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
     let joueurs = acteurs
         .iter()
         .map(|a| {
-            let mut p: Vec<i32> = Vec::new();
+            let (mut p, mut r): (Vec<i32>, Vec<i32>) = (Vec::new(), Vec::new());
+            let mut vu: Option<(i32, i32, i32, i32)> = None;
             // Dernier point gardé : (centièmes, x, y, z, regard)
             let mut avant: Option<(i32, i32, i32, i32, i32)> = None;
             let mort = m.kills.iter().find(|k| k.victime == a.pseudo).map(|k| (k.t * 100.0) as i32 + 30);
@@ -1072,6 +1119,17 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
                 let Some(t) = ecoule_a(&h, q.tick).map(|t| (t * 100.0) as i32) else { continue };
                 if mort.is_some_and(|m| t > m) {
                     break;
+                }
+                if !q.cap.is_nan() && vu.is_none_or(|v| t - v.0 >= PAS_REGARD) {
+                    if let Some(x) = f.b.get(q.q..q.q + q.n).and_then(tenue) {
+                        let cap = ((q.cap + 90.0).rem_euclid(360.0) * 10.0) as i32;
+                        let haut = x.tangage.map_or(vu.map_or(0, |v| v.2), |a| (a * 10.0).round() as i32);
+                        let n = (t, cap, haut, x.posture as i32 | (x.vise as i32) << 2);
+                        if vu.is_none_or(|v| ((n.1 - v.1 + 5400).rem_euclid(3600) - 1800).abs() > BOUGE_REGARD || (n.2 - v.2).abs() > BOUGE_REGARD || n.3 != v.3 || t - v.0 >= RAPPEL_VUE) {
+                            r.extend([n.0, n.1, n.2, n.3]);
+                            vu = Some(n);
+                        }
+                    }
                 }
                 let regard = if q.cap.is_nan() { avant.map_or(-1, |v| v.4) } else { (q.cap + 90.0).rem_euclid(360.0) as i32 };
                 let n = (t, dm(q.x), dm(q.y), dm(q.z), regard);
@@ -1089,7 +1147,7 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
                     avant = Some(n);
                 }
             }
-            Trajet { pseudo: a.pseudo.clone(), operateur: m.joueurs.iter().find(|j| j.pseudo == a.pseudo).and_then(|j| j.operateur.clone()), equipe: a.equipe, p }
+            Trajet { pseudo: a.pseudo.clone(), operateur: m.joueurs.iter().find(|j| j.pseudo == a.pseudo).and_then(|j| j.operateur.clone()), equipe: a.equipe, p, r }
         })
         .collect();
     let corps: HashMap<String, u32> = acteurs.iter().filter_map(|a| Some((a.pseudo.clone(), a.corps?))).collect();
@@ -1110,6 +1168,32 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tenue_lue_dans_le_paquet() {
+        let mut p = vec![7u8; 400];
+        let mut poser = |i: usize, o: &[u8]| p[i..i + o.len()].copy_from_slice(o);
+        // Fausse ancre d'abord, puis la vraie avec sa clé 60 octets avant
+        poser(120, ANCRE_TENUE);
+        poser(24, CLE_POSTURE);
+        poser(56, &1u32.to_le_bytes());
+        poser(240, CLE_TENUE);
+        poser(256, &(-29.2f32).to_le_bytes());
+        poser(300, ANCRE_TENUE);
+        poser(308, &1f32.to_le_bytes());
+        poser(312, &0.15f32.to_le_bytes());
+        assert_eq!(tenue(&p), Some(Tenue { tangage: Some(-29.2), vise: true, posture: 1 }));
+        // Champ facultatif absent : la clé est 4 octets plus près, l'angle aussi
+        let mut q = p.clone();
+        q[240..244].copy_from_slice(&[7; 4]);
+        q[244..248].copy_from_slice(CLE_TENUE);
+        q[252..256].copy_from_slice(&12.5f32.to_le_bytes());
+        q[308..312].copy_from_slice(&0f32.to_le_bytes());
+        // Repère de la posture absent : debout
+        q[24] = 1;
+        assert_eq!(tenue(&q), Some(Tenue { tangage: Some(12.5), vise: false, posture: 0 }));
+        assert_eq!(tenue(&p[..200]), None);
+    }
 
     #[test]
     fn degat_de_base_et_zones() {
