@@ -2258,6 +2258,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.39.0': [
+    { icone: 'cube', titre: 'La vue par les yeux, bien plus vraie', texte: 'De vraies portes avec linteau et encadrement, des opérateurs en treillis qui marchent, leur ombre au sol.' },
+  ],
   '1.38.0': [
     { icone: 'recherche', titre: 'Kills à leur place, même en 4:3', texte: 'L’app retrouve le chrono du jeu où qu’il soit : image étirée ou interface déplacée. Les clips jugés illisibles sont relus.' },
   ],

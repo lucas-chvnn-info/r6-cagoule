@@ -4,6 +4,7 @@
 import { traversees } from './passages.js';
 import { creerVision } from './vision.js';
 import { meurtrieres } from './tirs.js';
+import { boiseries, portesDe } from './portes.js';
 
 export const HAUTEUR_MUR = 1.5;
 
@@ -153,12 +154,13 @@ void main(){ float brule = 0.;
  vec3 sol = pow(textureLod(t, q, 5.).rgb, vec3(.8)) * expo * pret; float lum = dot(sol, vec3(.3, .59, .11));
  vec3 lumiere = mix(vec3(.36, .39, .45), vec3(.36) + mix(vec3(lum), sol, .6) * .95, piece);
  vec3 matiere = c;
- if (bois > .5) { float u = (abs(n.x) > abs(n.y) ? m.y : m.x) / .24, f = fract(u); matiere *= .84 + .22 * fract(sin(floor(u) * 12.99) * 43758.5); matiere *= 1. - .55 * (1. - smoothstep(.0, .09, min(f, 1. - f))); }
+ if (bois > 1.5) matiere *= pres > .5 ? .86 + .24 * grain(vec2(m.x * 60. + m.y * 60., k * haut * 4.)) : 1.;
+ else if (bois > .5) { float u = (abs(n.x) > abs(n.y) ? m.y : m.x) / .24, f = fract(u); matiere *= .84 + .22 * fract(sin(floor(u) * 12.99) * 43758.5); matiere *= 1. - .55 * (1. - smoothstep(.0, .09, min(f, 1. - f))); }
  else if (pres < .5) matiere *= 1. - .35 * (1. - smoothstep(.06, .085, k)) * smoothstep(.0, .02, k);
  if (pres > .5) {
   // De près : plinthe, moulure du haut, grain du plâtre ou veines du bois
   float u = abs(n.x) > abs(n.y) ? m.y : m.x, y = k * haut, w = fwidth(y);
-  if (bois > .5) matiere *= .8 + .34 * grain(vec2(floor(u / .24) * 7. + u * 26., y * 1.6)) * (.7 + .3 * grain(vec2(u * 90., y * 5.)));
+  if (bois > 1.5) ; else if (bois > .5) matiere *= .8 + .34 * grain(vec2(floor(u / .24) * 7. + u * 26., y * 1.6)) * (.7 + .3 * grain(vec2(u * 90., y * 5.)));
   else {
    matiere *= .9 + .13 * grain(vec2(u, y) * 1.7) + .05 * (grain(vec2(u, y) * 38.) - .5) * smoothstep(.02, .004, w);
    float plinthe = 1. - smoothstep(.13 - w, .13 + w, y), moulure = smoothstep(haut - .1 - w, haut - .1 + w, y);
@@ -186,7 +188,7 @@ void main(){ vec4 q = textureLod(plan, uv, 2.); if (q.b * a < .05) discard; vec2
  k *= 1. - .45 * clamp(textureLod(plan, uv, 3.5).r + textureLod(plan, uv, 3.5).g, 0., 1.); o = vec4(k, smoothstep(.1, .5, q.b) * a); }`;
 
 // Couleurs : côtés puis dessus
-const MUR = [[0.8, 0.79, 0.78], [0.72, 0.74, 0.78]], CASSABLE = [[0.92, 0.63, 0.36], [0.76, 0.52, 0.29]], VITRE = [0.55, 0.78, 0.95], APPUI = 0.42;
+const CADRE = [0.44, 0.33, 0.25], MUR = [[0.8, 0.79, 0.78], [0.72, 0.74, 0.78]], CASSABLE = [[0.92, 0.63, 0.36], [0.76, 0.52, 0.29]], VITRE = [0.55, 0.78, 0.95], APPUI = 0.42;
 
 /** Éloigne un point (cases) des murs à moins de `r` cases : l'œil ne doit pas finir dans la cloison que le joueur longe */
 export function degager(m, l, h, x, y, r) {
@@ -319,6 +321,16 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
   const dehors = { t: texture(plan.exterieur), g: tableau(relief(lisser(plan.terrain), zone), [[pTexture.a('p'), 3]]) };
   const rdc = Math.max(0, niveaux.findIndex((n) => n.rdc));
 
+  /** Linteaux et encadrements des portes d'un étage, calculés à la première vue par les yeux */
+  let joueurs = [];
+  const encadrer = (n, haut) => {
+    if (n.portes) return n.portes;
+    const [x0, y0, L, H] = n.zone, portes = portesDe(n.masques[0].map((v, i) => v | n.masques[1][i] | n.masques[2][i]), l, h, L / l);
+    const sols = portes.map((p) => solAutour(joueurs, x0 + ((p.x0 + p.x1) / 2 / l) * L, y0 + H - ((p.y0 + p.y1) / 2 / h) * H, n.z)).map((s) => (s > 0.3 ? s : 0));
+    const b = boiseries(portes, haut, L / l, sols), poser = (d) => tableau(d, [[pBloc.a('p'), 4]]);
+    return (n.portes = { linteaux: poser(b.linteaux), cadres: poser(b.cadres) });
+  };
+
   /** visibles : opacité voulue de chaque niveau (0 à 1) */
   function dessiner(vp, leve, visibles, dedans = null, trous = []) {
     // Trous d'un étage, pour ses murs cassables seulement (`liste` vide : rien n'est ouvert)
@@ -392,7 +404,12 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
       cote(n.cassables, CASSABLE[0], [0, 1], 1, 0, haut, 1);
       percer(pBloc, []);
       cote(n.fenetres, MUR[0], [0, 0], 0, 0, appui, 1);
-      if (dedans) cote(n.fenetres, MUR[0], [0, 0], 0, linteau, haut, 1);
+      if (dedans) {
+        cote(n.fenetres, MUR[0], [0, 0], 0, linteau, haut, 1);
+        const p = encadrer(n, haut);
+        cote(p.linteaux, MUR[0], [0, 0], 0, 0, haut, 1);
+        cote(p.cadres, CADRE, [0, 0], 2, 0, haut, 1);
+      }
       const dessus = (hauteur, voie, couleur, opacite, perces = []) => {
         plaque(pDessus, n.plan, n.plat, z + hauteur, a * opacite, n.zone);
         percer(pDessus, perces);
@@ -424,6 +441,7 @@ export function creerCarte(gl, plan, { programme, tableau, decoder, redessiner, 
   };
   /** Portes et murs ouverts de la manche ; l'œil peut ensuite y passer */
   const trous = (vue, etatJoueur) => {
+    joueurs = vue.joueurs;
     const etages = niveaux.map((n) => ({ z: n.z, zone: n.zone, murs: n.masques[0], cassables: n.masques[1], fenetres: n.masques[2] })), l1 = trousDe(vue.gadgets || [], etages, plan, vue.joueurs, vue.morts);
     for (const t of l1) for (let u = -t.demi; u <= t.demi; u += 0.06) for (let v = -0.4; v <= 0.4; v += 0.06) {
       const [x0, y0, L, H] = niveaux[t.etage].zone;

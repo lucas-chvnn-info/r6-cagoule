@@ -150,12 +150,29 @@ const FS_MUR = `#version 300 es
 precision highp float; in float k; uniform vec3 c; uniform float a; out vec4 o;
 void main(){ o = vec4(c, a * (.75 - .68 * k + .5 * smoothstep(.95, 1., k))); }`;
 const VS_OBJ = `#version 300 es
-in vec3 p; in vec3 n; uniform mat4 vp; uniform vec4 pos; uniform float t; out vec3 nn; out float mat;
-void main(){ float c = cos(pos.w), s = sin(pos.w); mat2 r = mat2(c, s, -s, c); nn = vec3(r * n.xy, n.z); mat = length(n); gl_Position = vp * vec4(pos.xy + r * p.xy * t, pos.z + p.z * t, 1.); }`;
+in vec3 p; in vec3 n; uniform mat4 vp; uniform vec4 pos; uniform float t; uniform vec2 marche; out vec3 nn; out float mat; out vec3 lp; out vec3 w;
+// Marche : les jambes se balancent depuis la hanche, le pied qui avance se lève
+void main(){ float c = cos(pos.w), s = sin(pos.w); mat2 r = mat2(c, s, -s, c); nn = vec3(r * n.xy, n.z); mat = length(n); lp = p; vec3 q = p;
+ float j = clamp((.92 - p.z) / .92, 0., 1.) * marche.y, f = marche.x + (p.y > 0. ? 0. : 3.14159); q.x += sin(f) * j; q.z += max(0., cos(f)) * j * .35;
+ w = vec3(pos.xy + r * q.xy * t, pos.z + q.z * t); gl_Position = vp * vec4(w, 1.); }`;
 const FS_OBJ = `#version 300 es
-precision highp float; in vec3 nn; in float mat; uniform vec4 c; uniform float uni; out vec4 o;
+precision highp float; in vec3 nn; in float mat; in vec3 lp; in vec3 w; uniform vec4 c; uniform float uni; uniform float tenue; uniform vec3 oeil; out vec4 o;
+float hz(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5); }
+float bruit(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 e = vec2(1., 0.);
+ return mix(mix(mix(hz(i), hz(i + e.xyy), f.x), mix(hz(i + e.yxy), hz(i + e.xxy), f.x), f.y), mix(mix(hz(i + e.yyx), hz(i + e.xyx), f.x), mix(hz(i + e.yxx), hz(i + 1.), f.x), f.y), f.z); }
 void main(){ vec3 n = normalize(nn); float l = .5 + .5 * max(dot(n, normalize(vec3(.35, -.5, .8))), 0.); float r = pow(1. - abs(n.z), 3.) * .1;
  vec3 m = mat > .75 || uni > .5 ? c.rgb * .92 : mat > .35 ? mix(vec3(.16, .17, .2), c.rgb, .1) : vec3(.3, .31, .34);
+ if (tenue > .5) {
+  // De près : treillis à motifs, brassards et bande du casque à la couleur de l'équipe, liseré de lumière
+  vec3 k = lp * 11.; float a = bruit(k), b = bruit(k * 1.7 + 7.), tissu = .92 + .16 * bruit(lp * 90.);
+  if (mat > .75) {
+   m = mix(vec3(.25, .27, .25), vec3(.35, .35, .3), smoothstep(.45, .55, a)); m = mix(m, vec3(.16, .17, .17), smoothstep(.6, .68, b)); m = mix(m, c.rgb, .1);
+   float bras = step(.2, abs(lp.y)) * smoothstep(1.255, 1.265, lp.z) * (1. - smoothstep(1.325, 1.335, lp.z)), casque = smoothstep(1.7, 1.705, lp.z) * (1. - smoothstep(1.735, 1.74, lp.z));
+   m = mix(m, c.rgb * .85, max(bras, casque));
+  }
+  m *= tissu; float bord = pow(1. - abs(dot(n, normalize(oeil - w))), 3.);
+  o = vec4(m * (l * 1.05) + c.rgb * bord * .26, c.a); return;
+ }
  o = vec4(m * l + r * (.3 + m), c.a); }`;
 const VS_CIEL = `#version 300 es
 in vec2 p; uniform vec4 vue; uniform vec2 champ; out vec3 d;
@@ -530,7 +547,12 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       const s = etats[i], c = COULEURS[j.camp];
       if (!s || s.x == null || (vueYeux && i === iYeux)) return;
       const v = voir(s.z / 10);
-      if (vueYeux) return;
+      if (vueYeux) {
+        // Ombre au sol
+        const X = s.x / 10, Y = s.y / 10, Z = leve(s.z / 10) + 0.025, R = s.mort ? 0.75 : 0.5;
+        for (let k = 0; k < 20; k++) { const a = (k / 20) * 6.2832, b = ((k + 1) / 20) * 6.2832; tri.push(X, Y, Z, 0, 0, 0, 0.5, X + Math.cos(a) * R, Y + Math.sin(a) * R, Z, 0, 0, 0, 0, X + Math.cos(b) * R, Y + Math.sin(b) * R, Z, 0, 0, 0, 0); }
+        return;
+      }
       if (!s.mort) {
         // Socle lumineux : le joueur se repère d'un coup d'œil
         const X = s.x / 10, Y = s.y / 10, Z = leve(s.z / 10) + 0.05, R = 0.75 * Math.max(1, e.dist / 58), f = s.age > 20 ? 0.4 : 1;
@@ -626,6 +648,8 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       if (g.ecran && (choisi || (age < 2.2 && e.joue))) { g.e.hidden = false; g.e.style.transform = `translate(${g.ecran[0]}px, ${g.ecran[1] - 14}px) translate(-50%, -100%)`; }
     }
     gl.uniform1f(pObj.u.uni, 0);
+    gl.uniform1f(pObj.u.tenue, vueYeux ? 1 : 0);
+    gl.uniform3fv(pObj.u.oeil, oeil);
     joueurs.forEach((j, i) => {
       const s = etats[i];
       j.e.hidden = true;
@@ -640,6 +664,11 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
         gl.drawArrays(gl.TRIANGLES, 0, forme.n);
       } else {
         gl.uniform4f(pObj.u.pos, s.x / 10, s.y / 10, z, ((s.r < 0 ? 0 : s.r) * Math.PI) / 180);
+        // Pas : la phase suit la distance parcourue, l'ampleur la vitesse
+        const q = etatJoueur(j.p, e.t * 10 - 2), vit = q ? Math.hypot(s.x - q.x, s.y - q.y) / 2 : 0, d = j.vuA ? Math.hypot(s.x - j.vuA[0], s.y - j.vuA[1]) / 10 : 0;
+        j.vuA = [s.x, s.y];
+        j.phase = (j.phase || 0) + (d < 1 ? d * 4.2 : 0);
+        gl.uniform2f(pObj.u.marche, j.phase, Math.min(0.34, vit * 0.09));
         // De loin, les pions grossissent pour rester lisibles
         gl.uniform1f(pObj.u.t, grand);
         // Derrière un étage ou un mur : visible en transparence
@@ -654,6 +683,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
         gl.uniform4f(pObj.u.c, ...COULEURS[j.camp], v < 0.5 ? 0.14 : perdu ? 0.5 : 1);
         gl.drawArrays(gl.TRIANGLES, 0, gPion.n);
       }
+      gl.uniform2f(pObj.u.marche, 0, 0);
       const p = e.noms || suivi ? ecran(s.x / 10, s.y / 10, z + (s.mort ? 0.5 : 2 * grand)) : null;
       if (!p || p[0] < -40 || p[0] > L + 40 || p[1] < -20 || p[1] > H + 40) return;
       j.e.hidden = false;
@@ -667,6 +697,7 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
     if (vueYeux && vueYeux.k < 0.05) {
       const m = vueYeux.marche, r = (vue.coups || []).reduce((x, c) => (c.tireur === e.yeux && e.t >= c.t && e.t - c.t < 0.16 ? Math.max(x, 1 - (e.t - c.t) / 0.16) : x), 0);
       gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.uniform1f(pObj.u.tenue, 0);
       gl.uniformMatrix4fv(pObj.u.vp, false, mul(perspective(0.95, L / H, 0.02, 5), regarder([0, 0, 0], [1, 0, 0])));
       gl.uniform4f(pObj.u.pos, -r * 0.045, Math.sin(vueYeux.pas) * 0.012 * m, -Math.abs(Math.cos(vueYeux.pas)) * 0.012 * m + r * 0.008, 0);
       gl.uniform1f(pObj.u.t, 1);
