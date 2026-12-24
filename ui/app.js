@@ -2266,6 +2266,7 @@ const ICONES_NOUVEAUTES = {
 const NOUVEAUTES = {
   '1.60.0': [
     { icone: 'cube', titre: 'De vrais toits', texte: 'Par les yeux d’un attaquant sur le toit, tu vois le toit, et plus l’intérieur des pièces.' },
+    { icone: 'cube', titre: 'Dehors plus propre', texte: 'La bande noire au pied des bâtiments a disparu : terrain au sol, béton sur les passerelles.' },
   ],
   '1.59.0': [
     { icone: 'recherche', titre: 'Bilan de tes morts', texte: '« Mes morts » commence par une ligne : combien dans ton dos, sur ton côté ou sans riposte.' },
