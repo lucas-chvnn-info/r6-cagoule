@@ -92,7 +92,8 @@ async function chargerSuivi(b, pseudo) {
     if (l?.length) redessiner();
   }
 }
-let recu = null;
+let recu = null, souris = false;
+const aideSouris = () => (souris ? 'Clic molette : retour au jeu' : 'Clic molette : souris');
 const redessiner = () => { if (recu) rendre(recu); };
 function changerVue(v) {
   if (v === vue) return;
@@ -113,7 +114,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   const cadre = document.getElementById('cadre');
   cadre.classList.toggle('sans-ubi', !ubiOk);
   const haut = (lieu) => `<div class="barre-haut"><b><span>R6 Cagoule</span></b><nav>${onglet('scores', 'Scoreboard')}${onglet('tracker', 'Tracker')}</nav>
-    <div class="lieu">${lieu}</div></div>`;
+    <span class="molette">${aideSouris()}</span><div class="lieu">${lieu}</div></div>`;
   if (!manches.length && !lobby) {
     cadre.innerHTML = `${haut('')}<div class="vide">Le tableau se remplit à la fin de la première manche.</div>`;
     return;
@@ -311,6 +312,7 @@ async function ouvrirFiche(pseudo) {
       : `<p class="discret">${etat.ubiOk ? 'Stats Ubisoft en chemin…' : 'Tracker désactivé dans R6 Cagoule.'}</p>`}
     ${detailMatch(j)}
     ${pseudo === etat.b.moi ? '' : '<h4>Vos parties</h4><div id="fiche-parties" class="discret">…</div>'}
+    <button class="vers-tracker" data-vue="tracker">Voir son tracker</button>
     <small class="fiche-aide">↑ ↓ pour changer de joueur · Entrée pour fermer</small>`;
   if (pseudo === etat.b.moi) return;
   const parties = j.profil ? await invoke('r6_parties', { profil: j.profil }).catch(() => []) : [];
@@ -343,6 +345,16 @@ window.__TAURI__.event.listen('tableau_touche', ({ payload }) => {
     }
   }
 });
+
+// Clic molette : la souris passe du jeu au tableau, et retour
+window.__TAURI__.event.listen('tableau_souris', ({ payload }) => {
+  souris = !!payload;
+  document.body.classList.toggle('souris', souris);
+  const aide = document.querySelector('.molette');
+  if (aide) aide.textContent = aideSouris();
+});
+// Pas de défilement automatique au clic molette
+document.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
 
 window.__TAURI__.event.listen('tableau_vue', ({ payload }) => changerVue(payload));
 

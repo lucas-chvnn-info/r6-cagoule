@@ -73,5 +73,5 @@ export function suiviHtml({ joueurs, moi, monEquipe, mode, stats, saisons, ubiOk
   const j = joueurs.find((y) => y.pseudo === choisi) || joueurs.find((y) => y.pseudo === moi) || joueurs[0];
   return `<div class="sj"><div class="sj-liste"><div class="suivi entete sj-legende"><span>KD par saison</span></div>${equipe(monEquipe, 'nous', 'Ton équipe')}${equipe(1 - monEquipe, 'eux', 'Adversaires')}</div>
     <div class="sj-fiche">${j ? fiche({ j, stats: stats[j.pseudo], h: h[j.pseudo], ubiOk, moi: j.pseudo === moi, rencontre: rencontres[j.pseudo], passees, partie, armes: armes[j.pseudo] || [] }) : ''}</div></div>
-    <div class="pied">↑ ↓ pour changer de joueur</div>`;
+    <div class="pied">↑ ↓ ou clic sur un joueur pour voir son tracker</div>`;
 }

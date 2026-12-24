@@ -84,6 +84,9 @@
     .ses-manches .g { border-bottom-color: var(--vert); } .ses-manches .p { border-bottom-color: var(--rouge); }
     .ses-manches small { color: var(--discret); font-size: 10.5px; }
     .gagne { color: var(--vert); } .perdu { color: var(--rouge); }
+    .molette { margin-left: auto; margin-right: 16px; color: var(--discret); font-size: 11.5px; white-space: nowrap; } .souris .molette { color: var(--accent); }
+    .souris .suivi[data-pseudo]:not(.choisi):hover, .souris .joueur.cliquable:hover { background: rgba(255, 255, 255, .05); }
+    .vers-tracker { display: block; width: 100%; margin-top: 12px; padding: 8px; border: 0; border-radius: 8px; background: rgba(111, 157, 255, .2); color: var(--texte); font: inherit; font-weight: 600; cursor: pointer; }
     .fiche-aide { display: block; margin-top: 14px; color: var(--discret); font-size: 11.5px; }
     .pied { margin-top: auto; padding: 9px 20px; color: var(--discret); font-size: 12px; border-top: 1px solid var(--ligne); }
     .mode { margin-right: 10px; padding: 3px 9px; border-radius: 7px; background: rgba(111, 157, 255, .16); color: var(--accent); }
@@ -93,7 +96,7 @@
     .marque { flex: none; margin-left: 8px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-style: normal; font-weight: 600; vertical-align: 1px; } .marque.rouge { background: rgba(224, 72, 94, .2); color: var(--rouge); } .marque.verte { background: rgba(80, 200, 130, .16); color: var(--vert); }
     .infos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; padding: 8px 20px 8px 106px; border-bottom: 1px solid var(--ligne); font-size: 13px; }
     .infos div { display: flex; align-items: center; gap: 7px; } .infos small { color: var(--discret); font-size: 12px; } .infos .op { width: 24px; height: 24px; } .infos .mieux { display: inline-flex; align-items: center; gap: 4px; } .infos .menace { color: var(--rouge); }
-    .barre-haut nav { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(255, 255, 255, .05); }
+    .barre-haut nav { margin-left: auto; display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(255, 255, 255, .05); }
     .barre-haut nav button { padding: 5px 12px; border: 0; border-radius: 7px; background: none; color: var(--discret); font: inherit; font-weight: 600; cursor: pointer; }
     .barre-haut nav button.actif { background: rgba(111, 157, 255, .2); color: var(--texte); }
     .barre-haut nav span { margin-left: 5px; color: var(--discret); font-size: 11px; }

@@ -65,7 +65,16 @@ pub fn essai_tableau(app: &AppHandle) {
         assert!(vue(false), "essai : tableau pas caché");
         montrer_tableau(&app, "scores");
         assert!(vue(true), "essai : tableau pas revenu");
-        std::thread::sleep(std::time::Duration::from_secs(30));
+        // Clic molette : le tableau passe devant, puis rend la main. Noté pour l'essai, qui le vérifie.
+        std::thread::sleep(std::time::Duration::from_secs(12));
+        let prise = prendre_souris(&app) && souris_prise();
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let jeu = JEU.load(Ordering::SeqCst);
+        rendre_souris(&app, true);
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let rendue = jeu != 0 && unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() } as isize == jeu;
+        println!("ESSAI souris prise={prise} rendue={rendue}");
+        std::thread::sleep(std::time::Duration::from_secs(18));
         // L'essai a pu passer sur le tracker : la touche de la vue montrée referme la fenêtre
         basculer_tableau(&app, vue_tableau(None));
     });
@@ -183,7 +192,63 @@ fn afficher_sans_activer(f: &tauri::WebviewWindow) {
 use std::sync::atomic::{AtomicBool, Ordering};
 /// Le tableau est à l'écran (caché, il reste prêt un moment)
 static VISIBLE: AtomicBool = AtomicBool::new(false);
+/// Souris prise au jeu par le tableau : fenêtre du jeu, à remettre devant ensuite (0 = souris au jeu)
+static JEU: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 static VUE: std::sync::Mutex<&str> = std::sync::Mutex::new("scores");
+
+pub fn tableau_visible() -> bool {
+    VISIBLE.load(Ordering::SeqCst)
+}
+
+pub fn souris_prise() -> bool {
+    JEU.load(Ordering::SeqCst) != 0
+}
+
+/// Clic molette : le tableau passe au premier plan, le jeu lâche donc la souris. Faux si Windows refuse.
+pub fn prendre_souris(app: &AppHandle) -> bool {
+    use tauri::Emitter;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
+    let Some(h) = app.get_webview_window("tableau").and_then(|f| f.hwnd().ok()) else { return false };
+    let h = h.0 as windows_sys::Win32::Foundation::HWND;
+    let devant = unsafe {
+        let jeu = GetForegroundWindow();
+        SetForegroundWindow(h);
+        if GetForegroundWindow() != h {
+            // Windows réserve le premier plan au dernier programme qui a eu une entrée : un mouvement de souris nul suffit
+            let mut rien: INPUT = std::mem::zeroed();
+            rien.r#type = INPUT_MOUSE;
+            SendInput(1, &rien, std::mem::size_of::<INPUT>() as i32);
+            SetForegroundWindow(h);
+        }
+        let devant = (0..10).any(|_| {
+            let oui = GetForegroundWindow() == h;
+            if !oui {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            oui
+        });
+        if devant && jeu != h {
+            JEU.store(jeu as isize, Ordering::SeqCst);
+        }
+        devant
+    };
+    let _ = app.emit_to("tableau", "tableau_souris", souris_prise());
+    devant
+}
+
+/// Rend la souris au jeu. `devant` : remettre aussi sa fenêtre au premier plan (non si l'utilisateur est parti ailleurs)
+pub fn rendre_souris(app: &AppHandle, devant: bool) {
+    use tauri::Emitter;
+    let jeu = JEU.swap(0, Ordering::SeqCst);
+    if jeu == 0 {
+        return;
+    }
+    if devant {
+        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow(jeu as windows_sys::Win32::Foundation::HWND) };
+    }
+    let _ = app.emit_to("tableau", "tableau_souris", false);
+}
 
 /// Vue montrée par le tableau en jeu, changée d'abord si `nouvelle` est donnée
 pub fn vue_tableau(nouvelle: Option<&str>) -> &'static str {
@@ -203,6 +268,7 @@ pub fn basculer_tableau(app: &AppHandle, vue: &'static str) {
         if avant != vue || !VISIBLE.load(Ordering::SeqCst) {
             return montrer_tableau(app, vue);
         }
+        rendre_souris(app, true);
         VISIBLE.store(false, Ordering::SeqCst);
         let _ = f.destroy();
         touches_navigation(app, false);
@@ -258,6 +324,7 @@ pub fn montrer_tableau(app: &AppHandle, vue: &'static str) {
 
 /// Touche relâchée : le tableau disparaît mais reste prêt, pour revenir sans attendre
 pub fn cacher_tableau(app: &AppHandle) {
+    rendre_souris(app, true);
     if VISIBLE.swap(false, Ordering::SeqCst) {
         touches_navigation(app, false);
     }
@@ -278,6 +345,7 @@ pub fn oublier_tableau_cache(app: &AppHandle) {
 }
 
 pub fn fermer_tableau(app: &AppHandle) {
+    rendre_souris(app, true);
     VISIBLE.store(false, Ordering::SeqCst);
     if let Some(f) = app.get_webview_window("tableau") {
         let _ = f.destroy();

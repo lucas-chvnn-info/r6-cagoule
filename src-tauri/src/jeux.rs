@@ -359,9 +359,10 @@ fn suivre_touches(app: &AppHandle, pid: u32) {
         let mut tenue: Option<u32> = None;
         let mut cache: Option<Instant> = None;
         let mut touches: Vec<(u32, &'static str)> = Vec::new();
+        let mut molette = true;
         for tour in 0u64.. {
             // Réglages relus deux fois par seconde : une touche changée en pleine partie marche tout de suite
-            if tour % 20 == 0 || touches.is_empty() {
+            if tour % 20 == 0 || (touches.is_empty() && !fenetres::tableau_visible()) {
                 if e.session.lock().unwrap().as_ref().is_none_or(|s| s.pid != pid) {
                     break;
                 }
@@ -373,7 +374,24 @@ fn suivre_touches(app: &AppHandle, pid: u32) {
                     .map(|(t, v)| (t.vk, v))
                     .collect();
             }
+            // Clic molette, tableau ouvert : la souris passe au tableau, un second clic la rend au jeu
+            let visible = fenetres::tableau_visible();
+            let bas = !visible || raccourci::enfoncee(0x04);
+            let clic = bas && !std::mem::replace(&mut molette, bas);
+            if fenetres::souris_prise() {
+                let devant = raccourci::premier_plan();
+                if devant != std::process::id() {
+                    // Parti dans une autre fenêtre, ou revenu au jeu par lui-même
+                    fenetres::rendre_souris(&app, false);
+                } else if clic {
+                    fenetres::rendre_souris(&app, true);
+                }
+            } else if clic && raccourci::premier_plan() == pid {
+                fenetres::prendre_souris(&app);
+            }
             match tenue {
+                // Souris au tableau : il reste là même si la touche est relâchée
+                Some(_) if fenetres::souris_prise() => {}
                 Some(vk) if !raccourci::enfoncee(vk) || raccourci::premier_plan() != pid => {
                     fenetres::cacher_tableau(&app);
                     (tenue, cache) = (None, Some(Instant::now()));
@@ -390,7 +408,7 @@ fn suivre_touches(app: &AppHandle, pid: u32) {
                 }
                 _ => {}
             }
-            std::thread::sleep(Duration::from_millis(if touches.is_empty() && tenue.is_none() { 500 } else { 25 }));
+            std::thread::sleep(Duration::from_millis(if touches.is_empty() && tenue.is_none() && !visible { 250 } else { 25 }));
         }
     });
 }

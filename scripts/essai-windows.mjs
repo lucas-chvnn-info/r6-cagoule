@@ -10,8 +10,10 @@ mkdirSync(sortie, { recursive: true });
 const debut = Date.now();
 const app = spawn(exe, [], {
   env: { ...process.env, R6_CAGOULE_ESSAI_PORT: String(PORT) },
-  stdio: 'inherit',
+  stdio: ['inherit', 'pipe', 'inherit'],
 });
+let sortieApp = '';
+app.stdout.on('data', (d) => { sortieApp += d; process.stdout.write(d); });
 let fini = false;
 app.on('exit', (c) => { if (!fini) { console.error(`L'app s'est fermée toute seule (code ${c})`); process.exit(1); } });
 
@@ -149,6 +151,9 @@ try {
   ecran('99-ecran');
   mesures.fenetre_ouverte = poids(10);
   await jusqua('Fermeture du tableau', async () => !(await trouver('tableau.html')()), 40000);
+  // Clic molette : le tableau a pris le premier plan, puis l'a rendu
+  mesures.souris = sortieApp.match(/ESSAI souris (.*)/)?.[1] || 'absente';
+  if (!/prise=true rendue=true/.test(mesures.souris)) erreurs.push(`tableau : souris ${mesures.souris}`);
   // Fenêtre fermée : l'app reste près de l'horloge et ne doit presque rien prendre
   ps(`(Get-Process -Id ${app.pid}).CloseMainWindow()`);
   await pause(15000);

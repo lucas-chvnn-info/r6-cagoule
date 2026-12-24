@@ -2215,6 +2215,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.76.0': [
+    { icone: 'recherche', titre: 'La souris dans le tracker', texte: 'Tableau ouvert en jeu : clic molette pour prendre la souris, clic sur un joueur pour voir son tracker, clic molette pour revenir au jeu.' },
+  ],
   '1.75.0': [
     { icone: 'recherche', titre: 'Les armes en jeu', texte: 'Sous chaque nom du scoreboard et du tracker : l’arme du joueur dans cette partie.' },
     { icone: 'recherche', titre: 'Cette partie', texte: 'Dans la fiche d’un joueur : ses opérateurs, ses armes, ses kills et ses dégâts par manche.' },
