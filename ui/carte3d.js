@@ -157,6 +157,8 @@ void main(){ float brule = 0.;
  float piece = smoothstep(.2, .8, textureLod(plan, q, 2.).b);
  vec3 sol = pow(textureLod(t, q, 5.).rgb, vec3(.8)) * expo * pret; float lum = dot(sol, vec3(.3, .59, .11));
  vec3 lumiere = mix(vec3(.36, .39, .45), vec3(.36) + mix(vec3(lum), sol, .6) * .95, piece);
+ // Une pièce très claire n'efface pas le grain des murs : au-delà de 0,7 la lumière monte de moins en moins, sans jamais atteindre 1
+ float fort = max(lumiere.r, max(lumiere.g, lumiere.b)); if (fort > .7) lumiere *= (.7 + .25 * (1. - exp(-(fort - .7) / .25))) / fort;
  vec3 matiere = c;
  if (bois > 1.5) matiere *= pres > .5 ? .86 + .24 * grain(vec2(m.x * 60. + m.y * 60., k * haut * 4.)) : 1.;
  else if (bois > .5) { float u = (abs(n.x) > abs(n.y) ? m.y : m.x) / .24, f = fract(u); matiere *= .84 + .22 * fract(sin(floor(u) * 12.99) * 43758.5); matiere *= 1. - .55 * (1. - smoothstep(.0, .09, min(f, 1. - f))); }

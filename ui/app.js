@@ -2264,6 +2264,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.56.0': [
+    { icone: 'cube', titre: 'Murs plus réalistes', texte: 'Par les yeux d’un joueur, les murs des pièces très claires ne sont plus tout blancs : on voit le plâtre.' },
+  ],
   '1.55.0': [
     { icone: 'recherche', titre: 'Toujours mort au même endroit ?', texte: 'Tracker, onglet Maps : choisis une colonne, puis « Revoir en 3D ». Tes morts ou tes kills à cet endroit s’enchaînent, même venus de parties différentes.' },
   ],
