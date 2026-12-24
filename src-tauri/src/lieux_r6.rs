@@ -1,4 +1,4 @@
-// Lieux de tes kills et de tes morts, manche après manche, pour la carte de chaleur en 3D de la page R6.
+// Lieux de tes kills et de tes morts, manche après manche, pour la carte de chaleur de la page R6.
 // R6 efface ses replays au bout de quelques parties : on ne garde que les points, dans lieux-r6.json.
 
 use serde::{Deserialize, Serialize};
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 const MAX_MANCHES: usize = 3000;
 
-/// Positions en décimètres, comme les trajets de la vue 3D
+/// Positions en décimètres, comme les trajets du replay
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Lieu {
     /// true : ton kill ; false : ta mort

@@ -2,21 +2,20 @@ import { lignesSuivi, rediger, suivi } from './diagnostic.js';
 import { resumerSemaine, dessinerSemaineCarte } from './carte-semaine.js';
 import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
-import { tempsDeJeu } from './calage.js';
-import { AVEC_DECOR, creerVue3d, chargerPlan, slug } from './vue3d.js';
-import { ouvrirRevoir } from './revoir3d.js';
+import { fondMap, planDe } from './maps.js';
+import { ouvrirRounds } from './video-rounds.js';
 import { clipsDe, contreOperateurs, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
 import { MODES } from './tableau-calculs.js';
 import { choisir, nomSaison, profilHtml, saisonEnCours, saisonsDe, saisonsHtml } from './profil.js';
 import { genreClip, parFrequence, parJour, partiesParJour } from './jours.js';
 import { viseeHtml, calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, duelsHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
-import { aRevoir, completer, fusionner, filtrer, issue as issuePartie } from './parties.js';
+import { completer, fusionner } from './parties.js';
 import { choisirMoments } from './bestof.js';
-import { creerChaleur, pointsDe, resumer } from './chaleur3d.js';
+import { creerChaleur, pointsDe, resumer } from './chaleur.js';
 import { NIVEAUX, calculer, comparer, resumerR6 } from './trophees.js';
 import { creerTrophees3d } from './trophees3d.js';
-import { exploit } from './moments.js';
+import { exploit } from './exploit.js';
 import { visee, conseilVisee, impact, conseilImpact, conseilTemps, conseilDuels, duels, parTemps } from './impact.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -64,11 +63,10 @@ document.querySelectorAll('button[data-page]').forEach((b) =>
     b.classList.add('actif');
     $(`#page-${page}`).classList.add('actif');
     if (page !== 'r6') fermerChaleur();
-    if (page === 'accueil') chargerTableau(); else fermerScene();
+    if (page === 'accueil') chargerTableau();
     if (page === 'trophees') chargerTrophees(); else fermerTrophees();
     if (page === 'clips') chargerClips();
     if (page === 'r6') chargerR6();
-    if (page === 'parties') chargerParties();
     if (page === 'reglages') chargerOngletReglages();
   })
 );
@@ -268,7 +266,7 @@ for (const [id, champ] of Object.entries(INTERRUPTEURS))
 
 /* ---------- Accueil ---------- */
 
-const accueil = { parties: [], recul: 0, semaine: null, compte: null, stats: null, statsLe: 0, clips: [], clipsLe: 0, demande: 0, scene: null, jeu: null };
+const accueil = { parties: [], recul: 0, semaine: null, compte: null, stats: null, statsLe: 0, clips: [], clipsLe: 0, demande: 0, plan: '', jeu: null, lues: new Map() };
 
 function quand(ms) {
   const d = new Date(ms), heure = d.toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' });
@@ -284,7 +282,7 @@ async function chargerTableau() {
     invoke('r6_replays').catch(() => []), invoke('clips_etat').catch(() => null),
   ]);
   if (perime()) return;
-  accueil.parties = fusionner(replays || [], parties || []).map((p) => completer(p, parties3d.lues.get(p.partie)));
+  accueil.parties = fusionner(replays || [], parties || []).map((p) => completer(p, accueil.lues.get(p.partie)));
   // Points de chaque partie de la dernière session, compte par compte
   accueil.ecarts = new Map();
   for (const moi of new Set(derniereSession(accueil.parties).map((p) => p.moi))) {
@@ -309,7 +307,7 @@ async function chargerTableau() {
   const [bilanCompte, manches] = c ? await Promise.all([invoke('r6_bilan', { profil: c.profil }).catch(() => null), invoke('r6_lieux', { profil: c.profil }).catch(() => [])]) : [null, []];
   if (perime()) return;
   afficherCoachAccueil(bilanCompte, manches || []);
-  ouvrirScene(manches || [], demande);
+  montrerPlan(manches || []);
   chargerRang(demande);
   lireSansSuivi(manches || [], demande, perime);
   annoncerTrophees();
@@ -317,12 +315,12 @@ async function chargerTableau() {
 
 /** Parties jouées sans le suivi : map et score lus dans leurs replays, la plus récente d'abord */
 async function lireSansSuivi(manches, demande, perime) {
-  const l = accueil.parties.filter((p) => (!p.map || !p.resultat) && accueil.replays.has(p.partie) && !parties3d.lues.has(p.partie));
+  const l = accueil.parties.filter((p) => (!p.map || !p.resultat) && accueil.replays.has(p.partie) && !accueil.lues.has(p.partie));
   for (const [n, { partie }] of l.entries()) {
-    parties3d.lues.set(partie, await invoke('r6_partie_lue', { partie }).catch(() => null));
+    accueil.lues.set(partie, await invoke('r6_partie_lue', { partie }).catch(() => null));
     if (perime()) return;
-    accueil.parties = accueil.parties.map((p) => (p.partie === partie ? completer(p, parties3d.lues.get(partie)) : p));
-    if (n % 3 === 2 || n === l.length - 1) { afficherSession(); dessinerSemaine(); ouvrirScene(manches, demande); }
+    accueil.parties = accueil.parties.map((p) => (p.partie === partie ? completer(p, accueil.lues.get(partie)) : p));
+    if (n % 3 === 2 || n === l.length - 1) { afficherSession(); dessinerSemaine(); montrerPlan(manches); }
   }
 }
 
@@ -400,61 +398,39 @@ function afficherSession(replays = accueil.replays || new Set()) {
   const b = bilan(l);
   zone.innerHTML = `<h2>Dernière session</h2><span class="tb-etiquette">${quand(l.at(-1).date_ms)}</span>
     <div class="ac-score"><b class="gagnee">${b.gagnees}</b><i>–</i><b class="perdue">${b.perdues}</b>${b.kd != null ? `<span><b>${b.kd.toFixed(2)}</b><small>KD</small></span><span><b>${b.kills}</b><small>kills</small></span>` : ''}${pointsSession(l, accueil.ecarts || new Map()).map((x) => `<span><b class="${x.points < 0 ? 'perdue' : 'gagnee'}">${signe(x.points)}</b><small>${x.mode === 'flex' ? 'flex' : 'solo/duo'}</small></span>`).join('')}</div>
-    ${l.slice(0, 5).map((p) => lignePartie(p, replays)).join('')}${reglages.tracker_r6 ? '' : '<button class="petit ac-suivi" id="ac-suivi" title="Rangs, KD et points de tes parties">Afficher mon rang</button>'}`;
+    ${l.slice(0, 5).map((p) => lignePartie(p)).join('')}${reglages.tracker_r6 ? '' : '<button class="petit ac-suivi" id="ac-suivi" title="Rangs, KD et points de tes parties">Afficher mon rang</button>'}`;
 }
 const heure = (ms) => new Date(ms).toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' });
 const signe = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}`;
-function lignePartie(p, replays) {
+function lignePartie(p) {
   const r = p.resultat, issue = r.nous > r.eux ? 'gagnee' : r.nous < r.eux ? 'perdue' : '';
   const e = accueil.ecarts?.get(p.partie);
   const op = (r.operateurs || []).find(Boolean), quoi = [r.partiel ? '' : `${r.kills} / ${r.morts} / ${r.assists}`, MODES[p.mode] || ''].filter(Boolean).join(' · ') || heure(p.date_ms);
-  const contenu = `<span class="ac-vignette"${AVEC_DECOR.has(slug(p.map)) ? ` style="background-image:url('cartes/${slug(p.map)}-mini.webp')"` : ''}>${op ? icone(op) : ''}</span><span class="ac-partie"><strong>${esc(p.map || 'Rainbow Six')}</strong><small>${quoi}</small></span>${e ? `<small class="tk-gain ${e > 0 ? 'plus' : 'moins'}" title="Points classés">${signe(e)}</small>` : ''}<b>${r.nous} – ${r.eux}</b>`;
-  return replays.has(p.partie)
-    ? `<button class="tb-r6-partie ${issue}" data-revoir="${esc(p.partie)}" data-titre="${esc(`${p.map || 'Rainbow Six'} · ${datePartieR6(p.date_ms)}`)}" title="Revoir en 3D">${contenu}</button>`
-    : `<div class="tb-r6-partie ${issue}">${contenu}</div>`;
+  const contenu = `<span class="ac-vignette"${fondMap(p.map)}>${op ? icone(op) : ''}</span><span class="ac-partie"><strong>${esc(p.map || 'Rainbow Six')}</strong><small>${quoi}</small></span>${e ? `<small class="tk-gain ${e > 0 ? 'plus' : 'moins'}" title="Points classés">${signe(e)}</small>` : ''}<b>${r.nous} – ${r.eux}</b>`;
+  return r.partiel ? `<div class="tb-r6-partie ${issue}">${contenu}</div>` : `<button class="tb-r6-partie ${issue}" data-detail="${esc(p.partie)}" title="Voir le détail">${contenu}</button>`;
 }
 $('#ac-session').addEventListener('click', (e) => {
   if (e.target.closest('#ac-suivi')) { activerSuivi(); return chargerTableau(); }
-  const b = e.target.closest('[data-revoir]');
-  if (b) revoirPartie(b.dataset.revoir, b.dataset.titre, b);
+  const b = e.target.closest('[data-detail]');
+  if (!b) return;
+  // Le tracker s'ouvre sur cette partie, dépliée
+  Object.assign(tk, { ouverte: b.dataset.detail, onglet: 'parties' });
+  allerA('r6');
 });
 listen('jeu', (e) => {
   accueil.jeu = e.payload || null;
   if ($('#page-accueil').classList.contains('actif')) chargerTableau();
 });
 
-/* La map de ta dernière partie, en 3D, avec tes kills et tes morts ; elle tourne doucement quand l'app est devant */
-function fermerScene() {
-  accueil.scene?.detruire();
-  accueil.scene = accueil.sceneCle = null;
-}
-// Fenêtre réduite : la 3D rend sa mémoire, elle revient avec la fenêtre
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) fermerScene();
-  else if (accueil.manches && !accueil.scene && $('#page-accueil').classList.contains('actif')) ouvrirScene(accueil.manches, accueil.demande);
-});
-// L'une après l'autre : deux chargements croisés laissaient une scène de trop en mémoire
-const ouvrirScene = (manches, demande) => {
-  accueil.manches = manches;
-  return (accueil.file3d = (accueil.file3d || Promise.resolve()).then(() => preparerScene(manches, demande)).catch(() => {}));
-};
-async function preparerScene(manches, demande) {
-  if (document.hidden || demande !== accueil.demande) return;
-  const recente = [...accueil.parties].sort((a, b) => b.date_ms - a.date_ms).find((p) => p.map)?.map;
-  const map = recente || manches[0]?.map || 'Oregon', points = pointsDe(manches, { map }), cle = `${map} ${points.length}`;
-  if (accueil.scene && accueil.sceneCle === cle) return;
-  fermerScene();
-  const boite = $('#ac-scene');
-  try {
-    const scene = await creerChaleur(boite, { map, points, decor: true });
-    if (demande !== accueil.demande || document.hidden || !$('#page-accueil').classList.contains('actif')) return scene.detruire();
-    Object.assign(accueil, { scene, sceneCle: cle, map });
-    boite.parentElement.classList.remove('sans-3d');
-    $('#ac-scene-nom').innerHTML = `<strong>${esc(map)}</strong>${points.length ? `<span><i class="kill"></i>${points.filter((p) => p.kill).length}</span><span><i class="mort"></i>${points.filter((p) => !p.kill).length}</span>` : ''}`;
-    $('#ac-scene-nom').title = points.length ? 'Tes kills et tes morts sur cette map : ouvrir la carte' : 'Ouvrir le tracker';
-  } catch {
-    boite.parentElement.classList.add('sans-3d');
-  }
+/* Le plan de ta dernière map, avec tes kills et tes morts */
+function montrerPlan(manches) {
+  const recente = [...accueil.parties].sort((a, b) => b.date_ms - a.date_ms).find((p) => planDe(p.map))?.map;
+  const map = recente || manches.find((m) => planDe(m.map))?.map || 'Oregon', points = pointsDe(manches, { map }), cle = `${map} ${points.length}`;
+  if (accueil.plan === cle) return;
+  Object.assign(accueil, { plan: cle, map });
+  creerChaleur($('#ac-scene'), { map, points, decor: true });
+  $('#ac-scene-nom').innerHTML = `<strong>${esc(map)}</strong>${points.length ? `<span><i class="kill"></i>${points.filter((p) => p.kill).length}</span><span><i class="mort"></i>${points.filter((p) => !p.kill).length}</span>` : ''}`;
+  $('#ac-scene-nom').title = points.length ? 'Tes kills et tes morts sur cette map : ouvrir la carte' : 'Ouvrir le tracker';
 }
 $('#ac-scene-nom').addEventListener('click', () => {
   if (accueil.map) chaleur.map = accueil.map;
@@ -1101,13 +1077,6 @@ $('#rounds-go').addEventListener('click', (e) => {
   sauverReglages();
   afficherClips();
 });
-$('#pa-rounds').addEventListener('click', () => {
-  reglages.rounds_video = true;
-  sauverReglages();
-  $('#pa-rounds').hidden = true;
-  if (!reglages.clips) { ouvrirReglages('clips'); return toast('Active « Enregistrer mes parties » pour garder tes rounds.', 6000); }
-  toast('Tes prochains rounds seront gardés en vidéo.');
-});
 
 $('#clips-qualite').addEventListener('click', (e) => {
   const b = e.target.closest('[data-qualite]');
@@ -1301,7 +1270,6 @@ async function chargerFicheR6(c) {
   zone.hidden = true;
   ed.fiche = null;
   ed.enregistre = 0;
-  fermer3dClip();
   $('#ed-haut').classList.remove('avec-fiche');
   const f = await invoke('clips_fiche_r6', { chemin: c.chemin }).catch(() => null);
   if (ed.clip !== c || !f) return;
@@ -1310,7 +1278,7 @@ async function chargerFicheR6(c) {
   zone.innerHTML = ficheR6(f);
   zone.hidden = false;
   $('#ed-haut').classList.add('avec-fiche');
-  // La manche en 3D : rangée avec le clip, ou relue si son replay est encore là
+  // La manche lue dans le replay : rangée avec le clip, ou relue si son replay est encore là
   const vue = await invoke('clips_vue_r6', { chemin: c.chemin }).catch(() => null);
   if (ed.clip !== c || !vue) return;
   // Ce que ces kills ont d'exceptionnel, lu dans la manche : flick, une seule balle (les gadgets suivent, avec le même style)
@@ -1318,68 +1286,7 @@ async function chargerFicheR6(c) {
     const k = f.kills?.[i], m = k && vue.morts.find((x) => x.tueur === k.tueur && x.victime === k.victime), x = m && exploit(vue, m);
     if (x) e.querySelector('.fr-arme').insertAdjacentHTML('beforeend', x.genre === 'flick' ? `<small class="fr-exploit" title="Tourné de ${x.angle}° dans la demi-seconde avant le tir">Flick ${x.angle}°</small>` : '<small class="fr-exploit" title="Une seule balle tirée, en pleine tête">1 balle</small>');
   });
-  // Seconde de jeu au début du clip ; pour les fiches d'avant la 3D, retrouvée avec un kill du clip
-  const k = (f.kills || []).find((x) => x.t != null && vue.morts.some((m) => m.victime === x.victime));
-  const debut = f.debut ?? (k ? vue.morts.find((m) => m.victime === k.victime).t - k.t : null);
-  if (debut == null || f.coupe) return;
-  ed.vue = { vue, temps: (t) => tempsDeJeu(debut + t - ed.enregistre - ed.decalage, f.pauses) };
-  $('#ed-3d-bouton').hidden = false;
-  if (localStorage.getItem('clip3d') === '1') ouvrir3dClip();
 }
-
-/* La manche en 3D à côté de la vidéo, au même moment */
-async function ouvrir3dClip() {
-  const { vue, temps } = ed.vue, c = ed.clip;
-  const plan = await chargerPlan(vue.map, vue);
-  if (ed.clip !== c || ed.v3) return;
-  const zone = $('#ed-3d');
-  zone.hidden = false;
-  $('#ed-fiche').hidden = true;
-  $('#ed-haut').classList.replace('avec-fiche', 'avec-3d');
-  try {
-    ed.v3 = creerVue3d(zone, { vue, plan, icone, debutA: temps(video.currentTime) });
-  } catch (e) {
-    toast(String(e.message || e));
-    return fermer3dClip(true);
-  }
-  zone.insertAdjacentHTML('beforeend', '<div class="ed-3d-outils"><button class="petit" title="Voir toute la manche en grand">Agrandir</button></div>');
-  zone.querySelector('.ed-3d-outils button').addEventListener('click', () => {
-    video.pause();
-    ouvrirRevoir({ titre: `${vue.map || 'Rainbow Six'} · manche ${vue.manche}`, manches: [vue.manche], charger: async () => vue, debut: temps(video.currentTime), premiere: vue.manche, icone });
-  });
-  if (vue.moi) ed.v3.suivre(vue.moi);
-  $('#ed-3d-bouton').classList.add('actif');
-  $('#ed-3d-bouton').setAttribute('aria-pressed', 'true');
-  const suivre = () => {
-    if (!ed.v3) return;
-    if (ed.v3t !== video.currentTime) ed.v3.caler(temps(ed.v3t = video.currentTime));
-    ed.v3boucle = requestAnimationFrame(suivre);
-  };
-  suivre();
-}
-function fermer3dClip(garderVue = false) {
-  cancelAnimationFrame(ed.v3boucle);
-  ed.v3?.detruire();
-  ed.v3 = ed.v3t = null;
-  $('#ed-3d').hidden = true;
-  $('#ed-3d').innerHTML = '';
-  $('#ed-3d-bouton').classList.remove('actif');
-  $('#ed-3d-bouton').setAttribute('aria-pressed', 'false');
-  $('#ed-haut').classList.remove('avec-3d');
-  if (garderVue) {
-    $('#ed-fiche').hidden = !ed.fiche;
-    $('#ed-haut').classList.toggle('avec-fiche', !!ed.fiche);
-  } else {
-    ed.vue = null;
-    $('#ed-3d-bouton').hidden = true;
-  }
-}
-$('#ed-3d-bouton').addEventListener('click', () => {
-  const ouvert = !!ed.v3;
-  try { localStorage.setItem('clip3d', ouvert ? '0' : '1'); } catch {}
-  if (ouvert) fermer3dClip(true);
-  else ouvrir3dClip();
-});
 
 const tempsCourt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
@@ -1534,7 +1441,6 @@ $('#ed-sons').addEventListener('input', (e) => {
 function fermerEditeur() {
   if (pleinEcran) basculerPleinEcran();
   arreterSons();
-  fermer3dClip();
   finirRecalage();
   video.pause();
   video.removeAttribute('src');
@@ -1608,7 +1514,7 @@ function dessinerEditeur() {
   majTete();
 }
 
-/* Recaler : tous les repères du clip bougent ensemble, la 3D aussi. Enregistré avec OK, oublié sinon. */
+/* Recaler : tous les repères du clip bougent ensemble. Enregistré avec OK, oublié sinon. */
 function bougerReperes(dt) {
   const bouge = (x, ...cles) => { for (const k of cles) if (x[k] != null) x[k] += dt; };
   for (const m of ed.clip.marqueurs) bouge(m, 't');
@@ -1617,7 +1523,6 @@ function bougerReperes(dt) {
   const v = Math.round(ed.decalage * 100) / 100;
   $('#ed-decalage').textContent = `${v > 0 ? '+' : v < 0 ? '−' : ''}${String(Math.abs(v)).replace('.', ',')} s`;
   dessinerEditeur();
-  ed.v3?.caler?.(ed.vue.temps(video.currentTime));
 }
 function finirRecalage() {
   if (ed.clip && ed.decalage) bougerReperes(-ed.decalage);
@@ -2093,7 +1998,7 @@ const assistant = { etape: 0, clips: true, auto: true, suivi: false, autres: fal
 const ETAPES_ASSISTANT = [
   {
     html: () => `<img class="assistant-logo" src="logo.png" alt="" width="96" height="96"><h2 id="assistant-titre">Bienvenue dans R6 Cagoule</h2>
-      <p>Tes clips, tes stats et tes parties en 3D.</p>
+      <p>Tes clips, tes stats et ton coach.</p>
       <button class="${codeSauvegardeLocal() ? 'principal' : 'discret-btn'} assistant-restaurer" id="assistant-restaurer">
         ${codeSauvegardeLocal() ? 'Récupérer mes réglages sauvegardés' : 'J\'ai un code de sauvegarde'}</button>`,
   },
@@ -2303,10 +2208,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
-  '1.72.0': [
-    { icone: 'jouer', titre: 'La vraie arme en main', texte: 'Par les yeux d’un joueur : fusil ou pistolet, balles du chargeur et de la réserve, rechargements, lus dans le replay. L’arme se range quand il a les mains prises.' },
-    { icone: 'cube', titre: 'On se penche', texte: 'La vue et les personnages se penchent à gauche et à droite, comme dans la partie.' },
-    { icone: 'recherche', titre: 'Moins de mémoire', texte: 'La map 3D de l’accueil rend vraiment sa mémoire quand tu changes de page.' },
+  '1.73.0': [
+    { icone: 'recherche', titre: 'Plus légère', texte: 'La 3D des replays est partie : Rainbow Six le fait déjà mieux. L’app se concentre sur ton tracker, ton coach et tes clips.' },
+    { icone: 'recherche', titre: 'Où ça se joue', texte: 'Tes kills et tes morts sur le vrai plan de chaque map, étage par étage. Clique sur un rond pour voir d’où ça tirait.' },
+    { icone: 'jouer', titre: 'Tes rounds en vidéo', texte: 'Si tu gardes tes rounds, ils se revoient depuis l’historique du tracker.' },
   ],
   '1.71.1': [
     { icone: 'jouer', titre: 'Par ses yeux, comme dans le jeu', texte: 'En 3D, clique sur un joueur : bandeau des opérateurs, PV, posture, boussole, fil des kills et « 4 VS 2 », placés comme dans R6. Clique dans le bandeau pour changer de joueur.' },
@@ -2899,7 +2804,7 @@ $('#r6-maps').addEventListener('click', (e) => {
   tk.map = b.dataset.ficheMap;
   afficherFiches();
   document.querySelector(`[data-fiche-map="${CSS.escape(tk.map)}"]`)?.focus();
-  // La carte en 3D suit la map choisie, si on y a des kills ou des morts
+  // Le plan suit la map choisie, si on y a des kills ou des morts
   if (chaleur.map !== tk.map && chaleur.manches.some((m) => m.map === tk.map && m.lieux.length)) { chaleur.map = tk.map; dessinerChaleur(); }
 });
 $('#r6-operateurs').addEventListener('click', (e) => {
@@ -2922,15 +2827,15 @@ async function afficherHistorique(c, demande) {
   histo.hidden = !parties.length || !message.hidden;
   verifierVide();
   if (histo.hidden) return;
-  const replays = new Set(await invoke('r6_replays').catch(() => []));
+  const videos = (tk.videos = await invoke('r6_videos').catch(() => ({})));
   if (tk.ouverte && !clipsListe.length) tk.clipsTous = await invoke('clips_liste').then(avecImages).catch(() => []);
   if (demande !== r6.demande) return;
   const ecarts = c.moi ? gains(tk.toutes, tk.points || []) : new Map(), points = (p) => { const e = ecarts.get(p.partie); return e ? ` <small class="tk-gain ${e > 0 ? 'plus' : 'moins'}" title="Points classés">${e > 0 ? '+' : '−'}${Math.abs(e)}</small>` : ''; };
-  const bouton3d = (p) => (replays.has(p.partie) ? `<button class="petit r6-3d" data-revoir="${esc(p.partie)}" data-titre="${esc(`${p.map || 'Rainbow Six'} · ${datePartieR6(p.date_ms)}`)}" title="Revoir cette partie en 3D"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>3D</button>` : '<span></span>');
+  const boutonVideo = (p) => (videos[p.partie] ? `<button class="petit r6-video" data-rounds="${esc(p.partie)}" data-titre="${esc(`${p.map || 'Rainbow Six'} · ${datePartieR6(p.date_ms)}`)}" title="Revoir tes rounds en vidéo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-3v9l-5-3"/></svg></button>` : '');
   const ligne = (p) => {
     const r = p.resultat;
     const date = `<span class="discret">${new Date(p.date_ms).toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' })}</span>`;
-    const carte = `<span class="tk-carte">${AVEC_DECOR.has(slug(p.map)) ? `<i class="tk-map-image" style="background-image:url('cartes/${slug(p.map)}-mini.webp')"></i>` : ''}${esc(p.map || '—')}${MODES[p.mode] ? ` <small class="discret">${MODES[p.mode]}</small>` : ''}</span>`;
+    const carte = `<span class="tk-carte">${planDe(p.map) ? `<i class="tk-map-image"${fondMap(p.map)}></i>` : ''}${esc(p.map || '—')}${MODES[p.mode] ? ` <small class="discret">${MODES[p.mode]}</small>` : ''}</span>`;
     if (c.moi) {
       const issue = !r ? '' : r.nous > r.eux ? 'gagnee' : r.nous < r.eux ? 'perdue' : '';
       const ops = r ? [...new Set(r.operateurs.filter(Boolean))].slice(0, 3).map((o) => icone(o)).join('') : '';
@@ -2939,12 +2844,12 @@ async function afficherHistorique(c, demande) {
       const ouverte = p.partie === tk.ouverte;
       return `<div class="r6-partie ${issue}" data-detail="${esc(p.partie)}" title="Voir le détail"><button class="tk-ouvrir" aria-expanded="${ouverte}" aria-label="Détail de la partie">${date}</button>${carte}
         <b>${r ? `${r.nous} – ${r.eux}` : ''}${points(p)}</b><span>${complet ? `${r.kills} / ${r.morts} / ${r.assists}` : ''}</span>
-        <span>${complet ? r.degats + ' dégâts' : ''}</span><span class="r6-ops">${ops}</span>${bouton3d(p)}</div>${ouverte ? `<div class="tk-detail">${detailPartie(p)}${clipsHtml(p)}</div>` : ''}`;
+        <span>${complet ? r.degats + ' dégâts' : ''}</span><span class="r6-ops">${ops}</span>${boutonVideo(p)}</div>${ouverte ? `<div class="tk-detail">${detailPartie(p)}${clipsHtml(p)}</div>` : ''}`;
     }
     const lui = p.joueurs.find((j) => j.profil === c.profil.toLowerCase());
     const issue = !p.resultat ? '' : p.resultat.nous > p.resultat.eux ? 'gagnee' : p.resultat.nous < p.resultat.eux ? 'perdue' : '';
     return `<div class="r6-partie ${issue}">${date}${carte}<b>${lui?.avec ? 'Avec toi' : 'Contre toi'}</b>
-      <span>${p.resultat ? `${p.resultat.nous} – ${p.resultat.eux}` : ''}</span><span class="discret">sur ${esc(p.moi_pseudo)}</span><span></span>${bouton3d(p)}</div>`;
+      <span>${p.resultat ? `${p.resultat.nous} – ${p.resultat.eux}` : ''}</span><span class="discret">sur ${esc(p.moi_pseudo)}</span><span></span>${boutonVideo(p)}</div>`;
   };
   // Le bilan d'un jour compte toutes ses parties, même celles sous « Voir plus »
   const vues = new Set(parties), jours = partiesParJour(tk.parties, ecarts).filter((j) => j.parties.some((p) => vues.has(p)));
@@ -2953,9 +2858,9 @@ async function afficherHistorique(c, demande) {
 }
 
 $('#r6-historique').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-revoir]'), joueur = e.target.closest('[data-joueur]'), partie = e.target.closest('[data-detail]'), clip = tk.clips?.[e.target.closest('[data-clip]')?.dataset.clip];
+  const b = e.target.closest('[data-rounds]'), joueur = e.target.closest('[data-joueur]'), partie = e.target.closest('[data-detail]'), clip = tk.clips?.[e.target.closest('[data-clip]')?.dataset.clip];
   if (clip) { allerA('clips'); return ouvrirEditeur(clip); }
-  if (b) return revoirPartie(b.dataset.revoir, b.dataset.titre, b);
+  if (b) return revoirRounds(b.dataset.rounds, b.dataset.titre);
   if (joueur) { choisirJoueurR6(joueur.dataset.joueur, joueur.dataset.nom); return $('#r6-tracker').scrollIntoView(); }
   if (e.target.closest('[data-plus]')) tk.vues += 40;
   else if (partie) tk.ouverte = tk.ouverte === partie.dataset.detail ? '' : partie.dataset.detail;
@@ -2963,97 +2868,12 @@ $('#r6-historique').addEventListener('click', (e) => {
   afficherHistorique(r6.choisi, r6.demande).then(() => partie && document.querySelector(`[data-detail="${CSS.escape(partie.dataset.detail)}"] .tk-ouvrir`)?.focus());
 });
 
-/** Film de la 3D : rangé avec les clips, dossier « Films 3D » */
-async function garderFilm({ octets, ext, nom, erreur }) {
-  if (erreur) return toast(`Pas de film : ${erreur}`, 7000);
-  toast('Film en cours de rangement…');
-  try {
-    await invoke('clips_film', octets, { headers: { nom: encodeURIComponent(nom), ext } });
-    toast('Film gardé dans tes clips.', 5000);
-    if ($('#page-clips').classList.contains('actif')) chargerClips();
-  } catch (e) { toast(`Film perdu : ${e}`, 8000); }
+/** Les rounds d'une partie, en vraie vidéo (réglage « Garder mes rounds ») */
+function revoirRounds(partie, titre) {
+  const manches = tk.videos?.[partie];
+  if (!manches?.length) return toast("Ces vidéos n'ont pas été gardées.");
+  ouvrirRounds({ titre, manches, source: async (manche) => { const v = await invoke('r6_video', { partie, manche }); return v && window.__TAURI__.core.convertFileSrc(v.chemin); } });
 }
-
-/** Les kills ou les morts d'un endroit de la map, l'un après l'autre en 3D : les 12 plus récents dont la manche est encore gardée */
-async function revoirLieu(g, titre, bouton) {
-  bouton.disabled = true;
-  const gardees = new Map(), points = [];
-  for (const p of [...g.points].sort((a, b) => b.date - a.date)) {
-    if (!gardees.has(p.partie)) gardees.set(p.partie, await invoke('r6_manches', { partie: p.partie }).catch(() => []));
-    if (!gardees.get(p.partie).includes(p.manche)) continue;
-    points.push({ ...p, sous: `${p.date ? `${new Date(p.date).toLocaleDateString('fr-CH', { day: 'numeric', month: 'short' })} · ` : ''}manche ${p.manche}` });
-    if (points.length === 12) break;
-  }
-  bouton.disabled = false;
-  if (!points.length) return toast(g.points.length > 1 ? "Ces manches n'ont pas été gardées." : "Cette manche n'a pas été gardée.");
-  ouvrirRevoir({ titre: `${chaleur.map} · ${titre}`, manches: points.map((_, i) => i + 1), points, garder: garderFilm, charger: (i) => invoke('r6_vue', { partie: points[i - 1].partie, manche: points[i - 1].manche }), icone });
-}
-
-/** Une partie entière en 3D, manche par manche */
-async function revoirPartie(partie, titre, bouton) {
-  const manches = await appel('r6_manches', { partie }, bouton);
-  if (!manches.length) return toast("Cette partie n'a pas été gardée.");
-  ouvrirRevoir({ titre, manches, premiere: manches[0], garder: garderFilm, charger: (manche) => invoke('r6_vue', { partie, manche }), video: async (manche) => { const v = await invoke('r6_video', { partie, manche }).catch(() => null); return v && { ...v, src: window.__TAURI__.core.convertFileSrc(v.chemin) }; }, icone });
-}
-
-/* ---------- Parties 3D : les replays encore sur le PC ---------- */
-const parties3d = { vues: 36, liste: [], map: '', issue: '', demande: 0, lues: new Map() };
-async function chargerParties() {
-  const demande = ++parties3d.demande;
-  const [dossiers, parties] = await Promise.all([invoke('r6_replays').catch(() => []), invoke('r6_session', { depuisMs: 0 }).catch(() => [])]);
-  if (demande !== parties3d.demande) return;
-  $('#pa-rounds').hidden = !!reglages.rounds_video || !dossiers.length;
-  parties3d.liste = aRevoir(dossiers, parties).map((p) => completer(p, parties3d.lues.get(p.partie)));
-  majMapsParties();
-  afficherParties();
-  // Parties que le tracker n'a pas suivies : leurs replays disent la map et le score, un par un
-  for (const { partie } of parties3d.liste.filter((p) => (!p.map || !p.resultat) && !parties3d.lues.has(p.partie))) {
-    const lu = await invoke('r6_partie_lue', { partie }).catch(() => null);
-    parties3d.lues.set(partie, lu);
-    if (demande !== parties3d.demande) return;
-    const i = parties3d.liste.findIndex((p) => p.partie === partie), p = (parties3d.liste[i] = completer(parties3d.liste[i], lu));
-    majMapsParties();
-    const carte = document.querySelector(`#pa-liste [data-revoir="${CSS.escape(partie)}"]`);
-    if (!carte) continue;
-    if (filtrer([p], parties3d).length) carte.outerHTML = cartePartie(p);
-    else afficherParties();
-  }
-}
-function majMapsParties() {
-  const maps = [...new Set(parties3d.liste.map((p) => p.map).filter(Boolean))].sort();
-  if (!maps.includes(parties3d.map)) parties3d.map = '';
-  $('#pa-map').innerHTML = `<option value="">Toutes les maps</option>${maps.map((m) => `<option${m === parties3d.map ? ' selected' : ''}>${esc(m)}</option>`).join('')}`;
-  $('#pa-filtres').hidden = parties3d.liste.length < 2;
-}
-function afficherParties() {
-  const { liste } = parties3d, vues = filtrer(liste, parties3d);
-  $('#pa-total').textContent = liste.length ? `${liste.length} partie${liste.length > 1 ? 's' : ''} gardée${liste.length > 1 ? 's' : ''}` : '';
-  $('#pa-total').title = 'R6 Cagoule garde chaque partie en 3D, même quand Rainbow Six efface la sienne';
-  document.querySelectorAll('#pa-issues button').forEach((b) => b.classList.toggle('actif', b.dataset.v === parties3d.issue));
-  $('#pa-liste').innerHTML = vues.length
-    ? `<div class="pa-grille">${vues.slice(0, parties3d.vues).map(cartePartie).join('')}</div>${vues.length > parties3d.vues ? '<button class="petit tk-plus" data-plus>Voir plus</button>' : ''}`
-    : `<div class="carte pa-vide"><p>${liste.length ? 'Aucune partie avec ces filtres.' : 'Aucun replay sur ce PC.'}</p>${liste.length ? '' : '<p class="discret">Dans Rainbow Six : Options → Général → Match Replay.</p>'}</div>`;
-}
-function cartePartie(p) {
-  const r = p.resultat, ops = r ? [...new Set(r.operateurs.filter(Boolean))].slice(0, 4).map((o) => icone(o)).join('') : '';
-  const date = p.date_ms ? datePartieR6(p.date_ms) : '';
-  const nom = p.map || (p.resultat || parties3d.lues.has(p.partie) ? 'Map inconnue' : 'Lecture…'), decor = AVEC_DECOR.has(slug(p.map));
-  const fond = decor ? ` style="background-image:url('cartes/${slug(p.map)}-mini.webp')"` : '';
-  return `<button class="pa-carte ${issuePartie(r)}" data-revoir="${esc(p.partie)}" data-titre="${esc(`${p.map || 'Rainbow Six'} · ${datePartieR6(p.date_ms)}`)}" title="Revoir en 3D">
-    <span class="pa-image"${fond}>${decor || !p.map ? '' : `<i>${esc(p.map)}</i>`}</span>${r ? `<b class="pa-score">${r.nous} – ${r.eux}</b>` : ''}
-    <span class="pa-bas"><strong>${esc(nom)}</strong><small>${date}</small>
-      <span class="pa-kda">${r && !r.partiel ? `<b>${r.kills} / ${r.morts} / ${r.assists}</b> ` : ''}${MODES[p.mode] || ''}</span><span class="r6-ops">${ops}</span></span></button>`;
-}
-$('#pa-issues').addEventListener('click', (e) => {
-  const b = e.target.closest('button');
-  if (b) { parties3d.issue = b.dataset.v; afficherParties(); }
-});
-$('#pa-map').addEventListener('change', (e) => { parties3d.map = e.target.value; afficherParties(); });
-$('#pa-liste').addEventListener('click', (e) => {
-  if (e.target.closest('[data-plus]')) { parties3d.vues += 36; return afficherParties(); }
-  const b = e.target.closest('[data-revoir]');
-  if (b) revoirPartie(b.dataset.revoir, b.dataset.titre, b);
-});
 
 // Conseils du coach : un clic mène à la map concernée dans la carte de chaleur
 let coachListe = [];
@@ -3141,7 +2961,7 @@ $('#r6-impact').addEventListener('click', (e) => {
   $(`#r6-impact [data-camp="${campImpact}"]`).focus();
 });
 
-// Carte de chaleur en 3D : où tu tues et où tu meurs, map par map
+// Carte de chaleur : où tu tues et où tu meurs, map par map
 const chaleur = { manches: [], map: '', genre: '', camp: '', scene: null, demande: 0, profil: '', relu: false };
 function fermerChaleur() {
   chaleur.demande++;
@@ -3173,8 +2993,7 @@ function montrerChaleur(redessiner) {
   if (!places) fermerChaleur();
   else if (redessiner || !chaleur.scene) dessinerChaleur();
 }
-async function dessinerChaleur() {
-  // La 3D n'existe que dans l'onglet ouvert
+function dessinerChaleur() {
   if (tk.onglet !== 'maps') return fermerChaleur();
   const maps = Object.entries(chaleur.manches.reduce((o, m) => ({ ...o, [m.map]: (o[m.map] || 0) + m.lieux.length }), {})).filter((m) => m[1]).sort((a, b) => b[1] - a[1]);
   if (!maps.some((m) => m[0] === chaleur.map)) chaleur.map = (maps.find((m) => m[0] === tk.map) || maps[0])[0];
@@ -3182,49 +3001,41 @@ async function dessinerChaleur() {
   document.querySelectorAll('#r6-chaleur [data-ch]').forEach((g) => g.querySelectorAll('button').forEach((b) => { const oui = b.dataset.v === chaleur[g.dataset.ch]; b.classList.toggle('actif', oui); b.setAttribute('aria-pressed', oui); }));
   const points = pointsDe(chaleur.manches, chaleur);
   fermerChaleur();
-  const demande = chaleur.demande;
-  $('#ch-etages').innerHTML = '';
   ficheChaleur(null, points);
+  $('#ch-etages').innerHTML = '';
   if (!points.length || !$('#page-r6').classList.contains('actif')) return ($('#ch-scene').innerHTML = '');
-  try {
-    const scene = await creerChaleur($('#ch-scene'), { map: chaleur.map, points, surChoix: (g) => ficheChaleur(g, points) });
-    if (demande !== chaleur.demande) return scene.detruire();
-    chaleur.scene = scene;
-    if (scene.etages.length > 1) $('#ch-etages').innerHTML = scene.etages.map((_, i) => `<button data-etage="${i}" title="Étage ${i + 1} seul">${i + 1}</button>`).reverse().join('') + '<button data-ecart title="Écarter les étages" aria-pressed="false" aria-label="Écarter les étages">⇅</button>';
-  } catch {
-    $('#r6-chaleur').hidden = true;
-  }
+  chaleur.scene = creerChaleur($('#ch-scene'), { map: chaleur.map, points, surChoix: (g) => ficheChaleur(g, points) });
+  montrerEtages();
+}
+/** Un bouton par étage, du haut vers le bas, avec ce qu'il s'y passe */
+function montrerEtages() {
+  const { etages, etage } = chaleur.scene;
+  $('#ch-etages').innerHTML = etages.length < 2 ? '' : etages.map((n, i) => `<button data-etage="${i}" class="${i === etage ? 'actif' : ''}" aria-pressed="${i === etage}" title="Étage ${i + 1} : ${n} kill${n > 1 ? 's' : ''} et morts">${i + 1}</button>`).reverse().join('');
 }
 function ficheChaleur(g, points) {
   const zone = $('#ch-fiche');
   if (g) {
     const r = resumer(g);
-    zone.innerHTML = `<strong class="${g.kill ? 'kill' : 'mort'}">${r.titre}</strong>${r.details.map((d) => `<span>${esc(d)}</span>`).join('')}<small>Les traits montrent ${g.kill ? 'où étaient tes cibles' : "d'où venaient les tirs"}.</small><button class="ch-revoir" title="${g.points.length > 1 ? 'Les enchaîner' : 'Le revoir'} en 3D, même venus de parties différentes">Revoir en 3D</button>`;
-    zone.querySelector('.ch-revoir').addEventListener('click', (e) => revoirLieu(g, r.titre, e.currentTarget));
+    zone.innerHTML = `<strong class="${g.kill ? 'kill' : 'mort'}">${r.titre}</strong>${r.details.map((d) => `<span>${esc(d)}</span>`).join('')}<small>Les traits montrent ${g.kill ? 'où étaient tes cibles' : "d'où venaient les tirs"}.</small>`;
     return;
   }
   const k = points.filter((p) => p.kill).length, m = points.length - k;
   zone.innerHTML = points.length
-    ? `${k ? `<span><i class="kill"></i>${k} kill${k > 1 ? 's' : ''}</span>` : ''}${m ? `<span><i class="mort"></i>${m} mort${m > 1 ? 's' : ''}</span>` : ''}<small>Clique sur une colonne.</small>`
+    ? `${k ? `<span><i class="kill"></i>${k} kill${k > 1 ? 's' : ''}</span>` : ''}${m ? `<span><i class="mort"></i>${m} mort${m > 1 ? 's' : ''}</span>` : ''}<small>Clique sur un rond pour voir d'où ça tirait.</small>`
     : '<span>Rien ici avec ces filtres.</span>';
 }
 $('#r6-chaleur').addEventListener('click', (e) => {
-  const map = e.target.closest('[data-map]'), choix = e.target.closest('[data-ch] button'), etage = e.target.closest('[data-etage]'), ecart = e.target.closest('[data-ecart]');
+  const map = e.target.closest('[data-map]'), choix = e.target.closest('[data-ch] button'), etage = e.target.closest('[data-etage]');
   if (map) {
     chaleur.map = map.dataset.map;
     if (r6.bilan?.maps.some((m) => m.nom === chaleur.map)) { tk.map = chaleur.map; afficherFiches(); }
   }
   else if (choix) chaleur[choix.parentElement.dataset.ch] = choix.dataset.v;
   if (map || choix) return dessinerChaleur();
-  if (etage) {
-    const actif = etage.classList.toggle('actif');
-    $('#ch-etages').querySelectorAll('[data-etage]').forEach((x) => x !== etage && x.classList.remove('actif'));
-    chaleur.scene?.etage(actif ? Number(etage.dataset.etage) : -1);
-  } else if (ecart) {
-    const oui = ecart.classList.toggle('actif');
-    ecart.setAttribute('aria-pressed', oui);
-    chaleur.scene?.ecarter(oui);
-  }
+  if (!etage) return;
+  chaleur.scene?.monter(Number(etage.dataset.etage));
+  montrerEtages();
+  $(`#ch-etages [data-etage="${etage.dataset.etage}"]`).focus();
 });
 
 // Tes coéquipiers réguliers : avec qui tu gagnes le plus (tous tes comptes)
@@ -3576,8 +3387,7 @@ const sansAccents = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, 
 // Mots qu'on tape souvent et qui ne sont pas dans les titres
 const MOTS_PAGES = {
   accueil: 'tableau bord session semaine rang',
-  r6: 'rainbow six siege tracker rang ranked kd duo stats degats coach carte chaleur replay 3d joueur',
-  parties: 'replay revoir manche match map 3d',
+  r6: 'rainbow six siege tracker rang ranked kd duo stats degats coach carte chaleur replay historique parties manche match map video rounds joueur',
   clips: 'video enregistrer medal replay montage partage discord touche f8 best of',
   trophees: 'succes medailles recompenses objectifs',
   reglages: 'parametres options sauvegarde code mise a jour demarrage windows ubisoft ctrl+x touche raccourci tableau tracker en jeu',

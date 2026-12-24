@@ -1,6 +1,6 @@
 // Coach R6 : quelques conseils tirés de tes propres parties. Calcul pur, prudent avec les petits nombres :
 // une map jouée 3 fois ne donne jamais un conseil.
-import { regrouper } from './chaleur3d.js';
+import { regrouper } from './chaleur.js';
 import { contreOperateurs } from './tracker.js';
 
 const PAUSE_MS = 2 * 36e5, LONGUE = 5, SUITE_MIN = 8, ECART = 0.12;

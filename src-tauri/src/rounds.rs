@@ -1,8 +1,9 @@
-// Manches gardées par l'app : la 3D de chacune (40 Ko), pour toujours, et sa vidéo si on le veut.
-// R6 efface ses replays au bout de quelques parties ; ici elles restent à revoir.
-// rounds\<partie>\R03.json (vue 3D), R03.mp4 (vidéo du round), R03.video.json (calage de la vidéo), partie.json (map, score)
+// Manches gardées par l'app : ce que dit le replay de chacune (40 Ko), pour toujours, et sa vidéo si on le veut.
+// R6 efface ses replays au bout de quelques parties ; ici elles servent encore au tracker et aux clips.
+// rounds\<partie>\R03.json (trajets, tirs, morts), R03.mp4 (vidéo du round), R03.video.json (calage de la vidéo), partie.json (map, score)
 use crate::config::Stockage;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -31,7 +32,7 @@ fn ecrire(f: &Path, v: &impl serde::Serialize) -> bool {
     f.parent().is_some_and(|d| fs::create_dir_all(d).is_ok()) && fs::write(&provisoire, t).is_ok() && fs::rename(&provisoire, f).is_ok()
 }
 
-/// Range la 3D d'une manche, et ce qu'on sait de sa partie
+/// Range une manche lue, et ce qu'on sait de sa partie
 pub fn ranger(racine: &Path, partie: &str, manche: u32, vue: &impl serde::Serialize, infos: &impl serde::Serialize) -> bool {
     let (Some(f), Some(d)) = (fichier(racine, partie, manche, ".json"), dossier(racine, partie)) else { return false };
     // La dernière manche donne le score de la partie
@@ -94,6 +95,23 @@ pub fn video(racine: &Path, partie: &str, manche: u32) -> Option<Value> {
     Some(v)
 }
 
+/// Parties qui ont des vidéos de rounds, avec leurs manches
+pub fn videos_gardees(racine: &Path) -> BTreeMap<String, Vec<u32>> {
+    let mut l: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+    for (_, _, f) in videos(racine) {
+        let partie = f.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().to_string());
+        let manche = f.file_stem().and_then(|n| n.to_str()).and_then(|n| n.strip_prefix('R')).and_then(|n| n.parse().ok());
+        if let (Some(p), Some(m)) = (partie, manche) {
+            // Sans son calage, la vidéo est encore en cours d'écriture
+            if f.with_extension("video.json").is_file() {
+                l.entry(p).or_default().push(m);
+            }
+        }
+    }
+    l.values_mut().for_each(|m| m.sort_unstable());
+    l
+}
+
 /// Vidéos de rounds rangées, de la plus ancienne à la plus récente : (date, taille, fichier)
 fn videos(racine: &Path) -> Vec<(SystemTime, u64, PathBuf)> {
     let mut l: Vec<_> = fs::read_dir(racine)
@@ -114,7 +132,7 @@ pub fn place_prise(racine: &Path) -> (usize, u64) {
     (l.len(), l.iter().map(|x| x.1).sum())
 }
 
-/// Retire les vidéos de rounds les plus anciennes au-delà de `max` octets. La 3D, elle, reste. Renvoie leur nombre.
+/// Retire les vidéos de rounds les plus anciennes au-delà de `max` octets. Ce que dit le replay reste. Renvoie leur nombre.
 pub fn menage(racine: &Path, max: u64) -> usize {
     let l = videos(racine);
     let (mut total, mut n) = (l.iter().map(|x| x.1).sum::<u64>(), 0);
@@ -150,7 +168,7 @@ mod tests {
         assert!(connue(&r, p, 1) && !connue(&r, p, 2) && !connue(&r, p, 3));
         // Jamais un chemin
         assert!(!ranger(&r, "Match-/../../x", 1, &json!({}), &json!({})) && vue(&r, "..", 1).is_none());
-        // Vidéos : les plus anciennes partent, la 3D reste
+        // Vidéos : les plus anciennes partent, le reste demeure
         for n in [1, 2] {
             let v = chemin_video(&r, p, n).unwrap();
             fs::write(&v, vec![0u8; 1000]).unwrap();
@@ -158,6 +176,7 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(30));
         }
         assert_eq!((video(&r, p, 1).unwrap()["origine"].as_f64(), place_prise(&r)), (Some(-1.5), (2, 2000)));
+        assert_eq!(videos_gardees(&r)[p], vec![1, 2]);
         assert_eq!((menage(&r, 1500), video(&r, p, 1).is_none(), video(&r, p, 2).is_some(), manches(&r, p).len()), (1, true, true, 2));
         let _ = fs::remove_dir_all(&r);
     }

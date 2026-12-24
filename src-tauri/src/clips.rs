@@ -1320,7 +1320,7 @@ fn fichier_fiche_r6(stock: &Stockage, clip: &Path) -> PathBuf {
     stock.dossier().join("clips-infos").join(cle_clip(clip, "r6.json"))
 }
 
-/// La manche vue du dessus (trajets, gadgets, tirs) pour revoir l'action en 3D à côté du clip
+/// La manche vue du dessus (trajets, gadgets, tirs) rangée à côté du clip
 fn fichier_vue_r6(stock: &Stockage, clip: &Path) -> PathBuf {
     stock.dossier().join("clips-infos").join(cle_clip(clip, "r6vue.json"))
 }
@@ -2011,7 +2011,7 @@ pub fn exporter(stock: &Stockage, chemin: &str, morceaux: &[(f64, f64)], remplac
             let fin = if remplacer { remplacer_original(stock, &source, &sortie) } else { sortie };
             miniature(stock, &fin);
             ajouter_marqueurs(stock, &fin, &reperes);
-            // La fiche et la 3D suivent le montage
+            // La fiche et la manche suivent le montage
             if let Some(f) = fiche {
                 ecrire_fiche_r6(stock, &fin, &f);
                 let nouvelle = fichier_vue_r6(stock, &fin);
@@ -2167,44 +2167,6 @@ fn bestof_dans(stock: &Stockage, moments: &[crate::bestof::Moment], vertical: bo
     miniature(stock, &sortie);
     progression(1.0);
     Ok(sortie)
-}
-
-/// Range un film de la 3D fait par l'interface dans « <dossier des clips>/Films 3D », en MP4 lisible partout
-pub fn film(stock: &Stockage, nom: &str, ext: &str, octets: &[u8]) -> Result<PathBuf, String> {
-    let dossier = dossier_clips(stock).join("Films 3D");
-    fs::create_dir_all(&dossier).map_err(|e| format!("Dossier des clips inaccessible : {e}"))?;
-    let ext = if ext == "mp4" { "mp4" } else { "webm" };
-    let nom = format!("{} · {}", nom_fichier(nom).chars().take(70).collect::<String>(), date_texte());
-    if !installe(stock) {
-        let sortie = dossier.join(format!("{nom}.{ext}"));
-        return fs::write(&sortie, octets).map(|_| sortie).map_err(|e| e.to_string());
-    }
-    let brut = stock.dossier().join(format!("film-3d.{ext}"));
-    fs::write(&brut, octets).map_err(|e| e.to_string())?;
-    let sortie = dossier.join(format!("{nom}.mp4"));
-    // Déjà en H.264 : seulement remis en ordre (durée, lecture immédiate) ; sinon recodé
-    let recoder: &[&str] = if ext == "mp4" { &["-c", "copy"] } else { &["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"] };
-    let r = Command::new(ffmpeg(stock))
-        .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
-        .arg(&brut)
-        .args(recoder)
-        .args(["-movflags", "+faststart"])
-        .arg(&sortie)
-        .stdin(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
-        .output();
-    let _ = fs::remove_file(&brut);
-    match r {
-        Ok(r) if r.status.success() && infos_video(stock, &sortie).0 => {
-            miniature(stock, &sortie);
-            Ok(sortie)
-        }
-        Ok(r) => {
-            let _ = fs::remove_file(&sortie);
-            Err(String::from_utf8_lossy(&r.stderr).lines().last().unwrap_or("vidéo illisible").to_string())
-        }
-        Err(e) => Err(e.to_string()),
-    }
 }
 
 /// Met le montage à la place du clip d'origine (même nom, même date dans la galerie).

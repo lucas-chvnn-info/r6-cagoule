@@ -36,7 +36,7 @@ pub struct Reglages {
     pub clips_auto: bool,
     /// Nombres de kills qui déclenchent un clip automatique (2, 3, 4 ; 5 = ACE ; 1 = exploits : flick ou tir parfait)
     pub clips_auto_kills: Vec<u8>,
-    /// Garder la vidéo de chaque manche de R6, à revoir avec la 3D ; place au plus, en Go
+    /// Garder la vidéo de chaque manche de R6 ; place au plus, en Go
     pub rounds_video: bool,
     pub rounds_go: u32,
     /// Dossier des clips choisi (dossier réseau possible), sinon Vidéos\FPS Cagoule

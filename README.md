@@ -2,11 +2,10 @@
 
 <img src="ui/icone.png" width="96" align="right" alt="">
 
-Clips, tracker et parties en 3D pour Rainbow Six Siege, sur Windows. Gratuit, pour moi et mes potes.
+Clips, tracker et coach pour Rainbow Six Siege, sur Windows. Gratuit, pour moi et mes potes.
 
 - **Clips** : une touche garde les 30 dernières secondes à 3 minutes, et les multi-kills se gardent tout seuls. Lecteur avec découpe, format vertical, best of automatique, partage par lien et Discord.
 - **Tracker** : rang, pic, KD, victoires, saisons, duos, opérateurs et maps, d'après tes parties et les stats publiques d'Ubisoft.
-- **Parties en 3D** : revois chaque manche sur la vraie map, étage par étage, avec les tirs, les gadgets et les dégâts.
 - **Coach** : la map à bannir, l'endroit où tu meurs trop souvent, ton impact dans les manches.
 - **En jeu** : tableau de la partie avec Ctrl+X, dégâts infligés et reçus à la fin de chaque manche.
 - **Trophées** en 3D.
@@ -23,7 +22,7 @@ Dans Rainbow Six, active **Options → Général → Match Replay**.
 
 ## Léger en arrière-plan
 
-L'app est écrite avec [Tauri](https://tauri.app) (Rust). Fenêtre fermée, il ne reste qu'un petit programme natif ; l'interface et la 3D n'existent que quand la fenêtre est ouverte. Elle affiche sa propre consommation en bas du menu.
+L'app est écrite avec [Tauri](https://tauri.app) (Rust). Fenêtre fermée, il ne reste qu'un petit programme natif ; l'interface n'existe que quand la fenêtre est ouverte. Elle affiche sa propre consommation en bas du menu.
 
 ## Confidentialité
 

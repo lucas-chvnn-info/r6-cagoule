@@ -597,7 +597,7 @@ fn resume_partie(m: &crate::replays_r6::Manche) -> PartieLue {
     PartieLue { mode: m.mode(), manches: m.manche, nous: cote.map(|i| m.scores[i]), eux: cote.map(|i| m.scores[1 - i]), operateur, map: m.map.clone() }
 }
 
-/// Une manche en 3D : gardée par l'app, sinon lue dans le replay de R6 (et gardée pour la prochaine fois)
+/// Une manche lue dans son replay : gardée par l'app, sinon lue dans le replay de R6 (et gardée pour la prochaine fois)
 pub fn vue_manche(etat: &Etat, partie: &str, manche: u32) -> Result<serde_json::Value, String> {
     let racine = crate::rounds::racine(&etat.stock);
     // Déjà gardée : affichée tout de suite, sans relire le replay
@@ -612,7 +612,7 @@ pub fn vue_manche(etat: &Etat, partie: &str, manche: u32) -> Result<serde_json::
     serde_json::to_value(vue).map_err(|e| e.to_string())
 }
 
-/// Lit un replay entier, garde sa manche en 3D et la renvoie
+/// Lit un replay entier, garde sa manche et la renvoie
 fn garder_manche(racine: &std::path::Path, partie: &str, fichier: &std::path::Path) -> Result<crate::degats_r6::Vue, String> {
     let octets = std::fs::read(fichier).map_err(|e| format!("Replay illisible ({e})"))?;
     let (m, flux) = crate::replays_r6::lire_avec_flux(&octets)?;
@@ -623,7 +623,7 @@ fn garder_manche(racine: &std::path::Path, partie: &str, fichier: &std::path::Pa
     Ok(vue)
 }
 
-/// Garde en 3D les manches encore sur le PC que l'app n'a pas : une à la fois, jamais pendant une partie
+/// Garde les manches encore sur le PC que l'app n'a pas : une à la fois, jamais pendant une partie
 pub fn garder_manches(app: &AppHandle) {
     let etat = app.state::<Arc<Etat>>();
     let racine = crate::rounds::racine(&etat.stock);
@@ -644,7 +644,7 @@ pub fn garder_manches(app: &AppHandle) {
         }
     }
     if n > 0 {
-        crate::clips::noter(&etat.stock, &format!("{n} manche(s) gardée(s) en 3D"));
+        crate::clips::noter(&etat.stock, &format!("{n} manche(s) gardée(s)"));
     }
 }
 
@@ -827,7 +827,7 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                     })
                     .clone()
             };
-            // La manche en 3D, rangée avec chaque clip (R6 efface ses replays au bout de quelques parties)
+            // La manche, rangée avec chaque clip (R6 efface ses replays au bout de quelques parties)
             let ranger_vue = |clip: &std::path::Path| {
                 if let Some(v) = crate::degats_r6::vue(&flux, &manche, bilan().as_ref()) {
                     crate::clips::ecrire_vue_r6(&etat.stock, clip, &v);

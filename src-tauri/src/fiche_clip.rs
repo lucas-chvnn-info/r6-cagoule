@@ -8,7 +8,7 @@ pub fn reel(pauses: &[(u32, f64)], t: f64) -> f64 {
     t + pauses.iter().filter(|(e, _)| t > *e as f64).map(|(_, p)| p).sum::<f64>()
 }
 
-/// Chrono affiché et pauses d'une manche, d'après la vue 3D rangée avec le clip (sauts du chrono et durée)
+/// Chrono affiché et pauses d'une manche, d'après la manche rangée avec le clip (sauts du chrono et durée)
 pub fn affichage(vue: &Value) -> Option<(Vec<(f64, u32)>, Pauses)> {
     let sauts: Vec<(u32, u32)> = vue["chrono"].as_array()?.iter().filter_map(|s| Some((s[0].as_u64()? as u32, s[1].as_u64()? as u32))).collect();
     let duree = vue["duree"].as_u64()? as u32;
@@ -45,7 +45,7 @@ fn chute(fiche: &Value, victime: &Value) -> Option<f64> {
 }
 
 /// Avant la 1.41, une victime écrite deux fois dans le fil des kills était notée « à terre » puis tuée quelques secondes
-/// plus tard, alors qu'elle était déjà morte. Le kill reprend sa vraie place dans la fiche, la 3D et les repères.
+/// plus tard, alors qu'elle était déjà morte. Le kill reprend sa vraie place dans la fiche et les repères.
 /// Renvoie vrai si quelque chose a bougé ; la fiche est notée relue dans tous les cas.
 pub fn corriger_morts(fiche: &mut Value, mut vue: Option<&mut Value>, reperes: &mut Vec<Repere>) -> bool {
     if fiche["morts"] == "etat" {
@@ -139,7 +139,7 @@ pub fn recaler(fiche: &mut Value, vue: &Value, pauses: &Pauses, reperes: &mut [R
     Some(())
 }
 
-/// Décale tous les moments d'une fiche (réglage à la main) ; la 3D suit
+/// Décale tous les moments d'une fiche (réglage à la main) ; la manche suit
 pub fn decaler(fiche: &mut Value, dt: f64) {
     for liste in ["kills", "touches", "gadgets"] {
         for x in fiche[liste].as_array_mut().into_iter().flatten() {
@@ -174,7 +174,7 @@ pub fn monter(fiche: &mut Value, place: impl Fn(f64) -> Option<f64>, debut: Opti
     }
     match (debut, fiche["debut"].as_f64()) {
         (Some(d), Some(avant)) => fiche["debut"] = json!(avant + d),
-        // Plusieurs passages : la 3D ne peut plus suivre la vidéo
+        // Plusieurs passages : la manche ne peut plus suivre la vidéo
         _ => {
             fiche["debut"] = Value::Null;
             fiche["coupe"] = json!(true);

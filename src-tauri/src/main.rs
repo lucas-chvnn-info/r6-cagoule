@@ -1,4 +1,4 @@
-// R6 Cagoule : clips, tracker, coach et replays en 3D pour Rainbow Six Siege.
+// R6 Cagoule : clips, tracker, coach pour Rainbow Six Siege.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod audio;
@@ -399,15 +399,10 @@ fn r6_partie_lue(app: AppHandle, partie: String) -> Option<serde_json::Value> {
     jeux::partie_lue(&etat(&app), &partie)
 }
 
-/// Manches d'une partie dont le replay est encore sur le PC (à revoir en 3D)
+/// Vidéos de rounds gardées : partie → manches
 #[tauri::command(async)]
-fn r6_manches(app: AppHandle, partie: String) -> Vec<u32> {
-    let e = etat(&app);
-    let mut l: Vec<u32> = replays_r6::manches_de(&jeux::dossiers_replays_r6(&e), &partie).into_iter().map(|x| x.0).collect();
-    l.extend(rounds::manches(&rounds::racine(&e.stock), &partie));
-    l.sort_unstable();
-    l.dedup();
-    l
+fn r6_videos(app: AppHandle) -> std::collections::BTreeMap<String, Vec<u32>> {
+    rounds::videos_gardees(&rounds::racine(&etat(&app).stock))
 }
 
 /// Vidéo gardée d'une manche : { chemin, origine, pauses, duree }, ou rien
@@ -420,11 +415,6 @@ fn r6_video(app: AppHandle, partie: String, manche: u32) -> Option<serde_json::V
 #[tauri::command(async)]
 fn r6_videos_place(app: AppHandle) -> (usize, u64) {
     rounds::place_prise(&rounds::racine(&etat(&app).stock))
-}
-
-#[tauri::command(async)]
-fn r6_vue(app: AppHandle, partie: String, manche: u32) -> Res<serde_json::Value> {
-    jeux::vue_manche(&etat(&app), &partie, manche)
 }
 
 /// Sauvegarde des réglages : `id` = empreinte du code (64 hex), `donnees` = réglages chiffrés dans l'interface (base64)
@@ -801,7 +791,7 @@ fn clips_fiche_r6(app: AppHandle, chemin: String) -> Option<serde_json::Value> {
     clips::fiche_r6(&etat(&app).stock, std::path::Path::new(&chemin))
 }
 
-/// La manche d'un clip en 3D : rangée avec lui, sinon relue dans son replay s'il est encore là
+/// La manche d'un clip, lue dans son replay : rangée avec lui, sinon relue dans son replay s'il est encore là
 #[tauri::command(async)]
 fn clips_vue_r6(app: AppHandle, chemin: String) -> Option<serde_json::Value> {
     let e = etat(&app);
@@ -823,32 +813,6 @@ fn clips_favori(app: AppHandle, chemin: String, favori: bool) -> Res<()> {
     clips::clip_valide(&e.stock, &chemin)?;
     clips::marquer_favori(&e.stock, std::path::Path::new(&chemin), favori);
     Ok(())
-}
-
-/// Film de la 3D envoyé par l'interface (octets bruts ; nom et format dans les en-têtes)
-#[tauri::command(async)]
-fn clips_film(app: AppHandle, request: tauri::ipc::Request<'_>) -> Res<String> {
-    let tauri::ipc::InvokeBody::Raw(octets) = request.body() else { return Err("Film illisible.".into()) };
-    let entete = |cle: &str| request.headers().get(cle).and_then(|v| v.to_str().ok()).map(decoder_url).unwrap_or_default();
-    clips::film(&etat(&app).stock, &entete("nom"), &entete("ext"), octets).map(|p| p.to_string_lossy().to_string())
-}
-
-/// « %C3%A9 » → « é » (nom de fichier passé dans un en-tête)
-fn decoder_url(t: &str) -> String {
-    let (o, mut l, mut i) = (t.as_bytes(), Vec::new(), 0);
-    while i < o.len() {
-        match (o[i], t.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())) {
-            (b'%', Some(x)) => {
-                l.push(x);
-                i += 3;
-            }
-            (c, _) => {
-                l.push(c);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&l).to_string()
 }
 
 /// Repères d'un clip décalés à la main (secondes)
@@ -1042,8 +1006,7 @@ fn main() {
             r6_session,
             r6_replays,
             r6_partie_lue,
-            r6_manches,
-            r6_vue,
+            r6_videos,
             r6_video,
             r6_videos_place,
             sauvegarde_envoyer,
@@ -1080,7 +1043,6 @@ fn main() {
             clips_vue_r6,
             clips_favori,
             clips_decaler,
-            clips_film,
             clips_supprimer,
             conso,
             demarrage_auto_get,

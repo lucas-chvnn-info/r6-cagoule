@@ -354,7 +354,6 @@ button.chargement::before {
 
 .chargement { opacity: .6; pointer-events: none; }
 
-
 /* Alertes de l'accueil */
 .alertes { display: flex; flex-direction: column; gap: 10px; }
 .alertes:empty { display: none; }
@@ -1034,158 +1033,21 @@ nav button[data-page].actif:hover svg { filter: drop-shadow(0 0 6px rgba(111, 15
 .btn-recherche:not(.principal):not(.discret-btn):hover:not(:disabled) { background: var(--fond); border-color: var(--bordure); color: var(--texte); box-shadow: none; }
 
 /* ---------- La manche en 3D ---------- */
-.v3-scene { position: relative; isolation: isolate; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, #1d2230 0%, #131418 70%); }
-.v3-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
-.v3-canvas:active { cursor: grabbing; }
-.v3-etiquettes { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.v3-etiquettes > * { position: absolute; left: 0; top: 0; will-change: transform; }
-.v3-etiquettes .v3-joueur { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0; border: 0; background: none; box-shadow: none; font: 600 11px/1.2 inherit; font-size: 11px; color: #fff; pointer-events: auto; cursor: pointer; transition: opacity .2s; }
-.v3-etiquettes .v3-joueur:hover:not(:disabled) { background: none; box-shadow: none; border: 0; }
-.v3-joueur .op { width: 26px; height: 26px; border-radius: 50%; background: #1b1c1f; border: 2px solid var(--accent-clair); object-fit: cover; }
-.v3-joueur.moi .op { border-color: #fff; }
-.v3-joueur.ennemi .op { border-color: var(--rouge); }
-.v3-joueur span:not(.op) { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border-radius: 6px; background: rgba(15, 16, 19, .72); }
-.v3-joueur.loin span:not(.op) { display: none; }
-.v3-joueur.suivi .op { box-shadow: 0 0 0 3px rgba(255, 255, 255, .35); }
-.v3-joueur.suivi span:not(.op) { display: block; }
-.v3-joueur.mort .op { width: 20px; height: 20px; filter: grayscale(1); opacity: .55; }
-.v3-joueur.mort span:not(.op) { display: none; }
-.v3-joueur.perdu { opacity: .5; }
-.v3-gadget { padding: 2px 8px; border-radius: 7px; background: rgba(15, 16, 19, .85); border-left: 3px solid var(--accent-clair); font-size: 11px; font-weight: 600; white-space: nowrap; }
-.v3-gadget.moi { border-color: #fff; }
-.v3-gadget.ennemi { border-color: var(--rouge); }
 
 /* Revoir une manche : plein écran façon spectateur */
-.revoir { position: fixed; inset: 0; z-index: 90; background: #131418; opacity: 0; transition: opacity .2s; }
-.revoir.visible { opacity: 1; }
-.revoir .rv-scene { position: absolute; inset: 0; }
-.revoir button { font: inherit; color: inherit; cursor: pointer; }
-.rv-haut { position: absolute; inset: 0 0 auto; display: flex; align-items: flex-start; justify-content: space-between; padding: 16px 18px; pointer-events: none; }
-.rv-haut > * { pointer-events: auto; }
-.rv-titre { min-width: 220px; }
-.rv-titre strong { display: block; font-size: 17px; font-weight: 650; }
-.rv-note { display: inline-block; margin-top: 8px; color: var(--discret); font-size: 12px; } .rv-note[hidden] { display: none; } .rv-bilan { display: block; color: #fff; font-weight: 600; text-shadow: 0 1px 3px rgba(0, 0, 0, .9), 0 0 8px rgba(0, 0, 0, .6); }
-.rv-manches { display: flex; gap: 4px; margin-top: 8px; }
-.revoir .rv-manches button { width: 28px; height: 28px; padding: 0; border-radius: 8px; border: 0; background: rgba(34, 35, 38, .85); color: var(--discret); font-size: 12px; font-weight: 600; box-shadow: none; }
-.revoir .rv-manches button:hover { background: #33353a; color: var(--texte); }
-.revoir .rv-manches button.actif { background: var(--accent); color: #fff; }
-.rv-chrono { position: absolute; left: 50%; transform: translateX(-50%); text-align: center; padding: 6px 20px 8px; border-radius: 12px; background: rgba(27, 28, 31, .82); }
-.rv-chrono b { display: block; font-size: 24px; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.rv-chrono small { color: var(--discret); font-size: 11px; }
-.rv-chrono.pose b, .rv-chrono.pose small { color: var(--orange); }
-.revoir .rv-bouton { display: grid; place-items: center; width: 40px; height: 40px; flex: none; padding: 0; border: 0; border-radius: 11px; background: rgba(34, 35, 38, .88); box-shadow: none; font-weight: 600; font-size: 13px; }
-.revoir .rv-bouton:hover { background: #3a3c42; box-shadow: none; }
-.revoir svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.revoir .rv-lire { background: var(--accent); }
-.revoir .rv-lire:hover { background: var(--accent-survol); }
-.rv-equipe { position: absolute; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 5px; }
-.rv-nous { left: 18px; } .rv-eux { right: 18px; }
-.revoir .rv-joueur { display: flex; align-items: center; gap: 9px; width: 178px; padding: 6px 10px 6px 7px; border: 0; border-left: 3px solid var(--accent-clair); border-radius: 10px; background: rgba(27, 28, 31, .82); text-align: left; box-shadow: none; transition: opacity .25s, background .15s, translate .2s; }
-.revoir .rv-joueur.moi { border-color: #fff; }
-.revoir .rv-eux .rv-joueur { flex-direction: row-reverse; text-align: right; border-left: 0; border-right: 3px solid var(--rouge); padding: 6px 7px 6px 10px; }
-.revoir .rv-joueur:hover { background: #2c2e33; box-shadow: none; }
-.revoir .rv-joueur.suivi { background: #34363c; translate: 6px 0; }
-.revoir .rv-eux .rv-joueur.suivi { translate: -6px 0; }
-.rv-joueur .op { width: 30px; height: 30px; flex: none; border-radius: 8px; }
-.rv-joueur > span:not(.op) { flex: 1; min-width: 0; }
-.rv-joueur b, .rv-joueur small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.25; }
-.rv-joueur b { font-size: 12.5px; font-weight: 600; } .rv-joueur small { font-size: 11px; color: var(--discret); }
-.rv-pv { display: block; height: 3px; margin-top: 4px; border-radius: 2px; background: rgba(255, 255, 255, .14); overflow: hidden; }
-.rv-pv i { display: block; height: 100%; border-radius: 2px; background: #e8eaee; transition: width .15s; } .rv-pv.bas i { background: #ff9f43; }
-.rv-eux .rv-pv i { margin-left: auto; }
-.revoir .rv-joueur { box-shadow: inset 0 0 0 999px rgba(226, 60, 70, calc(var(--touche, 0) * .45)); }
-.rv-joueur.terre small { color: #ff9f43; }
-.rv-joueur.mort { opacity: .4; } .rv-joueur.mort .op { filter: grayscale(1); }
-.rv-kills { display: flex; flex-wrap: wrap; gap: 3px; max-width: 21px; }
-.rv-kills i { width: 5px; height: 5px; border-radius: 50%; background: var(--texte); }
-/* La vraie vidéo du round, la 3D dans un coin */
-.rv-video { position: absolute; inset: 0 0 78px; width: 100%; height: calc(100% - 78px); object-fit: contain; background: #000; } .rv-video[hidden] { display: none; }
-.rv-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; max-width: calc(50vw - 90px); margin-top: 8px; } .rv-ligne .rv-manches { margin: 0; }
-.revoir .rv-basculer { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px 0 8px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; box-shadow: none; }
-.revoir .rv-basculer[hidden] { display: none; } .revoir .rv-basculer:hover { background: var(--accent-survol); } .rv-basculer svg { width: 16px; height: 16px; }
-.rv-basculer span::after { content: 'Ma vidéo'; } .revoir.video .rv-basculer span::after { content: 'Vue 3D'; }
-.revoir .rv-agrandir { display: none; }
-.revoir.video .rv-scene, .revoir.video .rv-agrandir { inset: auto 18px 94px auto; width: min(24vw, 380px); height: min(15vw, 236px); border-radius: 14px; }
-.revoir.video .rv-scene { box-shadow: 0 0 0 1px rgba(255, 255, 255, .14), 0 8px 26px rgba(0, 0, 0, .5); }
-.revoir.video .rv-agrandir { display: block; position: absolute; z-index: 1; padding: 0; border: 0; background: none; box-shadow: none; }
-.revoir.video .rv-agrandir:hover { outline: 2px solid var(--accent-clair); }
-.revoir.video .v3-joueur span:not(.op), .revoir.video .rv-chrono, .revoir.video .rv-feed, .revoir.video .rv-etages, .revoir.video .rv-moments { display: none; }
-.revoir.video .rv-equipe { top: calc(50% - 88px); }
-.revoir.video .v3-joueur .op { width: 16px; height: 16px; border-width: 1px; }
-.pa-rounds { display: flex; align-items: center; gap: 14px; width: 100%; margin-bottom: 16px; padding: 13px 16px; text-align: left; cursor: pointer; } .pa-rounds[hidden] { display: none; }
-.pa-rounds svg { width: 26px; height: 26px; flex: none; fill: none; stroke: var(--accent-clair); stroke-width: 1.8; stroke-linejoin: round; }
-.pa-rounds span { flex: 1; } .pa-rounds strong, .pa-rounds small { display: block; } .pa-rounds small { color: var(--discret); font-weight: 400; margin-top: 2px; }
-.pa-rounds b { padding: 7px 14px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 13px; }
 
-.rv-filmer .plein { fill: currentColor; stroke: none; } .revoir.filme .rv-filmer { background: var(--rouge); color: #fff; animation: rv-filme 1.4s ease-in-out infinite; }
+/* La vraie vidéo du round, la 3D dans un coin */
+
 @keyframes rv-filme { 50% { opacity: .55; } }
 /* Résumé de la partie : passages qui s'enchaînent */
-.revoir .rv-resumer { display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px 0 7px; border: 0; border-radius: 8px; background: rgba(27, 28, 31, .88); font-size: 12px; font-weight: 600; box-shadow: none; }
-.rv-resumer svg { width: 15px; height: 15px; } .revoir .rv-resumer.actif { background: var(--accent) !important; color: #fff !important; }
-.rv-resume { position: absolute; left: 0; right: 0; bottom: 84px; padding: 0 20%; pointer-events: none; } .rv-resume[hidden] { display: none; }
-.rv-parts { display: flex; gap: 4px; pointer-events: auto; }
-.revoir .rv-parts button { height: 18px; min-width: 0; padding: 7px 0; border: 0; background: none; box-shadow: none; }
-.rv-parts button::before { content: none; }
-.revoir .rv-parts button { position: relative; background: linear-gradient(rgba(255, 255, 255, .3), rgba(255, 255, 255, .3)) 0 7px / 100% 4px no-repeat; }
-.rv-parts i { position: absolute; z-index: 1; left: 0; top: 7px; height: 4px; width: 0; border-radius: 2px; background: #fff; }
-.rv-legende { text-align: center; text-shadow: 0 1px 6px rgba(0, 0, 0, .9); margin-bottom: 4px; } .rv-legende small { display: block; font-size: 12px; color: #c9ccd4; } .rv-legende b { font-size: 21px; }
-.rv-resume { display: flex; flex-direction: column-reverse; }
-.revoir.resume .rv-moments, .revoir.resume .rv-etages { display: none; }
 
 /* À travers les yeux d'un joueur */
-.v3-yeux .v3-canvas { cursor: move; }
-.rv-yeux { position: absolute; inset: 0; pointer-events: none; } .rv-yeux[hidden] { display: none; }
-.rv-mire { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); }
-.rv-touche { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px; opacity: 0; rotate: 45deg; background: linear-gradient(#fff, #fff) 50% 0 / 2px 9px no-repeat, linear-gradient(#fff, #fff) 50% 100% / 2px 9px no-repeat, linear-gradient(#fff, #fff) 0 50% / 9px 2px no-repeat, linear-gradient(#fff, #fff) 100% 50% / 9px 2px no-repeat; }
-.rv-touche.kill { filter: brightness(0) saturate(100%) invert(38%) sepia(77%) saturate(2400%) hue-rotate(332deg); }
-.rv-degats { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(190, 22, 34, .75) 115%); }
-.rv-qui { position: absolute; left: 18px; bottom: 84px; display: flex; align-items: center; gap: 11px; padding: 7px 8px 7px 11px; border-radius: 13px; background: rgba(27, 28, 31, .86); border-left: 3px solid var(--accent-clair); pointer-events: auto; }
-.rv-qui.moi { border-color: #fff; } .rv-qui.ennemi { border-color: var(--rouge); }
-.rv-qui .op { width: 34px; height: 34px; border-radius: 8px; display: block; }
-.rv-qui b, .rv-qui small { display: block; line-height: 1.25; } .rv-qui b { font-size: 14px; } .rv-qui small { font-size: 12px; color: var(--discret); }
-.rv-feed { position: absolute; right: 72px; top: 18px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 12px; font-weight: 600; }
-.rv-feed div { display: flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 8px; background: rgba(15, 16, 19, .78); animation: rv-arrive .25s ease-out; }
-.rv-feed svg { width: 14px; height: 14px; }
-.rv-feed em { font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: rgba(232, 176, 74, .16); color: #e8b04a; }
-.rv-feed .moi { color: #fff; } .rv-feed .allie { color: var(--accent-clair); } .rv-feed .ennemi { color: var(--rouge); }
-@keyframes rv-arrive { from { opacity: 0; translate: 14px 0; } }
-.rv-etages { position: absolute; right: 18px; bottom: 84px; display: flex; flex-direction: column; gap: 4px; }
-.revoir .rv-etages button { display: grid; place-items: center; width: 40px; height: 34px; padding: 0; border: 0; border-radius: 9px; background: rgba(34, 35, 38, .88); color: var(--discret); font-weight: 600; box-shadow: none; }
-.revoir .rv-etages button:hover { background: #3a3c42; color: var(--texte); }
-.revoir .rv-etages button.actif { background: var(--accent); color: #fff; }
-.rv-bas { position: absolute; inset: auto 18px 18px; display: flex; align-items: center; gap: 8px; padding: 9px 16px 9px 9px; border-radius: 15px; background: rgba(27, 28, 31, .88); }
-.rv-temps { position: relative; flex: 1; height: 36px; margin-left: 10px; }
-.rv-temps::before, .rv-prepa, .rv-passe { content: ''; position: absolute; left: 0; top: 22px; height: 5px; border-radius: 3px; }
-.rv-temps::before { right: 0; background: #3a3c42; }
-.rv-prepa { background: #54575f; }
-.rv-passe { background: var(--accent-clair); }
-.rv-temps input { position: absolute; inset: 14px -7px auto; width: calc(100% + 14px); height: 21px; margin: 0; background: none; appearance: none; cursor: pointer; }
-.rv-temps input::-webkit-slider-runnable-track { background: none; }
-.rv-temps input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, .5); }
-.rv-reperes button { position: absolute; top: 1px; width: 11px; height: 11px; padding: 0; translate: -50% 0; border: 0; border-radius: 50% 50% 50% 0; rotate: -45deg; background: var(--rouge); box-shadow: none; }
-.rv-reperes button::after { content: ''; position: absolute; inset: -5px; }
-.rv-reperes button.allie { background: var(--accent-clair); } .rv-reperes button.moi { background: #fff; }
-.rv-reperes button:hover { outline: 2px solid rgba(255, 255, 255, .55); outline-offset: 1px; }
-.rv-reperes .pose { position: absolute; top: 17px; width: 3px; height: 15px; translate: -50% 0; border-radius: 2px; background: var(--orange); }
-.rv-attente { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #131418; }
-.rv-attente p { margin: 0; color: var(--discret); max-width: 380px; text-align: center; }
-.rv-roue { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #33353a; border-top-color: var(--accent-clair); animation: rv-tourne .8s linear infinite; }
-.rv-attente.erreur .rv-roue { display: none; }
-@keyframes rv-tourne { to { rotate: 1turn; } }
-.revoir .rv-haut { z-index: 2; } .revoir .rv-attente { z-index: 1; }
-@media (max-width: 900px) { .revoir .rv-joueur { width: 46px; padding: 5px !important; } .rv-joueur > span:not(.op), .rv-kills { display: none; } }
 
 /* La 3D à côté de la vidéo du clip */
-.ed-haut.avec-3d { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-.editeur-boite:has(.ed-haut.avec-3d) { width: min(1640px, 97vw); }
-.ed-3d { min-height: 320px; border-radius: 10px; }
-.ed-3d-outils { position: absolute; right: 10px; top: 10px; z-index: 1; display: flex; gap: 6px; }
+
 #ed-3d-bouton.actif { background: var(--accent); border-color: transparent; color: #fff; }
 .r6-partie { grid-template-columns: 50px 1fr 90px 110px 110px 96px 62px; }
 .r6-partie[data-detail] { cursor: pointer; } .r6-partie[data-detail]:hover { background: var(--fond); }
-.r6-3d { display: inline-flex; align-items: center; gap: 5px; }
-.r6-3d svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
-@media (max-width: 1000px) { .ed-haut.avec-3d { grid-template-columns: minmax(0, 1fr); } .ed-3d { height: 34vh; } }
 
 /* Page Rainbow Six : tes maps et tes opérateurs */
 .r6-forme { display: flex; gap: 3px; }
@@ -1262,7 +1124,16 @@ main { isolation: isolate; }
 .ch-carte { padding: 0; overflow: hidden; } .ch-carte[hidden] { display: none; }
 .ch-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 18px 22px; } .ch-tete h2 { margin: 0 auto 0 0; }
 .ch-carte i.kill, .ch-carte i.mort { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--accent-clair); } .ch-carte i.mort { background: var(--rouge); }
-.ch-corps { position: relative; } .ch-scene { height: clamp(380px, 60vh, 640px); }
+.ch-corps { position: relative; } .ch-scene { height: clamp(420px, 66vh, 720px); overflow: hidden; background: #131418; border-radius: 0 0 14px 14px; }
+.ch-plan { display: block; width: 100%; height: 100%; }
+.ch-dehors { opacity: .5; } .ch-dehors.loin { opacity: .16; }
+.ch-groupe { color: var(--accent-clair); transition: opacity .2s; } .ch-groupe.mort { color: var(--rouge); } .ch-groupe.efface { opacity: .22; }
+.ch-groupe[data-groupe] { cursor: pointer; outline: none; }
+.ch-point { fill: currentColor; fill-opacity: .75; stroke: rgba(10, 11, 14, .8); stroke-width: .12; }
+.ch-rond { fill: currentColor; fill-opacity: .88; stroke: rgba(10, 11, 14, .85); stroke-width: .22; }
+.ch-groupe:hover .ch-rond, .ch-groupe:focus-visible .ch-rond, .ch-groupe.actif .ch-rond, .ch-groupe:hover > .ch-point:only-of-type, .ch-groupe:focus-visible > .ch-point:only-of-type { stroke: #fff; }
+.ch-groupe text { fill: #0f1013; font-weight: 700; text-anchor: middle; pointer-events: none; }
+.ch-trait { stroke: currentColor; stroke-opacity: .8; fill: none; } .ch-lui { fill: #fff; stroke: rgba(10, 11, 14, .8); stroke-width: .12; }
 .ch-maps { position: absolute; z-index: 2; left: 16px; top: 16px; display: flex; flex-direction: column; gap: 4px; max-height: calc(100% - 32px); overflow-y: auto; }
 .ch-maps button { display: flex; justify-content: space-between; gap: 16px; min-width: 150px; padding: 7px 12px; border: 0; border-left: 2px solid transparent; border-radius: 8px; background: rgba(27, 28, 31, .78); box-shadow: none; font-size: 13px; text-align: left; }
 .ch-maps button small { color: var(--discret); font-variant-numeric: tabular-nums; }
@@ -1271,10 +1142,8 @@ main { isolation: isolate; }
 .ch-etages button { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 9px; background: rgba(34, 35, 38, .88); box-shadow: none; font-size: 13px; font-weight: 600; }
 .ch-etages button:hover:not(:disabled) { background: #3a3c42; box-shadow: none; } .ch-etages button.actif { background: var(--accent); color: #fff; }
 .ch-fiche { position: absolute; z-index: 2; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 3px; max-width: 260px; padding: 12px 15px; border-radius: 12px; background: rgba(15, 16, 19, .82); font-size: 13px; pointer-events: none; }
-.ch-revoir { margin-top: 7px; pointer-events: auto; } .ch-fiche strong { font-size: 16px; } .ch-fiche strong.mort { color: var(--rouge); } .ch-fiche strong.kill { color: var(--accent-clair); } .ch-fiche small { color: var(--discret); }
-.v3-etiquettes .ch-etiquette { min-width: 24px; height: 22px; padding: 0 7px; border: 0; border-radius: 11px; background: var(--accent); box-shadow: none; color: #fff; font-size: 12px; font-weight: 700; line-height: 22px; pointer-events: auto; }
-.v3-etiquettes .ch-etiquette.mort { background: #c9303f; } .v3-etiquettes .ch-etiquette:hover:not(:disabled) { box-shadow: 0 0 0 2px rgba(255, 255, 255, .5); }
-.v3-etiquettes .ch-etiquette.actif { background: #fff; color: #17181b; } .v3-etiquettes .ch-etiquette[hidden] { display: none; }
+ .ch-fiche strong { font-size: 16px; } .ch-fiche strong.mort { color: var(--rouge); } .ch-fiche strong.kill { color: var(--accent-clair); } .ch-fiche small { color: var(--discret); }
+
 @media (max-width: 1000px) { .ch-maps { flex-direction: row; right: 60px; max-height: none; overflow-x: auto; } .ch-maps button { min-width: 0; white-space: nowrap; } }
 
 /* ---------- Coach R6 ---------- */
@@ -1332,12 +1201,6 @@ nav button.tr-nouveau::before { content: ''; position: absolute; top: 7px; right
 .im-carte .ch-tete { padding: 0 0 14px; }
 
 /* Manche en 3D : moments clés */
-.rv-moments { position: absolute; left: 70px; right: 70px; bottom: 84px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; pointer-events: none; }
-.revoir .rv-moments button { display: flex; align-items: center; gap: 8px; max-width: 250px; padding: 7px 12px; border: 0; border-radius: 9px; background: rgba(27, 28, 31, .88); color: var(--texte); font-size: 12.5px; font-weight: 600; box-shadow: none; pointer-events: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.revoir .rv-moments button:hover { background: #33353a; }
-.revoir .rv-moments button.actif { background: var(--accent); color: #fff; }
-.rv-moments i { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--accent-clair); }
-.rv-moments .mort i { background: var(--rouge); } .rv-moments .pose i { background: var(--orange); } .rv-moments .clutch i, .rv-moments .multi i { background: #fff; }
 
 /* ---------- Accueil ---------- */
 .ac-hero { display: grid; grid-template-columns: 250px minmax(0, 1fr) minmax(300px, 340px); gap: 14px; align-items: center; padding: 16px 24px; overflow: hidden;
@@ -1354,10 +1217,9 @@ button.ac-anneau:hover:not(:disabled) { background: none; box-shadow: none; }
 .ac-trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 12px; }
 .ac-trio b { display: block; font-size: 19px; font-variant-numeric: tabular-nums; } .ac-trio b i { font-style: normal; font-size: 12px; margin-left: 2px; color: var(--discret); } .ac-trio small { color: var(--discret); font-size: 12px; }
 .ac-map { position: relative; min-width: 0; align-self: stretch; }
-.ac-scene.v3-scene { background: none; border: 0; }
-.ac-scene { height: clamp(320px, 46vh, 460px); }
-.ac-scene .v3-canvas { -webkit-mask: radial-gradient(ellipse 50% 50% at 50% 50%, #000 62%, transparent 100%); mask: radial-gradient(ellipse 50% 50% at 50% 50%, #000 62%, transparent 100%); }
-.ac-map.sans-3d { display: none; } .ac-hero:has(.sans-3d) { grid-template-columns: 280px minmax(0, 1fr); }
+
+.ac-scene { height: clamp(320px, 46vh, 460px); -webkit-mask: radial-gradient(ellipse 52% 52% at 50% 50%, #000 55%, transparent 100%); mask: radial-gradient(ellipse 52% 52% at 50% 50%, #000 55%, transparent 100%); }
+
 .ac-scene-nom { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 6px 14px; border-radius: 999px; background: rgba(21, 22, 24, .82); border: 1px solid var(--bordure); font-size: 13px; white-space: nowrap; }
 .ac-scene-nom:empty { display: none; } .ac-scene-nom span { display: flex; align-items: center; gap: 6px; color: var(--discret); font-variant-numeric: tabular-nums; }
 .ac-scene-nom i { width: 8px; height: 8px; border-radius: 50%; } .ac-scene-nom i.kill { background: #5c9eff; } .ac-scene-nom i.mort { background: #ff5261; }
@@ -1378,7 +1240,7 @@ button.ac-anneau:hover:not(:disabled) { background: none; box-shadow: none; }
 .ac-colonne:empty { background: var(--bordure); } .tb-jour.futur .ac-colonne { opacity: .4; }
 .ac-colonne i { display: block; min-height: 3px; } .ac-colonne i.gagnee { background: var(--accent-clair); } .ac-colonne i.perdue { background: var(--rouge); } .ac-colonne i.nul { background: var(--discret); }
 @media (max-width: 1180px) { .ac-hero { grid-template-columns: 230px minmax(0, 1fr); } .ac-session { grid-column: 1 / -1; } .ac-bas { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 760px) { .ac-hero, .ac-hero:has(.sans-3d) { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .ac-hero { grid-template-columns: minmax(0, 1fr); } }
 .endormi :is(.ac-point, .ac-enregistreur i) { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .ac-point, .ac-enregistreur i { animation: none !important; } }
 .assistant-logo { display: block; margin: 0 auto 10px; }
@@ -1388,21 +1250,6 @@ button.ac-anneau:hover:not(:disabled) { background: none; box-shadow: none; }
 .puce-jeu { padding: 6px 13px; border-radius: 999px; font-size: 13px; color: var(--discret); } .puce-jeu.actif { color: #fff; border-color: var(--accent); background: var(--accent-fond); }
 
 /* ---------- Parties 3D ---------- */
-.pa-filtres { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
-.pa-filtres[hidden] { display: none; }
-.pa-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
-.pa-carte { position: relative; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; width: 100%; padding: 0; overflow: hidden; text-align: left; border: 1px solid var(--bordure); border-radius: 12px; background: #17181b; }
-.pa-carte:hover:not(:disabled) { background: #17181b; border-color: var(--accent); box-shadow: none; }
-.pa-image { display: block; aspect-ratio: 16 / 8; background: #1d1f23 center / cover; }
-.pa-image::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(16, 17, 20, .1) 30%, rgba(16, 17, 20, .75) 70%); }
-.pa-image i { position: absolute; inset: 0 0 62px; display: grid; place-items: center; font-style: normal; font-size: 24px; font-weight: 700; color: #4a4d55; }
-.pa-kda b { color: var(--texte); font-weight: 600; }
-.pa-score { position: absolute; top: 10px; left: 10px; padding: 3px 11px; border-radius: 99px; background: rgba(16, 17, 20, .82); font-size: 15px; font-variant-numeric: tabular-nums; }
-.pa-carte.gagnee .pa-score { color: var(--accent-clair); } .pa-carte.perdue .pa-score { color: var(--rouge); }
-.pa-bas { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 14px 12px; min-height: 62px; }
-.pa-bas small, .pa-bas .r6-ops { justify-self: end; }
-.pa-bas strong { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pa-bas small { white-space: nowrap; } .pa-bas small, .pa-kda { color: var(--discret); font-size: 13px; font-variant-numeric: tabular-nums; }
-.pa-vide { text-align: center; padding: 40px 20px; }
 
 /* ---------- Tracker : onglets, progression, fiches ---------- */
 #r6-onglets { width: fit-content; margin: 0; }
@@ -1528,11 +1375,7 @@ button.r6-saison { cursor: pointer; } button.r6-saison:hover:not(:disabled) { ba
 .tk-rose li b { display: block; color: var(--texte); font-size: 18px; line-height: 1.2; } .tk-rose li { padding-left: 11px; border-left: 3px solid var(--c); }
 
 /* Lecteur 3D par les yeux : titre lisible sur un décor clair, rien qui se recouvre */
-.rv-titre strong { text-shadow: 0 1px 3px rgba(0, 0, 0, .85), 0 0 14px rgba(0, 0, 0, .6); }
-.rv-titre .rv-manches:empty { display: none; }
-.rv-scene.v3-yeux ~ .rv-etages { display: none; }
-.rv-scene.v3-yeux ~ .rv-moments { left: 230px; right: 18px; }
-@media (max-width: 1100px) { .rv-scene.v3-yeux ~ .rv-moments { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; } .rv-scene.v3-yeux ~ .rv-moments button { flex: none; pointer-events: auto; } }
+
 .tk-cible svg > .rond { fill: none; } .tk-cible svg > .rond:first-child { fill: rgba(255, 255, 255, .03); }
 .tk-cible svg > .tete { fill: #6d7079; stroke: none; } .tk-cible svg > path.tete { fill-opacity: 1; }
 .tk-cible .toi { --c: var(--accent-clair); } .tk-cible .autres { --c: #9a9da6; } .tk-cible .morts { --c: var(--rouge); }
@@ -1541,65 +1384,24 @@ button.r6-saison { cursor: pointer; } button.r6-saison:hover:not(:disabled) { ba
 .tk-gadgets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 0; font-size: 12.5px; } .tk-gadgets strong { margin-right: 4px; font-weight: 600; } .tk-gadgets span { padding: 2px 8px; border-radius: 7px; background: rgba(255, 255, 255, .05); }
 .tk-minis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
 .tk-mini { padding: 10px 13px; border-radius: 10px; background: rgba(255, 255, 255, .035); } .tk-mini b { display: block; font-size: 20px; line-height: 1.25; } .tk-mini span { font-size: 13px; } .tk-mini small { display: block; margin-top: 2px; color: var(--discret); font-size: 12px; }
-.rv-son .croix { display: none; } .rv-son.muet .croix { display: inline; } .rv-son.muet .ondes { display: none; } .rv-son.muet { color: var(--discret); }
-.rv-moments .flick i, .rv-moments .balle i { background: #ffc845; box-shadow: 0 0 7px rgba(255, 200, 69, .7); }
+
 .fr-arme .fr-exploit { padding: 1px 6px; border-radius: 6px; background: rgba(255, 200, 69, .16); color: #ffc845; font-weight: 600; white-space: nowrap; }
 /* Par les yeux d'un joueur : le même affichage que dans le jeu */
-.revoir.yeux { --bleu-jeu: #2f7d99; --rouge-jeu: #a81f2b; --police-jeu: Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif; }
-.rv-feed .op { display: none; }
-.rv-ombre { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 52%, rgba(8, 6, 4, .5) 118%), linear-gradient(transparent 72%, rgba(8, 7, 6, .42)); }
+
 /* Bandeau du haut : cinq opérateurs, chrono, cinq opérateurs */
-.revoir.yeux .rv-equipe { z-index: 3; top: 16px; transform: none; flex-direction: row; gap: 0; height: 42px; }
-.revoir.yeux .rv-nous { left: auto; right: calc(50% + 46px); } .revoir.yeux .rv-eux { right: auto; left: calc(50% + 46px); }
-.revoir.yeux .rv-joueur, .revoir.yeux .rv-eux .rv-joueur { position: relative; display: block; width: 38px; height: 42px; padding: 3px 5px 0 !important; border: 0; border-top: 2px solid #56b4d3; border-radius: 0; background: linear-gradient(rgba(31, 48, 58, .92), var(--bleu-jeu)); translate: none; }
-.revoir.yeux .rv-eux .rv-joueur { border-top-color: #e0424f; background: linear-gradient(rgba(58, 24, 28, .92), var(--rouge-jeu)); }
-.revoir.yeux .rv-joueur:hover { filter: brightness(1.25); }
-.revoir.yeux .rv-joueur.suivi { background: linear-gradient(#8f969b, #e4e7e9) !important; border-top-color: #fff; }
-.revoir.yeux .rv-joueur .op { width: 28px; height: 28px; border-radius: 0; display: block; }
-.revoir.yeux .rv-joueur > span:not(.op) { display: block; } .revoir.yeux .rv-joueur b, .revoir.yeux .rv-joueur small, .revoir.yeux .rv-kills { display: none; }
-.revoir.yeux .rv-pv { position: absolute; left: 5px; right: 5px; bottom: 3px; height: 3px; margin: 0; border-radius: 0; background: rgba(0, 0, 0, .45); }
-.revoir.yeux .rv-joueur.suivi .rv-pv i { background: #20262b; } .revoir.yeux .rv-pv.bas i { background: #ff3b45 !important; } .revoir.yeux .rv-eux .rv-pv i { margin-left: 0; }
-.revoir.yeux .rv-joueur.mort { opacity: 1; background: linear-gradient(rgba(20, 24, 28, .88), rgba(24, 38, 46, .88)); } .revoir.yeux .rv-eux .rv-joueur.mort { background: linear-gradient(rgba(24, 18, 20, .88), rgba(52, 20, 24, .88)); }
-.revoir.yeux .rv-joueur.mort .op { opacity: .4; } .revoir.yeux .rv-joueur.mort .rv-pv { display: none; }
-.revoir.yeux .rv-joueur.mort::after { content: '×'; position: absolute; inset: auto 0 -3px; text-align: center; font: 700 17px/20px var(--police-jeu); color: #56b4d3; } .revoir.yeux .rv-eux .rv-joueur.mort::after { color: #ff4a57; }
-.revoir.yeux .rv-chrono { top: 16px; width: 92px; height: 42px; padding: 0; border-radius: 0; background: rgba(38, 38, 38, .9); font-family: var(--police-jeu); }
-.revoir.yeux .rv-chrono b { font-size: 25px; line-height: 42px; font-weight: 600; } .revoir.yeux .rv-chrono small { display: block; margin-top: 4px; color: #e6e6e6; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; text-shadow: 0 1px 3px #000; }
-.revoir.yeux .rv-titre { min-width: 0; max-width: calc(50vw - 262px); } .revoir.yeux .rv-titre strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .revoir.yeux .rv-ligne { max-width: 100%; }
-.revoir.yeux .rv-moments { display: none; }
+
 /* Fil des kills : étiquettes pleines, opérateurs aux deux bouts */
-.revoir.yeux .rv-feed { top: 24%; right: 22px; font-family: var(--police-jeu); }
-.revoir.yeux .rv-feed div { gap: 5px; padding: 0; border-radius: 0; background: none; } .revoir.yeux .rv-feed .op { display: block; width: 21px; height: 21px; border-radius: 0; }
-.revoir.yeux .rv-feed span:not(.op) { padding: 2px 6px; color: #fff; background: var(--bleu-jeu); } .revoir.yeux .rv-feed span.ennemi { background: var(--rouge-jeu); } .revoir.yeux .rv-feed svg { width: 17px; height: 17px; color: #fff; filter: drop-shadow(0 1px 2px #000); }
-.revoir.yeux .rv-feed em { background: rgba(20, 20, 20, .7); border-radius: 0; color: #fff; }
+
 /* Viseur */
-.rv-mire.vise { width: 34px; height: 34px; margin: -17px; border: 1.5px solid #58ff6c; border-radius: 50%; background: radial-gradient(circle, #7dff8d 1.4px, transparent 2px), linear-gradient(#58ff6c, #58ff6c) 50% 0 / 1.5px 5px no-repeat, linear-gradient(#58ff6c, #58ff6c) 50% 100% / 1.5px 5px no-repeat, linear-gradient(#58ff6c, #58ff6c) 0 50% / 5px 1.5px no-repeat, linear-gradient(#58ff6c, #58ff6c) 100% 50% / 5px 1.5px no-repeat; box-shadow: 0 0 6px rgba(70, 255, 100, .35); }
+
 /* Bas de l'écran */
-.hd { position: absolute; inset: 0 0 92px; font-family: var(--police-jeu); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .75); }
-.hd [hidden] { display: none !important; }
-.hd-vie { position: absolute; left: 5.5%; bottom: 0; width: 186px; }
-.hd-vie > div { display: flex; align-items: baseline; } .hd-vie b { font-size: 34px; line-height: 1; font-weight: 700; } .hd-vie small { font-size: 17px; margin-left: 5px; color: #cfd3d6; white-space: pre; }
-.hd-vie svg { width: 20px; height: 27px; margin-left: auto; align-self: flex-end; fill: #fff; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
-.hd-vie p { display: flex; gap: 2px; margin: 6px 0 0; } .hd-vie p i { flex: 1; height: 8px; background: linear-gradient(90deg, #fff var(--plein, 100%), rgba(20, 20, 20, .6) 0); }
-.hd-vie.bas b { color: #ff4450; } .hd-vie.bas p i { background: linear-gradient(90deg, #ff3b45 var(--plein, 100%), rgba(20, 20, 20, .6) 0); }
-.hd-boussole { position: absolute; left: 50%; bottom: -8px; translate: -50% 0; text-align: center; } .hd-boussole small { display: block; font-size: 14px; margin-bottom: 2px; }
-.hd svg { stroke: none; } .hd-boussole svg { display: block; width: 92px; height: 92px; margin: auto; } .hd-boussole .fond { fill: rgba(28, 26, 24, .62); } .hd-boussole .champ { fill: rgba(226, 226, 226, .82); } .hd-boussole .coeur { fill: rgba(70, 62, 55, .95); }
-.hd-boussole .traits { stroke: rgba(255, 255, 255, .55); stroke-width: 1; } .hd-boussole .allies { fill: #37a9ff; stroke: #0b2436; stroke-width: .7; }
-.hd-armes { position: absolute; right: 5.5%; bottom: 0; width: 158px; display: flex; flex-direction: column; gap: 2px; }
-.hd-armes > div { display: flex; align-items: center; gap: 9px; height: 25px; padding: 0 9px; background: linear-gradient(90deg, rgba(38, 42, 50, .85), rgba(38, 42, 50, .45)); }
-.hd-armes svg { width: 40px; height: 14px; fill: #fff; } .hd-armes b { margin-left: auto; font-size: 17px; font-weight: 700; } .hd-armes small { font-size: 11px; color: #cfd3d6; }
-.hd-armes .active { height: 32px; background: linear-gradient(90deg, #fff, rgba(205, 208, 212, .82)); color: #111; text-shadow: none; box-shadow: inset 2px 0 #fff; } .hd-armes .active svg { fill: #111; } .hd-armes .active b { font-size: 23px; } .hd-armes .active small { color: #333; }
-.hd-balles { position: absolute; right: 5.5%; bottom: 0; width: 176px; display: flex; flex-direction: column; gap: 2px; } .hd-balles[hidden], .hd-balles > div[hidden] { display: none; }
-.hd-balles > div { position: relative; display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 9px 0 26px; background: linear-gradient(90deg, rgba(38, 42, 50, .85), rgba(38, 42, 50, .45)); }
-.hd-balles kbd { position: absolute; left: 5px; min-width: 14px; padding: 0 2px; border: 0; border-radius: 3px; background: rgba(240, 240, 240, .9); color: #111; font: 700 10px/14px inherit; text-align: center; text-shadow: none; box-shadow: none; }
-.hd-balles svg { width: 40px; height: 14px; fill: #fff; } .hd-balles b { margin-left: auto; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; } .hd-balles small { min-width: 25px; font-size: 12px; color: #cfd3d6; font-variant-numeric: tabular-nums; }
-.hd-balles .active { height: 34px; background: linear-gradient(90deg, #fff, rgba(205, 208, 212, .82)); color: #111; text-shadow: none; } .hd-balles .active svg { fill: #111; } .hd-balles .active b { font-size: 25px; } .hd-balles .active small { color: #33383d; } .hd-balles .active kbd { background: #14171b; color: #fff; }
-.hd-balles .vide b { color: #ff4450; } .hd-balles .active.vide b { color: #c8101e; }
-.hd-balles > div::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: var(--recharge, 0%); background: #37a9ff; }
-.hd-contre { position: absolute; top: 112px; left: 50%; translate: -50% 0; font-size: 27px; font-weight: 700; }
-.hd-kill { position: absolute; left: 77%; top: 56%; padding: 3px 9px 3px 0; border-right: 3px solid #56b4d3; font-size: 14px; font-weight: 600; } .hd-kill:empty { display: none; }
+
 /* Qui on regarde : une carte au-dessus de ses PV */
-.revoir.yeux .rv-qui { left: 5.5%; bottom: 162px; gap: 9px; width: 186px; padding: 5px; border-left: 0; border-top: 2px solid #56b4d3; border-radius: 0; background: linear-gradient(rgba(22, 26, 32, .88), rgba(22, 26, 32, .6)); font-family: var(--police-jeu); }
-.revoir.yeux .rv-qui.ennemi { border-top-color: #e0424f; } .rv-qui > div { flex: 1; min-width: 0; } .rv-qui b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .revoir.yeux .rv-qui .rv-bouton { width: 32px; height: 32px; border-radius: 0; }
-@media (max-width: 1000px) { .revoir.yeux .rv-joueur, .revoir.yeux .rv-eux .rv-joueur { width: 32px; padding: 5px 4px 0 !important; } .revoir.yeux .rv-joueur .op { width: 24px; height: 24px; } .revoir.yeux .rv-titre { max-width: calc(50vw - 230px); } .rv-ligne .rv-resumer { font-size: 0 !important; } }
-@media (max-height: 620px) { .hd-boussole svg { width: 72px; height: 72px; } .hd-contre { top: 92px; } }
-.revoir .rv-equipe, .revoir .rv-chrono, .revoir .rv-qui { transition: none !important; }
+
+/* ---------- Rounds en vidéo ---------- */
+.vr { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; gap: 14px; padding: 22px 26px; background: rgba(12, 13, 15, .96); }
+.vr-haut { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; } .vr-haut strong { margin-right: auto; font-size: 17px; }
+.vr-fermer { width: 36px; height: 36px; padding: 0; border-radius: 9px; }
+.vr video { flex: 1; min-height: 0; width: 100%; border-radius: 12px; background: #000; } .vr video[hidden] { display: none; }
+.vr-absente { margin: auto; color: var(--discret); }
+.r6-video { padding: 5px 9px; } .r6-video svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; vertical-align: middle; }
