@@ -279,6 +279,12 @@ pub fn lieux(v: &crate::degats_r6::Vue) -> Vec<Lieu> {
         .collect()
 }
 
+/// Ton plus beau kill de la manche, s'il est exceptionnel : « Flick 94° » (le plus grand) ou « Tir parfait »
+pub fn mon_exploit(v: &crate::degats_r6::Vue) -> Option<String> {
+    let l = lieux(v);
+    l.iter().filter_map(|x| x.flick).max().map(|a| format!("Flick {a}°")).or_else(|| l.iter().any(|x| x.seule).then(|| "Tir parfait".into()))
+}
+
 /// Duels contre chaque opérateur adverse : nom → (tes kills, tes morts)
 pub fn duels<'a>(manches: impl Iterator<Item = &'a MancheLieux>) -> std::collections::BTreeMap<String, (u32, u32)> {
     let mut out = std::collections::BTreeMap::<String, (u32, u32)>::new();
@@ -394,8 +400,11 @@ mod tests {
         x.joueurs[0].f = vec![980, 0];
         x.coups.remove(0);
         assert_eq!((lieux(&x)[0].flick, lieux(&x)[0].seule), (None, true));
+        assert_eq!(mon_exploit(&x).as_deref(), Some("Tir parfait"));
         x.joueurs[0].r = vec![900, 900, 0, 0, 945, 900, 0, 0, 970, 0, 0, 4, 1050, 0, 0, 4];
         assert_eq!((lieux(&x)[0].flick, lieux(&x)[0].seule), (Some(90), false));
+        assert_eq!(mon_exploit(&x).as_deref(), Some("Flick 90°"));
+        assert_eq!(mon_exploit(&v), None);
         w.moi = Some("spectateur".into());
         assert_eq!(echanges_des_autres(&w), vec![[2, 0]]);
         assert!(mires_des_autres(&v).is_empty());

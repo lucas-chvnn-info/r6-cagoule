@@ -31,7 +31,7 @@ pub struct Reglages {
     pub clips_touche: Touche,
     /// Clips automatiques dans Rainbow Six Siege (2K, 3K, 4K, ACE), lus dans les replays du jeu
     pub clips_auto: bool,
-    /// Nombres de kills qui déclenchent un clip automatique (2, 3, 4 ; 5 = ACE)
+    /// Nombres de kills qui déclenchent un clip automatique (2, 3, 4 ; 5 = ACE ; 1 = exploits : flick ou tir parfait)
     pub clips_auto_kills: Vec<u8>,
     /// Garder la vidéo de chaque manche de R6, à revoir avec la 3D ; place au plus, en Go
     pub rounds_video: bool,

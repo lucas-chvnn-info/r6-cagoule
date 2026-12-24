@@ -771,12 +771,17 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
             if !clips_auto {
                 return;
             }
-            let Some(titre) = crate::replays_r6::titre_clip(&manche) else { return };
-            // Seulement les multi-kills choisis (2K, 3K, 4K, ACE)
+            // Seulement les multi-kills choisis (2K, 3K, 4K, ACE) ; 1 : les exploits, même avec un seul kill
             let kills = manche.mes_kills().len().min(5) as u8;
-            if !etat.stock.donnees.lock().unwrap().reglages.clips_auto_kills.contains(&kills) {
-                return crate::clips::noter(&etat.stock, &format!("{nom} : {kills} kills, pas dans les clips auto choisis"));
+            if kills == 0 {
+                return;
             }
+            let choisis = etat.stock.donnees.lock().unwrap().reglages.clips_auto_kills.clone();
+            let multi = crate::replays_r6::titre_clip(&manche).filter(|_| choisis.contains(&kills));
+            let exploit = || crate::lieux_r6::mon_exploit(&crate::degats_r6::vue(&flux, &manche, bilan().as_ref())?);
+            let Some(titre) = multi.or_else(|| choisis.contains(&1).then(exploit).flatten().map(|e| crate::replays_r6::titre_de(&manche, e))) else {
+                return crate::clips::noter(&etat.stock, &format!("{nom} : {kills} kills, pas dans les clips auto choisis"));
+            };
             let secondes = crate::replays_r6::duree_clip(&manche, modifie, SystemTime::now());
             match crate::clips::sauver(&etat.stock, &tampon, &jeu, secondes, Some(&titre)) {
                 Ok(crate::clips::Sauve { chemin, duree, debut }) => {

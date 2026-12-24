@@ -824,10 +824,14 @@ pub fn titre_clip(m: &Manche) -> Option<String> {
     if n < 2 {
         return None;
     }
-    let kills = if n >= 5 { "ACE".to_string() } else { format!("{n}K") };
+    Some(titre_de(m, if n >= 5 { "ACE".to_string() } else { format!("{n}K") }))
+}
+
+/// « Flick 94° · Ash · Bank · Pseudo » : `quoi`, puis l'opérateur, la map et le compte
+pub fn titre_de(m: &Manche, quoi: String) -> String {
     // Opérateur ou map inconnus (nouvelle saison) : simplement absents du nom
-    let morceaux = [Some(kills), m.mon_operateur().and_then(|j| j.operateur.clone()), m.map.clone(), m.moi.clone()];
-    Some(morceaux.into_iter().flatten().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · "))
+    let morceaux = [Some(quoi), m.mon_operateur().and_then(|j| j.operateur.clone()), m.map.clone(), m.moi.clone()];
+    morceaux.into_iter().flatten().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · ")
 }
 
 #[cfg(test)]
@@ -927,6 +931,7 @@ mod tests {
         assert_eq!(titre_clip(&manche(&[("Cagoule", 150), ("Cagoule", 140)], 444310693746, 0)).as_deref(), Some("2K · Solid Snake · Clubhouse · Cagoule"));
         // Opérateur d'une prochaine saison, absent de la liste et de l'en-tête : pas de plantage, il est juste omis
         assert_eq!(titre_clip(&manche(&[("Cagoule", 150), ("Cagoule", 140)], 1, 0)).as_deref(), Some("2K · Clubhouse · Cagoule"));
+        assert_eq!(titre_de(&manche(&[("Cagoule", 150)], 92270642656, 0), "Flick 94°".into()), "Flick 94° · Ash · Clubhouse · Cagoule");
         assert_eq!(nom_lisible("SOLID SNAKE").as_deref(), Some("Solid Snake"));
         assert_eq!(nom_lisible("CAPITÃO").as_deref(), Some("Capitão"));
         assert_eq!(nom_lisible(""), None);

@@ -918,7 +918,7 @@ const CARTES_R6 = new Set(['Bank', 'Bartlett', 'Border', 'Calypso Casino', 'Chal
 /** Carte et opérateur d'après le nom d'un clip auto (« 3K · Rauora · Outback · Pseudo », opérateur ou carte parfois absents) */
 function detailsClip(c) {
   const t = c.nom.split(' · ').map((x) => x.trim());
-  if (t.length < 3 || !/^(2K|3K|4K|ACE)$/.test(t[0])) return { carte: '', operateur: '' };
+  if (t.length < 3 || !/^(2K|3K|4K|ACE|Flick \d+°|Tir parfait)$/.test(t[0])) return { carte: '', operateur: '' };
   const milieu = t.slice(1, -1);
   const carte = milieu.find((x) => CARTES_R6.has(x)) || (milieu.length === 2 ? milieu[1] : '');
   const operateur = milieu.find((x) => x !== carte) || '';
@@ -2264,6 +2264,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.50.0': [
+    { icone: 'clips', titre: 'Clips auto des exploits', texte: 'Réglages → Clips → « Exploits » : un flick ou une balle en pleine tête devient un clip, même avec un seul kill. Éteint au départ.' },
+    { icone: 'recherche', titre: 'Duels entre étages', texte: 'Le tracker compte à part tes kills et tes morts à travers un sol, une trappe ou un escalier.' },
+  ],
   '1.49.0': [
     { icone: 'cube', titre: 'Les trappes s’ouvrent en 3D', texte: 'Cassée par une charge ou traversée par un joueur : la trappe s’ouvre au bon moment et on voit la pièce du dessous.' },
     { icone: 'chaud', titre: 'Explosions', texte: 'Charges de brèche et grenades à impact : boule de feu, poussière et grondement, au moment où le mur s’ouvre.' },

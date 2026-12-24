@@ -49,9 +49,12 @@ const PORTEES = [[0, 5, 'Moins de 5 m'], [5, 10, '5 à 10 m'], [10, 20, '10 à 2
 export function duels(manches, camp = '') {
   const l = manches.filter((m) => !camp || m.attaque === (camp === 'attaque')).flatMap((m) => m.lieux);
   const loin = (x) => Math.hypot(...[0, 1, 2].map((k) => x.moi[k] - x.lui[k])) / 10;
-  const places = l.filter((x) => x.lui).map((x) => ({ kill: x.kill, d: loin(x) }));
+  // Un étage d'écart (2,6 m) et moins de 12 m à plat : à travers le sol, une trappe ou un escalier. Compté à part des distances.
+  const etage = (x) => Math.abs(x.moi[2] - x.lui[2]) > 26 && Math.hypot(x.moi[0] - x.lui[0], x.moi[1] - x.lui[1]) < 120;
+  const places = l.filter((x) => x.lui).map((x) => ({ kill: x.kill, d: etage(x) ? -1 : loin(x) }));
   if (places.length < 20) return null;
-  const portees = PORTEES.map(([de, a, nom]) => { const p = places.filter((x) => x.d >= de && x.d < a); return { nom, kills: p.filter((x) => x.kill).length, morts: p.filter((x) => !x.kill).length }; });
+  const vertical = places.filter((x) => x.d < 0).length >= 5 ? [[-1, 0, 'Entre étages']] : [];
+  const portees = [...PORTEES, ...vertical].map(([de, a, nom]) => { const p = places.filter((x) => x.d >= de && x.d < a); return { nom, kills: p.filter((x) => x.kill).length, morts: p.filter((x) => !x.kill).length }; });
   const cote = (kill) => { const v = l.filter((x) => x.kill === kill && x.angle != null).map((x) => x.angle); return { n: v.length, face: v.filter((a) => a < 45).length, cote: v.filter((a) => a >= 45 && a <= 110).length, dos: v.filter((a) => a > 110).length }; };
   return { portees, morts: cote(false), kills: cote(true) };
 }

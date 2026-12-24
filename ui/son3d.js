@@ -68,13 +68,13 @@ export function creerSon(contexte = () => new AudioContext()) {
     f.frequency.exponentialRampToValueAtTime(110, quand + 0.7);
     p.pan.value = s.cote * 0.8;
     g.gain.setValueAtTime(k, quand);
-    g.gain.exponentialRampToValueAtTime(0.001, quand + 0.95);
+    g.gain.exponentialRampToValueAtTime(0.001, quand + 1.7);
     n.buffer = bruit;
     n.loop = true;
     n.playbackRate.value = 0.7;
     n.connect(f).connect(g).connect(p).connect(sortie);
     n.start(quand);
-    n.stop(quand + 1);
+    n.stop(quand + 1.75);
     o.frequency.setValueAtTime(95, quand);
     o.frequency.exponentialRampToValueAtTime(28, quand + 0.35);
     h.gain.setValueAtTime(k * 1.3, quand);

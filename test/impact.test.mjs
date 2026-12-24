@@ -72,3 +72,11 @@ test('balles par kill et morts sans riposte', () => {
   assert.match(viseeHtml(v, null), /balles par kill/);
   assert.equal(visee(m.map((x) => ({ ...x, lieux: x.lieux.map((y) => ({ ...y, balles: undefined })), echanges: undefined }))).balles, null);
 });
+
+test('duels d\'un étage à l\'autre : à part, et seulement s\'il y en a assez', () => {
+  const x = (kill, dz, d = 30) => ({ kill, moi: [0, 0, 0], lui: [d, 0, dz] }), m = (n) => [{ attaque: true, lieux: [...Array.from({ length: 20 }, () => x(true, 0)), ...Array.from({ length: n }, (_, i) => x(i % 2 === 0, 40)), x(false, 40, 200)] }];
+  const l = duels(m(6)).portees;
+  assert.deepEqual(l.at(-1), { nom: 'Entre étages', kills: 3, morts: 3 });
+  assert.equal(l.reduce((t, p) => t + p.kills + p.morts, 0), 27);
+  assert.equal(duels(m(4)).portees.length, 4);
+});
