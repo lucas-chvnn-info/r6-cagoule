@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nomJour, parFrequence, parJour, partiesParJour } from '../ui/jours.js';
+import { detailsCourts, texteClip, nomJour, parFrequence, parJour, partiesParJour } from '../ui/jours.js';
 
 const ici = new Date(2026, 11, 24, 0, 30), le = (...x) => new Date(...x);
 
@@ -22,4 +22,13 @@ test('parties rangées par jour avec leur bilan', () => {
   const p = (partie, d, nous, eux, kills, morts, partiel = false) => ({ partie, date_ms: d.getTime(), resultat: { nous, eux, kills, morts, partiel } });
   const l = partiesParJour([p('a', le(2026, 11, 23, 22), 4, 2, 6, 3), p('b', le(2026, 11, 23, 21), 3, 4, 2, 5), p('c', le(2026, 11, 23, 20), 4, 0, 0, 0, true), { partie: 'd', date_ms: le(2026, 11, 22, 20).getTime() }], new Map([['a', 23], ['b', -18]]), ici);
   assert.deepEqual(l.map(({ parties, ...x }) => [parties.length, x]), [[3, { nom: 'Hier', v: 2, d: 1, kd: 1, points: 5 }], [1, { nom: 'Mardi 22 décembre', v: 0, d: 0, kd: null, points: null }]]);
+});
+
+test('tuile et recherche d’un clip', () => {
+  const c = { nom: '3K · Ash · Bank · Moi', jeu: 'R6', court: { armes: ['R4-C', 'M45 MEUSOC'], tetes: 2, loin: 28, clutch: 2 }, marqueurs: [{ genre: 'kill', detail: 'Rival_1' }] };
+  assert.equal(detailsCourts(c.court), 'R4-C + M45 MEUSOC · 2 têtes · 28 m');
+  assert.equal(detailsCourts({ armes: [], tetes: 1, loin: null }), '1 tête');
+  assert.equal(detailsCourts(null), '');
+  for (const q of ['r4-c', 'rival_1', 'clutch', 'bank']) assert.ok(texteClip(c).includes(q), q);
+  assert.ok(!texteClip({ nom: 'x', jeu: 'R6' }).includes('clutch'));
 });

@@ -7,7 +7,7 @@ import { ouvrirRounds } from './video-rounds.js';
 import { clipsDe, contreOperateurs, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
 import { MODES } from './tableau-calculs.js';
 import { choisir, nomSaison, profilHtml, saisonEnCours, saisonsDe, saisonsHtml } from './profil.js';
-import { genreClip, parFrequence, parJour, partiesParJour } from './jours.js';
+import { detailsCourts, genreClip, texteClip, parFrequence, parJour, partiesParJour } from './jours.js';
 import { armesHtml, viseeHtml, calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, duelsHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
 import { completer, fusionner } from './parties.js';
@@ -616,7 +616,24 @@ async function chargerClips() {
   [clipsEtat, clipsListe] = await Promise.all([invoke('clips_etat').catch(() => null), invoke('clips_liste').then(avecImages).catch(() => [])]);
   // Images des jeux pour les dossiers de la galerie
   if (!vignettes.size) await lireVignettes();
+  resumesClips(clipsListe);
   afficherClips();
+}
+
+/** Armes, têtes, distance et score de chaque clip : lus à part, la galerie s'affiche sans les attendre */
+const courts = new Map();
+async function resumesClips(liste) {
+  const poser = () => liste.forEach((c) => (c.court = courts.get(c.chemin) || null));
+  poser();
+  const avant = JSON.stringify(liste.map((c) => c.court));
+  // Par petits paquets : la première fois, chaque manche rangée est relue
+  for (let i = 0; i < liste.length; i += 40) {
+    const lot = liste.slice(i, i + 40), r = await invoke('clips_resumes', { chemins: lot.map((c) => c.chemin) }).catch(() => []);
+    lot.forEach((c, k) => courts.set(c.chemin, r[k] || null));
+    if (clipsListe !== liste) return;
+  }
+  poser();
+  if (JSON.stringify(liste.map((c) => c.court)) !== avant) afficherClips();
 }
 
 // Clips restés sur le PC (serveur injoignable au moment du clip) : bouton pour les envoyer
@@ -697,12 +714,14 @@ function afficherClips() {
     const d = detailsClip(c);
     return (
       (!vueClips.favoris || c.favori) &&
-      (!vueClips.filtre || genreClip(c) === vueClips.filtre) &&
+      (!vueClips.filtre || (vueClips.filtre === 'clutch' ? !!c.court?.clutch : genreClip(c) === vueClips.filtre)) &&
+      (!vueClips.arme || !!c.court?.armes.includes(vueClips.arme)) &&
       (!vueClips.carte || d.carte === vueClips.carte) &&
       (!vueClips.operateur || d.operateur === vueClips.operateur) &&
-      (!recherche || `${c.nom} ${c.jeu}`.toLowerCase().includes(recherche))
+      (!recherche || texteClip(c).includes(recherche))
     );
   };
+  $('#clips-filtres [data-filtre="clutch"]').hidden = vueClips.filtre !== 'clutch' && !clipsListe.some((c) => c.court?.clutch);
   document.querySelectorAll('#clips-filtres button').forEach((b) => b.classList.toggle('actif', b.dataset.filtre === vueClips.filtre));
   $('#clips-favoris').classList.toggle('actif', vueClips.favoris);
   $('#clips-favoris').setAttribute('aria-pressed', String(vueClips.favoris));
@@ -737,13 +756,14 @@ function tuileClip(c, i) {
   tuile.style.animationDelay = `${Math.min(i, 12) * 40}ms`;
   // Clip auto de R6 : multi-kill en badge, opérateur et map en titre, compte en dessous
   const genre = c.nom.match(/^(2K|3K|4K|ACE|Flick \d+°|Tir parfait) · /)?.[1], de = genre ? detailsClip(c) : {}, titre = [de.operateur, de.carte].filter(Boolean).join(' · ');
+  const court = c.court, details = titre ? detailsCourts(court) : '';
   const visuel = document.createElement('button');
   visuel.className = 'clip-visuel';
   visuel.title = 'Regarder et monter';
   if (c.miniature) visuel.style.backgroundImage = `url("${c.miniature}")`;
   const compte = (g) => c.marqueurs.filter((m) => m.genre === g).length;
   const resume = [['kill', compte('kill')], ['ko', compte('ko')], ['mort', compte('mort')]].filter(([, n]) => n);
-  visuel.innerHTML = `${titre ? `<span class="clip-genre${genre === 'ACE' ? ' ace' : ''}">${esc(genre)}</span>` : ''}<span class="clip-lecture">${JOUER}</span>${
+  visuel.innerHTML = `<span class="clip-badges">${titre ? `<span class="clip-genre${genre === 'ACE' ? ' ace' : ''}">${esc(genre)}</span>` : ''}${court?.clutch ? `<span class="clip-genre ace" title="Dernier en vie contre ${court.clutch}, manche gagnée">Clutch 1v${court.clutch}</span>` : ''}${court?.gagnee != null && court.nous != null && court.eux != null ? `<span class="clip-genre ${court.gagnee ? 'gagnee' : 'perdue'}" title="Manche ${court.gagnee ? 'gagnée' : 'perdue'}">${court.nous} – ${court.eux}</span>` : ''}</span><span class="clip-lecture">${JOUER}</span>${
     resume.length
       ? `<span class="clip-reperes">${resume.map(([g, n]) => `<span class="pastille-repere ${g}" title="${n} ${NOMS_REPERES[g]}${n > 1 && g !== 'ko' ? 's' : ''}">${n}</span>`).join('')}</span>`
       : ''
@@ -781,7 +801,9 @@ function tuileClip(c, i) {
   const infos = document.createElement('small');
   const d = new Date(c.date * 1000);
   // Le jour est au-dessus ; le jeu ne compte que s'il y en a plusieurs à l'écran
-  infos.textContent = `${titre ? `${c.nom.split(' · ').at(-1)} · ` : vueClips.jeu || clipsListe.every((x) => x.jeu === c.jeu) ? '' : `${c.jeu} · `}${d.toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' })} · ${taillePetite(c.octets)}`;
+  const heure = d.toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' });
+  if (details) infos.title = `${c.nom.split(' · ').at(-1)} · ${heure} · ${taillePetite(c.octets)}${court.loin ? ` · kill le plus loin à ${court.loin} m` : ''}`;
+  infos.textContent = details ? `${details} · ${heure}` : `${titre ? `${c.nom.split(' · ').at(-1)} · ` : vueClips.jeu || clipsListe.every((x) => x.jeu === c.jeu) ? '' : `${c.jeu} · `}${heure} · ${taillePetite(c.octets)}`;
   textes.append(nom, infos);
   if (de.operateur) pied.insertAdjacentHTML('beforeend', icone(de.operateur));
   const suppr = document.createElement('button');
@@ -883,7 +905,7 @@ $('#btn-partage-valider').addEventListener('click', async (e) => {
   } catch {}
 });
 
-const vueClips = { jeu: null, filtre: '', recherche: '', carte: '', operateur: '', favoris: false };
+const vueClips = { jeu: null, filtre: '', recherche: '', carte: '', operateur: '', arme: '', favoris: false };
 
 /** Cartes de R6 (le reste d'un nom de clip auto est l'opérateur) */
 const CARTES_R6 = new Set(['Bank', 'Bartlett', 'Border', 'Calypso Casino', 'Chalet', 'Clubhouse', 'Coastline', 'Consulate', 'Emerald Plains', 'Favela', 'Fortress', 'Hereford', 'House', 'Kafe', 'Kanal', 'Lair', 'Nighthaven Labs', 'Oregon', 'Outback', 'Presidential Plane', 'Skyscraper', 'Stadium', 'Stadium Bravo', 'Theme Park', 'Tower', 'Villa', 'Yacht', 'Litoral']);
@@ -903,11 +925,10 @@ const nomCourt = (c) => { const d = detailsClip(c); return [d.operateur, d.carte
 
 /** Menus Carte / Opérateur : remplis avec ce qu'il y a dans les clips (du jeu ouvert), les plus fréquents d'abord */
 function remplirMenus(clips) {
-  for (const [cle, id, tous] of [['carte', '#clips-carte', 'Toutes les cartes'], ['operateur', '#clips-operateur', 'Tous les opérateurs']]) {
+  for (const [cle, id, tous] of [['carte', '#clips-carte', 'Toutes les cartes'], ['operateur', '#clips-operateur', 'Tous les opérateurs'], ['arme', '#clips-arme', 'Toutes les armes']]) {
     const comptes = new Map();
     for (const c of clips) {
-      const v = detailsClip(c)[cle];
-      if (v) comptes.set(v, (comptes.get(v) || 0) + 1);
+      for (const v of cle === 'arme' ? c.court?.armes || [] : [detailsClip(c)[cle]]) if (v) comptes.set(v, (comptes.get(v) || 0) + 1);
     }
     if (vueClips[cle] && !comptes.has(vueClips[cle])) comptes.set(vueClips[cle], 0);
     const menu = $(id);
@@ -917,7 +938,7 @@ function remplirMenus(clips) {
     menu.classList.toggle('actif', !!vueClips[cle]);
   }
 }
-for (const [cle, id] of [['carte', '#clips-carte'], ['operateur', '#clips-operateur']]) {
+for (const [cle, id] of [['carte', '#clips-carte'], ['operateur', '#clips-operateur'], ['arme', '#clips-arme']]) {
   $(id).addEventListener('change', (e) => {
     vueClips[cle] = e.target.value;
     afficherClips();
@@ -2215,6 +2236,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.83.0': [
+    { icone: 'jouer', titre: 'Tes clips en un coup d’œil', texte: 'Sur chaque clip : arme, têtes, kill le plus loin et score de la manche. Les clutchs ont leur badge.' },
+    { icone: 'recherche', titre: 'Retrouver un clip', texte: 'Par arme, par clutch, ou en tapant le pseudo d’un joueur que tu as tué.' },
+  ],
   '1.82.0': [
     { icone: 'recherche', titre: 'Quelle arme prendre', texte: 'Pour chaque agent joué avec plusieurs armes : tes dégâts par manche avec chacune, et celle qui te réussit le mieux.' },
   ],

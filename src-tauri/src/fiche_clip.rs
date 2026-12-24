@@ -182,6 +182,58 @@ pub fn monter(fiche: &mut Value, place: impl Fn(f64) -> Option<f64>, debut: Opti
     }
 }
 
+/// Où est un joueur au dixième de seconde `t` (dernier point vu depuis moins de 1,5 s), en décimètres
+fn position(j: &Value, t: f64) -> Option<[f64; 3]> {
+    let p = j["p"].as_array()?;
+    let i = p.chunks_exact(5).rposition(|x| x[0].as_f64().is_some_and(|a| a <= t))? * 5;
+    let v = |k: usize| p.get(i + k).and_then(|x| x.as_f64());
+    // Entre deux points proches : au milieu du trajet, à sa vraie place
+    let k = v(5).zip(v(0)).filter(|(b, a)| b > a && b - a <= 20.0).map_or(0.0, |(b, a)| (t - a) / (b - a));
+    if k == 0.0 && t - v(0)? > 15.0 {
+        return None;
+    }
+    let mix = |o: usize| Some(v(o)? + if k > 0.0 { (v(o + 5)? - v(o)?) * k } else { 0.0 });
+    Some([mix(1)?, mix(2)?, mix(3)?])
+}
+
+/// L'essentiel d'un clip, pour sa tuile : score, têtes, armes, kill le plus loin (m), et contre combien le clutch a été gagné.
+/// Seulement tes kills visibles dans le clip.
+pub fn resume(fiche: &Value, vue: Option<&Value>) -> Value {
+    let moi = &fiche["moi"];
+    let allie = |p: &Value| fiche["joueurs"].as_array().is_some_and(|l| l.iter().any(|j| j["pseudo"] == *p && j["camp"] == "allie"));
+    let kills: Vec<&Value> = fiche["kills"].as_array().into_iter().flatten().filter(|k| k["tueur"] == *moi && (k["t"].is_f64() || k["t_ko"].is_f64()) && !allie(&k["victime"])).collect();
+    let mut armes: Vec<&str> = Vec::new();
+    let (mut loin, mut clutch) = (None, None);
+    if let (Some(joueurs), Some(morts)) = (vue.and_then(|v| v["joueurs"].as_array()), vue.and_then(|v| v["morts"].as_array())) {
+        let joueur = |p: &Value| joueurs.iter().find(|j| j["pseudo"] == *p);
+        let miens: Vec<&Value> = morts.iter().filter(|m| m["tueur"] == *moi && kills.iter().any(|k| k["victime"] == m["victime"])).collect();
+        for m in &miens {
+            if let Some(a) = m["arme"].as_str().filter(|a| !armes.contains(a)) {
+                armes.push(a);
+            }
+            let ou = |p: &Value| position(joueur(p)?, m["t"].as_f64()? * 10.0);
+            if let (true, Some(a), Some(b)) = (m["par"].is_null(), ou(moi), ou(&m["victime"])) {
+                let d = (a.iter().zip(b).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt() / 10.0).round() as u32;
+                loin = loin.max(Some(d));
+            }
+        }
+        // Clutch : manche gagnée après être resté seul, avec au moins un kill ensuite dans le clip
+        if let Some(camp) = joueur(moi).map(|j| &j["equipe"]).filter(|_| fiche["gagnee"] == true && joueurs.len() == 10) {
+            let mort = |j: &Value| morts.iter().find(|m| m["victime"] == j["pseudo"]).and_then(|m| m["t"].as_f64());
+            let equipiers: Vec<_> = joueurs.iter().filter(|j| j["equipe"] == *camp && j["pseudo"] != *moi).map(mort).collect();
+            if let Some(seul) = equipiers.into_iter().collect::<Option<Vec<f64>>>().map(|l| l.into_iter().fold(0.0, f64::max)) {
+                let contre = joueurs.iter().filter(|j| j["equipe"] != *camp && mort(j).is_none_or(|t| t > seul)).count();
+                let reste = joueur(moi).and_then(mort).is_none_or(|t| t > seul);
+                if reste && contre > 0 && miens.iter().any(|m| m["t"].as_f64().is_some_and(|t| t > seul)) {
+                    clutch = Some(contre);
+                }
+            }
+        }
+    }
+    let tetes = kills.iter().filter(|k| k["headshot"] == true).count();
+    json!({ "gagnee": fiche["gagnee"], "nous": fiche["nous"], "eux": fiche["eux"], "kills": kills.len(), "tetes": tetes, "armes": armes, "loin": loin, "clutch": clutch })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -259,6 +311,32 @@ mod tests {
         assert_eq!((f["kills"][0]["t"].as_f64(), f["kills"][1]["t_ko"].as_f64()), (Some(13.5), Some(23.25)));
         assert_eq!((f["touches"][0]["t"].as_f64(), f["gadgets"][1]["t"].as_f64()), (Some(12.9), Some(8.0)));
         assert_eq!((f["debut"].as_f64(), f["cale"].as_bool()), (Some(78.0), Some(true)));
+    }
+
+    #[test]
+    fn resume_pour_la_tuile() {
+        let k = |a: &str, b: &str, t: Option<f64>, tete: bool| json!({ "tueur": a, "victime": b, "t": t, "t_ko": null, "headshot": tete });
+        let mut f = json!({ "moi": "Moi", "gagnee": true, "nous": 3, "eux": 2, "joueurs": [{ "pseudo": "Ami1", "camp": "allie" }],
+            "kills": [k("Moi", "E1", None, true), k("E3", "Ami4", Some(1.0), false), k("Moi", "E2", Some(5.0), true), k("Moi", "E3", Some(9.0), false)] });
+        // Sans la manche : seulement ce que dit la fiche
+        assert_eq!(resume(&f, None), json!({ "gagnee": true, "nous": 3, "eux": 2, "kills": 2, "tetes": 1, "armes": [], "loin": null, "clutch": null }));
+        let j = |p: &str, e: u8, x: i32| json!({ "pseudo": p, "equipe": e, "p": [0, x, 0, 0, 0, 10, x, 0, 0, 0, 1000, x, 0, 0, 0] });
+        let m = |t: f64, a: &str, b: &str, arme: &str| json!({ "t": t, "tueur": a, "victime": b, "arme": arme });
+        let mut morts: Vec<Value> = (1..=3).map(|i| m(i as f64, "E1", &format!("Ami{i}"), "MP7")).collect();
+        morts.extend([m(3.5, "Moi", "E1", "M870"), m(4.0, "E3", "Ami4", "MP7"), m(4.5, "Moi", "E2", "R4-C"), m(5.0, "Moi", "E3", "R4-C")]);
+        let mut joueurs = vec![j("Moi", 0, 0), j("E1", 1, 900), j("E2", 1, 120), j("E3", 1, 284), j("E4", 1, 0), j("E5", 1, 0)];
+        joueurs.extend((1..=4).map(|i| j(&format!("Ami{i}"), 0, 0)));
+        let mut v = json!({ "joueurs": joueurs, "morts": morts });
+        // À 4 s il reste seul contre E2 à E5 ; à 5 s le dernier point date de plus de 1,5 s : seul le premier kill a sa distance
+        let r = resume(&f, Some(&v));
+        assert_eq!((&r["armes"], r["loin"].as_u64(), r["clutch"].as_u64()), (&json!(["R4-C"]), None, Some(4)));
+        for x in v["joueurs"].as_array_mut().unwrap() {
+            let a = x["p"][1].clone();
+            x["p"] = json!([0, a, 0, 0, 0, 40, a, 0, 0, 0, 55, a, 0, 0, 0]);
+        }
+        assert_eq!(resume(&f, Some(&v))["loin"].as_u64(), Some(28));
+        f["gagnee"] = json!(false);
+        assert!(resume(&f, Some(&v))["clutch"].is_null());
     }
 
     #[test]

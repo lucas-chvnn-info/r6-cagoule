@@ -1,6 +1,12 @@
 // jours.js : les clips et les parties rangés par jour
 
 /** Type de multi-kill d'après le nom du clip (« 3K · Ace · … ») */
+/** Ce que dit la tuile d'un clip, d'après son résumé : « R4-C · 2 têtes · 28 m » */
+export const detailsCourts = (r) => (r ? [r.armes?.slice(0, 2).join(' + '), r.tetes ? `${r.tetes} tête${r.tetes > 1 ? 's' : ''}` : '', r.loin ? `${r.loin} m` : ''].filter(Boolean).join(' · ') : '');
+
+/** Le clip contient-il ce qui est cherché : nom, jeu, arme, joueur tué, « clutch » */
+export const texteClip = (c) => [c.nom, c.jeu, ...(c.court?.armes || []), c.court?.clutch ? 'clutch' : '', ...(c.marqueurs || []).map((m) => m.detail)].join(' ').toLowerCase();
+
 export const genreClip = (c) => c.nom.match(/^(2K|3K|4K|ACE)\b/)?.[1] || '';
 
 /** Valeurs et leur nombre, les plus fréquentes d'abord : [['Rainbow Six Siege', 12], …] */

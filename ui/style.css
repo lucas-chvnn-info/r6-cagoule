@@ -689,7 +689,8 @@ kbd { font: 600 12px/1 inherit; padding: 3px 7px; border-radius: 6px; background
 .chemin-dossier { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texte); font-family: Consolas, monospace; font-size: 12.5px; }
 .chemin-dossier.injoignable { color: var(--orange); }
 .chemin-dossier.injoignable::after { content: " · injoignable"; font-family: inherit; }
-.clip-genre { position: absolute; left: 8px; top: 8px; padding: 3px 10px; border-radius: 99px; background: rgba(12, 14, 20, .82); color: var(--accent-clair); font-size: 12px; font-weight: 700; } .clip-genre.ace { color: #ffc845; }
+.clip-badges { position: absolute; left: 8px; top: 8px; display: flex; gap: 5px; } .clip-genre.gagnee { color: #4fd18b; } .clip-genre.perdue { color: #ff7585; }
+.clip-genre { padding: 3px 10px; border-radius: 99px; background: rgba(12, 14, 20, .82); color: var(--accent-clair); font-size: 12px; font-weight: 700; } .clip-genre.ace { color: #ffc845; }
 .clip-pied .op { width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0; }
 .clip-reperes { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 4px; }
 .pastille-repere { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; backdrop-filter: blur(6px); }

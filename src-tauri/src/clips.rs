@@ -1325,6 +1325,28 @@ fn fichier_vue_r6(stock: &Stockage, clip: &Path) -> PathBuf {
     stock.dossier().join("clips-infos").join(cle_clip(clip, "r6vue.json"))
 }
 
+fn fichier_resume_r6(stock: &Stockage, clip: &Path) -> PathBuf {
+    stock.dossier().join("clips-infos").join(cle_clip(clip, "r6court.json"))
+}
+
+/// L'essentiel du clip pour sa tuile. La manche rangée est lourde : le résumé est gardé, et refait si la fiche ou la manche change.
+pub fn resume_r6(stock: &Stockage, clip: &Path) -> Option<serde_json::Value> {
+    let etat = |f: PathBuf| fs::metadata(f).ok().map(|m| (m.len(), m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64)));
+    let source = serde_json::json!([1, etat(fichier_fiche_r6(stock, clip))?, etat(fichier_vue_r6(stock, clip))]);
+    let garde = fichier_resume_r6(stock, clip);
+    if let Some(r) = fs::read_to_string(&garde).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).filter(|r| r["source"] == source) {
+        return Some(r);
+    }
+    let mut vue = vue_r6(stock, clip);
+    if let Some(v) = vue.as_mut() {
+        crate::armes_r6::completer(v);
+    }
+    let mut r = crate::fiche_clip::resume(&fiche_r6(stock, clip)?, vue.as_ref());
+    r["source"] = source;
+    let _ = fs::write(garde, r.to_string());
+    Some(r)
+}
+
 pub fn ecrire_vue_r6(stock: &Stockage, clip: &Path, vue: &impl Serialize) {
     let f = fichier_vue_r6(stock, clip);
     let _ = fs::create_dir_all(f.parent().unwrap());
@@ -1762,6 +1784,7 @@ pub fn supprimer(stock: &Stockage, chemin: &str) -> Result<(), String> {
     let _ = fs::remove_file(fichier_marqueurs(stock, Path::new(chemin)));
     let _ = fs::remove_file(fichier_fiche_r6(stock, Path::new(chemin)));
     let _ = fs::remove_file(fichier_vue_r6(stock, Path::new(chemin)));
+    let _ = fs::remove_file(fichier_resume_r6(stock, Path::new(chemin)));
     let _ = fs::remove_file(marqueurs_voisins(&p));
     marquer_favori(stock, Path::new(chemin), false);
     fs::remove_file(p).map_err(|e| e.to_string())

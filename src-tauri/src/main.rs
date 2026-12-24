@@ -793,6 +793,13 @@ fn clips_fiche_r6(app: AppHandle, chemin: String) -> Option<serde_json::Value> {
     clips::fiche_r6(&etat(&app).stock, std::path::Path::new(&chemin))
 }
 
+/// Résumé de chaque clip (armes, têtes, distance, score, clutch), dans le même ordre ; null sans fiche R6
+#[tauri::command(async)]
+fn clips_resumes(app: AppHandle, chemins: Vec<String>) -> Vec<Option<serde_json::Value>> {
+    let e = etat(&app);
+    chemins.iter().map(|c| clips::resume_r6(&e.stock, std::path::Path::new(c))).collect()
+}
+
 /// La manche d'un clip, lue dans son replay : rangée avec lui, sinon relue dans son replay s'il est encore là
 #[tauri::command(async)]
 fn clips_vue_r6(app: AppHandle, chemin: String) -> Option<serde_json::Value> {
@@ -1043,6 +1050,7 @@ fn main() {
             clips_liste,
             clips_ouvrir,
             clips_fiche_r6,
+            clips_resumes,
             clips_vue_r6,
             clips_favori,
             clips_decaler,
