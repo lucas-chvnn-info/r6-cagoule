@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { exploit, momentsCles, resumePartie } from '../ui/moments.js';
+import { commentMort, exploit, momentsCles, mortsPartie, resumePartie } from '../ui/moments.js';
 
 const joueurs = [['moi', 0], ['ami', 0], ['x', 1], ['y', 1], ['z', 1]].map(([pseudo, equipe]) => ({ pseudo, equipe }));
 const m = (t, tueur, victime) => ({ t, tueur, victime });
@@ -51,4 +51,17 @@ test('exploits : flick et kill d\'une seule balle', () => {
   assert.equal(m(v(50, [1000, 0], false)), null);
   assert.equal(m(v(900, [])), null);
   assert.ok(momentsCles(v(900, [1000, 0])).some((x) => x.titre === 'Flick de 90° : Toi'));
+});
+
+test('mes morts : vues par le tueur, avec distance, côté et riposte', () => {
+  // Regard vers +x (0°) ; le tueur est à 10 m derrière, puis devant
+  const j = (pseudo, equipe, x, plus) => ({ pseudo, equipe, p: [490, x, 0, 0, 0, 500, x, 0, 0, 0], ...plus });
+  const faire = (x, f) => vue([m(50, 'x', 'moi')], { joueurs: [j('moi', 0, 0, { r: [0, 0, 0, 0, 9000, 0, 0, 0], f }), j('x', 1, x)] });
+  assert.equal(mortsPartie([{ manche: 2, vue: faire(-100, []) }])[0].detail, '10 m · dans ton dos · sans riposte');
+  const l = mortsPartie([{ manche: 3, vue: faire(100, [4900, 1]) }]);
+  assert.deepEqual([l[0].manche, l[0].yeux, l[0].titre, l[0].detail], [3, 'x', 'Tué par x', '10 m · face à toi · tu as tiré']);
+  assert.equal(commentMort(vue([m(50, 'x', 'moi')]), m(50, 'x', 'moi')), null);
+  // Tué par personne : ta propre vue ; partie sans mort : rien
+  assert.equal(mortsPartie([{ manche: 1, vue: vue([m(50, 'moi', 'moi')]) }])[0].yeux, 'moi');
+  assert.deepEqual(mortsPartie([{ manche: 1, vue: vue([m(50, 'moi', 'x')]) }]), []);
 });

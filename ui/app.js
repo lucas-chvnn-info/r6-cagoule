@@ -2264,6 +2264,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.53.0': [
+    { icone: 'jouer', titre: 'Mes morts', texte: 'Dans le lecteur 3D, toutes tes morts de la partie s’enchaînent, vues par ton tueur : distance, dans ton dos ou face à toi, et si tu as tiré.' },
+  ],
   '1.52.0': [
     { icone: 'cube', titre: 'Les grenades volent', texte: 'Grenades, C4 et gadgets lancés suivent leur vrai trajet en 3D. L’heure d’explosion vient du replay ; pour les grenades à fragmentation, c’est une estimation.' },
     { icone: 'recherche', titre: 'Gadgets à leur vraie place', texte: 'Certains C4, barrières de Kiba et miroirs noirs s’affichaient au milieu de la map.' },

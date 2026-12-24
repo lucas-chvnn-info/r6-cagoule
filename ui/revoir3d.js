@@ -3,7 +3,7 @@ import { vieA } from './vie.js';
 import { creerVue3d, chargerPlan, chronoA, debutAction, etatJoueur, poses } from './vue3d.js';
 import { explosionsDe } from './explosions.js';
 import { creerSon, oreilleDe } from './son3d.js';
-import { momentsCles, resumePartie } from './moments.js';
+import { momentsCles, mortsPartie, resumePartie } from './moments.js';
 import { filmer } from './film3d.js';
 import { tempsDeJeu, tempsReel } from './calage.js';
 
@@ -38,7 +38,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     <div class="v3-scene rv-scene"></div>
     <button class="rv-agrandir" title="Voir la 3D en grand" aria-label="Voir la 3D en grand"></button>
     <div class="rv-haut">
-      <div class="rv-titre"><strong></strong><div class="rv-ligne"><div class="rv-manches" role="tablist"></div><button class="rv-basculer" title="Ta vraie vidéo du round, ou la 3D" hidden>${S.video}<span></span></button><button class="rv-resumer" title="Tes kills par tes yeux, tes morts par ceux de tes tueurs : toute la partie s'enchaîne">${S.lire}Résumé</button></div><small class="rv-note" title="Plan dessiné d'après les déplacements des joueurs : l'app n'a pas de décor pour cette version de la map" hidden>Plan simplifié</small></div>
+      <div class="rv-titre"><strong></strong><div class="rv-ligne"><div class="rv-manches" role="tablist"></div><button class="rv-basculer" title="Ta vraie vidéo du round, ou la 3D" hidden>${S.video}<span></span></button><button class="rv-resumer" title="Tes kills par tes yeux, tes morts par ceux de tes tueurs : toute la partie s'enchaîne">${S.lire}Résumé</button><button class="rv-resumer" data-genre="morts" title="Toutes tes morts de la partie, vues par ceux qui t'ont tué">${S.lire}Mes morts</button></div><small class="rv-note" title="Plan dessiné d'après les déplacements des joueurs : l'app n'a pas de décor pour cette version de la map" hidden>Plan simplifié</small></div>
       <div class="rv-chrono"><b></b><small></small></div>
       <button class="rv-bouton rv-fermer" title="Fermer (Échap)" aria-label="Fermer">${S.fermer}</button>
     </div>
@@ -118,14 +118,14 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     const t = v.t, c = chronoA(etat.vue.chrono, t), yeux = v.dansLesYeux, x = etat.resume?.l[etat.resume.i], nom = (p) => (p === etat.vue.moi ? 'Toi' : p);
     f.image({
       toile, noms: v.noms3d, titre: `${etat.vue.map || titre} · Manche ${etat.manche}`, chrono: c.texte, phase: c.phase,
-      legende: x?.titre || (yeux ? nom(yeux) : ''), sous: x ? `Manche ${x.manche}` : yeux ? 'Vu par' : '',
+      legende: x?.titre || (yeux ? nom(yeux) : ''), sous: x ? `Manche ${x.manche}${x.detail ? ` · ${x.detail}` : ''}` : yeux ? 'Vu par' : '',
       feed: etat.vue.morts.filter((m) => m.t <= t && t - m.t < 7).map((m) => ({ tueur: nom(m.tueur), victime: nom(m.victime), campT: campDe(m.tueur), campV: campDe(m.victime), tete: m.headshot })),
       rouge: yeux ? Number($('.rv-degats').style.opacity) || 0 : 0, touche: yeux ? Number($('.rv-touche').style.opacity) || 0 : 0, kill: $('.rv-touche').classList.contains('kill'), mire: yeux && $('.rv-mire').style.opacity !== '0',
     });
   }
   function lancerFilm() {
     montrerVideo(false);
-    try { etat.film3d = Object.assign(filmer($('.v3-canvas').height, son.piste()), { resume: !!etat.resume, nom: `${etat.vue.map || 'Rainbow Six'} · ${etat.resume ? 'Résumé 3D' : `Manche ${etat.manche} en 3D`}` }); }
+    try { etat.film3d = Object.assign(filmer($('.v3-canvas').height, son.piste()), { resume: !!etat.resume, nom: `${etat.vue.map || 'Rainbow Six'} · ${etat.resume ? (etat.resume.genre === 'morts' ? 'Mes morts en 3D' : 'Résumé 3D') : `Manche ${etat.manche} en 3D`}` }); }
     catch (e) { return garder({ erreur: e.message }); }
     boite.classList.add('filme');
     $('.rv-filmer').title = 'Arrêter et garder la vidéo';
@@ -142,7 +142,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
   }
 
   /* Résumé de la partie : les passages s'enchaînent, d'une manche à l'autre et d'un joueur à l'autre */
-  async function lancerResume() {
+  async function lancerResume(genre = 'resume') {
     if (etat.film3d && !etat.film3d.resume) etat.film3d.resume = true;
     const attente = $('.rv-attente'), demande = ++etat.demande;
     etat.vue3d?.lire(false);
@@ -157,9 +157,10 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
       if (vue) vues.push({ manche: n, vue });
     }
     attente.hidden = true;
-    const l = resumePartie(vues);
+    const l = genre === 'morts' ? mortsPartie(vues) : resumePartie(vues);
     if (!l.length) return ouvrirManche(etat.manche);
-    etat.resume = { l, i: -1, prete: false };
+    etat.resume = { l, i: -1, prete: false, genre };
+    boite.querySelectorAll('.rv-resumer').forEach((b) => b.classList.toggle('actif', (b.dataset.genre || 'resume') === genre));
     boite.classList.add('resume');
     $('.rv-resume').hidden = false;
     $('.rv-parts').innerHTML = l.map((x, i) => `<button data-part="${i}" title="${esc(`Manche ${x.manche} · ${x.titre}`)}" style="flex:${(x.a - x.de).toFixed(1)}"><i></i></button>`).join('');
@@ -174,7 +175,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     etat.film3d?.pause(true);
     if (etat.manche !== x.manche || !etat.vue3d) await ouvrirManche(x.manche);
     if (etat.resume !== r || r.i !== i || !etat.vue3d) return;
-    $('.rv-legende small').textContent = `Manche ${x.manche}`;
+    $('.rv-legende small').textContent = `Manche ${x.manche}${x.detail ? ` · ${x.detail}` : ''}`;
     $('.rv-legende b').textContent = x.titre;
     boite.querySelectorAll('.rv-parts i').forEach((e, k) => { e.style.width = k < i ? '100%' : '0'; });
     // Ta vraie vidéo si elle a été gardée, sinon ses yeux en 3D
@@ -193,6 +194,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     if (!etat.resume) return;
     if (etat.film3d?.resume) arreterFilm();
     etat.resume = null;
+    boite.querySelectorAll('.rv-resumer').forEach((b) => b.classList.remove('actif'));
     boite.classList.remove('resume');
     $('.rv-resume').hidden = true;
     if (etat.vue3d) lire(false);
@@ -344,7 +346,7 @@ export async function ouvrirRevoir({ titre, manches, charger, premiere, debut, i
     const v = etat.vue3d;
     if (b.classList.contains('rv-fermer')) return fermerRevoir();
     if (b.classList.contains('rv-son')) { const oui = b.classList.contains('muet'); try { localStorage.setItem('son3d', oui ? '1' : '0'); } catch {} return reglerSon(oui); }
-    if (b.classList.contains('rv-resumer')) return etat.resume ? finirResume() : lancerResume();
+    if (b.classList.contains('rv-resumer')) { const genre = b.dataset.genre || 'resume', meme = etat.resume?.genre === genre; if (etat.resume) finirResume(); return meme ? undefined : lancerResume(genre); }
     if (b.classList.contains('rv-filmer')) { if (etat.film3d) { if (etat.film3d.resume) finirResume(); return arreterFilm(); } return etat.vue3d && lancerFilm(); }
     if (b.dataset.part) return allerPart(Number(b.dataset.part));
     // Toute autre commande que la lecture et la vitesse reprend la main sur le résumé

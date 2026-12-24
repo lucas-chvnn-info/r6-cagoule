@@ -99,3 +99,35 @@ export function resumePartie(vues, max = 14) {
   }
   return l.sort((a, b) => b.poids - a.poids).slice(0, max).sort((a, b) => a.manche - b.manche || a.de - b.de).map(({ poids: _, ...x }) => x);
 }
+
+/** Comment tu es mort, lu dans le replay : distance (m), angle entre ton regard et le tueur juste avant, et si tu as tiré dans les 3 s */
+export function commentMort(vue, m) {
+  const a = vue.joueurs.find((j) => j.pseudo === m.victime), b = vue.joueurs.find((j) => j.pseudo === m.tueur), t = m.t - 0.4;
+  if (!a?.p?.length || !b?.p?.length) return null;
+  const g = regardLu(a.r, t), p = etatJoueur(a.p, t * 10), q = etatJoueur(b.p, t * 10);
+  // Un joueur immobile n'est noté que de loin en loin : sa place reste juste (contrôlé jusqu'à 15 s)
+  if (!p || !q || p.age > 150 || q.age > 150) return null;
+  const w = g ? Math.atan2(q.y - p.y, q.x - p.x) - g.a : null;
+  return {
+    distance: Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) / 10,
+    angle: w == null ? null : (Math.abs(Math.atan2(Math.sin(w), Math.cos(w))) * 180) / Math.PI,
+    riposte: a.f ? a.f.some((x, i) => i % 2 === 0 && x / 100 >= m.t - 3 && x / 100 <= m.t + 0.05) : null,
+  };
+}
+
+/** Toutes tes morts d'une partie, vues par ton tueur ; même forme que `resumePartie`, avec un `detail` court */
+export function mortsPartie(vues) {
+  const l = [];
+  for (const { manche, vue } of vues) {
+    const camp = (p) => vue.joueurs.find((j) => j.pseudo === p)?.equipe, m = vue.morts.find((x) => x.victime === vue.moi);
+    if (!m || camp(vue.moi) == null) continue;
+    const tueur = camp(m.tueur) != null && m.tueur !== vue.moi ? m.tueur : null, c = tueur && commentMort(vue, m), d = [];
+    if (c) {
+      d.push(`${Math.round(c.distance)} m`);
+      if (c.angle != null) d.push(c.angle >= 100 ? 'dans ton dos' : c.angle >= 40 ? 'sur ton côté' : 'face à toi');
+      if (c.riposte != null) d.push(c.riposte ? 'tu as tiré' : 'sans riposte');
+    }
+    l.push({ manche, de: Math.max(0, m.t - 5), a: m.t + 1.4, yeux: tueur || vue.moi, titre: tueur ? `Tué par ${tueur}` : 'Ta mort', detail: d.join(' · ') });
+  }
+  return l;
+}

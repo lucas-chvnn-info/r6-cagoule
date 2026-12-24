@@ -706,7 +706,9 @@ export function creerVue3d(boite, { vue, plan, icone, surTemps, surLecture, debu
       const vole = placeVol(g.vol, e.t), [px, py, pz] = vole ?? g.fin.map((x) => x / 10);
       const v = voir(pz), z = leve(pz) + (vole ? 0.05 : 0.3), choisi = e.survol === g;
       gl.uniform4f(pObj.u.pos, px, py, z, g.t);
-      gl.uniform1f(pObj.u.t, (vueYeux ? (vole ? 0.22 : 0.45) : choisi ? 1.7 : vole ? 1.1 : 1) * (vole ? 1 : 0.7 + 0.8 * Math.max(0, 1 - age / 0.6)));
+      // Par les yeux d'un joueur, un gadget tout proche ne doit pas remplir l'écran
+      const pres = vueYeux ? Math.min(1, Math.max(0.12, Math.hypot(px - oeil[0], py - oeil[1], z - oeil[2]) / 6)) : 1;
+      gl.uniform1f(pObj.u.t, pres * (vueYeux ? (vole ? 0.22 : 0.45) : choisi ? 1.7 : vole ? 1.1 : 1) * (vole ? 1 : 0.7 + 0.8 * Math.max(0, 1 - age / 0.6)));
       gl.uniform4f(pObj.u.c, ...COULEURS[g.camp], v < 0.5 ? 0.1 : 0.9);
       gl.drawArrays(gl.TRIANGLES, 0, gLosange.n);
       if (v > 0.5) g.ecran = ecran(px, py, z);

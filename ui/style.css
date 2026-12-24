@@ -1105,7 +1105,7 @@ nav button[data-page].actif:hover svg { filter: drop-shadow(0 0 6px rgba(111, 15
 .rv-kills i { width: 5px; height: 5px; border-radius: 50%; background: var(--texte); }
 /* La vraie vidéo du round, la 3D dans un coin */
 .rv-video { position: absolute; inset: 0 0 78px; width: 100%; height: calc(100% - 78px); object-fit: contain; background: #000; } .rv-video[hidden] { display: none; }
-.rv-ligne { display: flex; align-items: center; gap: 10px; margin-top: 8px; } .rv-ligne .rv-manches { margin: 0; }
+.rv-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; max-width: calc(50vw - 90px); margin-top: 8px; } .rv-ligne .rv-manches { margin: 0; }
 .revoir .rv-basculer { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px 0 8px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; box-shadow: none; }
 .revoir .rv-basculer[hidden] { display: none; } .revoir .rv-basculer:hover { background: var(--accent-survol); } .rv-basculer svg { width: 16px; height: 16px; }
 .rv-basculer span::after { content: 'Ma vidéo'; } .revoir.video .rv-basculer span::after { content: 'Vue 3D'; }
@@ -1126,7 +1126,7 @@ nav button[data-page].actif:hover svg { filter: drop-shadow(0 0 6px rgba(111, 15
 @keyframes rv-filme { 50% { opacity: .55; } }
 /* Résumé de la partie : passages qui s'enchaînent */
 .revoir .rv-resumer { display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px 0 7px; border: 0; border-radius: 8px; background: rgba(27, 28, 31, .88); font-size: 12px; font-weight: 600; box-shadow: none; }
-.rv-resumer svg { width: 15px; height: 15px; } .revoir.resume .rv-resumer { background: var(--accent); color: #fff; }
+.rv-resumer svg { width: 15px; height: 15px; } .revoir .rv-resumer.actif { background: var(--accent) !important; color: #fff !important; }
 .rv-resume { position: absolute; left: 0; right: 0; bottom: 84px; padding: 0 20%; pointer-events: none; } .rv-resume[hidden] { display: none; }
 .rv-parts { display: flex; gap: 4px; pointer-events: auto; }
 .revoir .rv-parts button { height: 18px; min-width: 0; padding: 7px 0; border: 0; background: none; box-shadow: none; }
