@@ -902,6 +902,21 @@ pub fn garder_avant(stock: &Stockage, clip: &Path) {
     }
 }
 
+/// Décale tous les repères d'un clip de `dt` secondes (réglage à la main dans l'éditeur) et renvoie les nouveaux
+pub fn decaler(stock: &Stockage, clip: &Path, dt: f64) -> Vec<Marqueur> {
+    garder_avant(stock, clip);
+    let mut l = marqueurs(stock, clip);
+    for m in &mut l {
+        m.t = ((m.t + dt).max(0.0) * 1000.0).round() / 1000.0;
+    }
+    remplacer_marqueurs(stock, clip, &l);
+    if let Some(mut f) = fiche_r6(stock, clip) {
+        crate::fiche_clip::decaler(&mut f, dt);
+        ecrire_fiche_r6(stock, clip, &f);
+    }
+    l
+}
+
 /// Clips avec une fiche R6 pas encore calée sur l'image, du plus récent au plus ancien
 pub fn a_recaler(stock: &Stockage) -> Vec<PathBuf> {
     let mut l: Vec<(SystemTime, PathBuf)> = Vec::new();
@@ -1350,7 +1365,8 @@ fn reperes_ancien_nom(stock: &Stockage, clip: &Path) -> Vec<Marqueur> {
 pub fn ajouter_marqueurs(stock: &Stockage, clip: &Path, nouveaux: &[Marqueur]) {
     let mut liste = marqueurs(stock, clip);
     for m in nouveaux {
-        if !liste.iter().any(|x| x.genre == m.genre && (x.t - m.t).abs() < 0.5) {
+        // Deux kills dans la même demi-seconde comptent bien pour deux
+        if !liste.iter().any(|x| x.genre == m.genre && x.detail == m.detail && (x.t - m.t).abs() < 0.5) {
             liste.push(m.clone());
         }
     }
@@ -2235,6 +2251,8 @@ mod tests {
         let base = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_micros() as i64;
         // « realtime » : la mire avance au rythme réel, comme une vraie capture
         let args = arguments("testsrc2=size=640x360:rate=60,realtime", &[(format, "pipe:0".into())], Encodeur::Logiciel, Qualite::depuis("haute", 60), base, &dossier);
+        // Heure de départ rangée dans le tampon, comme le fait l'enregistreur
+        fs::write(dossier.join("base.txt"), base.to_string()).unwrap();
         let mut enfant = Command::new(ffmpeg(&stock)).args(&args).stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
         let mut entree = enfant.stdin.take().unwrap();
         let debut = Instant::now();
@@ -2278,6 +2296,8 @@ mod tests {
         ajouter_marqueurs(&stock, &clip, &[Marqueur { t: 3.0, genre: "kill".into(), detail: "x".into(), headshot: true }]);
         let montage = exporter(&stock, &clip.to_string_lossy(), &[(0.0, 1.0), (2.5, 4.0)], false, None, |_| {}).expect("export du montage");
         assert_eq!(marqueurs(&stock, &montage).first().map(|m| m.t), Some(1.5));
+        assert_eq!(decaler(&stock, &montage, 0.3).first().map(|m| m.t), Some(1.8));
+        assert_eq!(marqueurs(&stock, &montage).first().map(|m| m.t), Some(1.8));
         // Montage qui remplace le clip : même chemin, plus de « (montage 2) » à côté
         let remplace = exporter(&stock, &montage.to_string_lossy(), &[(0.0, 1.0)], true, None, |_| {}).expect("montage à la place");
         assert_eq!(remplace, montage);

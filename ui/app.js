@@ -1242,7 +1242,9 @@ $('#ed-plus-partager').addEventListener('click', async (e) => {
 
 function ouvrirEditeur(c) {
   arreterSons();
-  Object.assign(ed, { clip: c, duree: 0, passages: [], choisi: -1, historique: [], zone: null });
+  Object.assign(ed, { clip: c, duree: 0, passages: [], choisi: -1, historique: [], zone: null, decalage: 0 });
+  $('#ed-recaler').hidden = true;
+  $('#ed-recaler-bouton').hidden = !c.marqueurs?.length;
   $('#editeur-titre').textContent = c.nom;
   majPartageEditeur();
   $('#ed-progression').hidden = true;
@@ -1258,6 +1260,7 @@ async function chargerFicheR6(c) {
   const zone = $('#ed-fiche');
   zone.hidden = true;
   ed.fiche = null;
+  ed.enregistre = 0;
   fermer3dClip();
   $('#ed-haut').classList.remove('avec-fiche');
   const f = await invoke('clips_fiche_r6', { chemin: c.chemin }).catch(() => null);
@@ -1274,7 +1277,7 @@ async function chargerFicheR6(c) {
   const k = (f.kills || []).find((x) => x.t != null && vue.morts.some((m) => m.victime === x.victime));
   const debut = f.debut ?? (k ? vue.morts.find((m) => m.victime === k.victime).t - k.t : null);
   if (debut == null || f.coupe) return;
-  ed.vue = { vue, temps: (t) => tempsDeJeu(debut + t, f.pauses) };
+  ed.vue = { vue, temps: (t) => tempsDeJeu(debut + t - ed.enregistre - ed.decalage, f.pauses) };
   $('#ed-3d-bouton').hidden = false;
   if (localStorage.getItem('clip3d') === '1') ouvrir3dClip();
 }
@@ -1487,6 +1490,7 @@ function fermerEditeur() {
   if (pleinEcran) basculerPleinEcran();
   arreterSons();
   fermer3dClip();
+  finirRecalage();
   video.pause();
   video.removeAttribute('src');
   video.load();
@@ -1517,7 +1521,7 @@ function dessinerEditeur() {
     .map((p, i) => `<div class="ed-passage${p.garde ? '' : ' retire'}${i === ed.choisi ? ' choisi' : ''}" data-i="${i}" style="left:${(p.a / d) * 100}%;width:${((p.b - p.a) / d) * 100}%"></div>`)
     .join('');
   $('#ed-reperes').innerHTML = (ed.clip?.marqueurs || [])
-    .filter((m) => m.t <= d + 0.5)
+    .filter((m) => m.t >= 0 && m.t <= d + 0.5)
     .map(
       (m) =>
         `<button class="ed-repere ${m.genre}" style="left:${(m.t / d) * 100}%" data-t="${m.t}" title="${NOMS_REPERES[m.genre] || m.genre} · ${esc(m.detail)}${m.headshot ? ' · headshot' : ''} (${horloge(m.t)})">${ICONES_REPERES[m.genre] || ''}</button>`
@@ -1527,7 +1531,7 @@ function dessinerEditeur() {
   $('#ed-reperes').insertAdjacentHTML(
     'beforeend',
     (ed.fiche?.gadgets || [])
-      .filter((g) => g.t != null && g.t <= d + 0.5)
+      .filter((g) => g.t != null && g.t >= 0 && g.t <= d + 0.5)
       .map(
         (g) =>
           `<button class="ed-gadget${g.joueur === ed.fiche.moi ? ' mien' : ''}" style="left:${(g.t / d) * 100}%" data-t="${g.t}" title="${esc(g.nom)} · ${esc(g.operateur)}${g.joueur ? ` (${esc(g.joueur === ed.fiche.moi ? 'toi' : g.joueur)})` : ''} (${horloge(g.t)})">${icone(g.operateur)}</button>`
@@ -1537,7 +1541,7 @@ function dessinerEditeur() {
   // Coups de la manche (fiche R6) : tes coups en bleu, ceux reçus en rouge, plus hauts quand ils font mal
   const moi = ed.fiche?.moi;
   $('#ed-touches').innerHTML = (ed.fiche?.touches || [])
-    .filter((c) => c.t <= d + 0.5)
+    .filter((c) => c.t >= 0 && c.t <= d + 0.5)
     .map((c) => {
       const fait = c.tireur === moi;
       const titre = fait
@@ -1558,6 +1562,49 @@ function dessinerEditeur() {
   dessinerZone();
   majTete();
 }
+
+/* Recaler : tous les repères du clip bougent ensemble, la 3D aussi. Enregistré avec OK, oublié sinon. */
+function bougerReperes(dt) {
+  const bouge = (x, ...cles) => { for (const k of cles) if (x[k] != null) x[k] += dt; };
+  for (const m of ed.clip.marqueurs) bouge(m, 't');
+  for (const l of ['kills', 'touches', 'gadgets']) for (const x of ed.fiche?.[l] || []) bouge(x, 't', 't_ko');
+  ed.decalage += dt;
+  const v = Math.round(ed.decalage * 100) / 100;
+  $('#ed-decalage').textContent = `${v > 0 ? '+' : v < 0 ? '−' : ''}${String(Math.abs(v)).replace('.', ',')} s`;
+  dessinerEditeur();
+  ed.v3?.caler?.(ed.vue.temps(video.currentTime));
+}
+function finirRecalage() {
+  if (ed.clip && ed.decalage) bougerReperes(-ed.decalage);
+  ed.decalage = 0;
+  $('#ed-decalage').textContent = '0 s';
+  $('#ed-recaler').hidden = true;
+}
+$('#ed-recaler-bouton').addEventListener('click', () => {
+  if (!$('#ed-recaler').hidden) return finirRecalage();
+  $('#ed-recaler').hidden = false;
+  video.pause();
+});
+$('#ed-recaler').addEventListener('click', async (e) => {
+  const b = e.target.closest('button'), c = ed.clip;
+  if (!b || !c) return;
+  if (b.dataset.pas) return bougerReperes(Number(b.dataset.pas));
+  if ('ici' in b.dataset) {
+    // Le kill le plus proche du curseur vient dessous (à défaut, n'importe quel repère)
+    const t = video.currentTime, kills = c.marqueurs.filter((m) => m.genre === 'kill'), l = kills.length ? kills : c.marqueurs;
+    return bougerReperes(t - l.reduce((p, m) => (Math.abs(m.t - t) < Math.abs(p.t - t) ? m : p)).t);
+  }
+  const dt = ed.decalage;
+  if (!dt) return finirRecalage();
+  const l = await appel('clips_decaler', { chemin: c.chemin, dt }, b).catch(() => null);
+  if (ed.clip !== c || !l) return;
+  c.marqueurs = l;
+  ed.enregistre += dt;
+  ed.decalage = 0;
+  finirRecalage();
+  dessinerEditeur();
+  toast('Repères recalés.');
+});
 
 /* Passage choisi (début → fin) : à retirer, ou à garder seul */
 const lireHeure = (texte) => {
@@ -2214,6 +2261,7 @@ const NOUVEAUTES = {
   '1.32.0': [
     { icone: 'clips', titre: 'Tes rounds en vraie vidéo', texte: 'Active-le dans Parties 3D : chaque manche est gardée en entier. Clique sur toi pour la revoir, la 3D suit dans un coin.' },
     { icone: 'sauvegarde', titre: 'Tes parties ne s’effacent plus', texte: 'Rainbow Six n’en garde que quelques-unes. L’app, elle, les garde toutes en 3D.' },
+    { icone: 'montage', titre: 'Kills pile au bon moment', texte: 'Un clip encore décalé ? Mets la vidéo sur le kill, « Recaler », « Le kill est ici » : tout suit.' },
   ],
   '1.31.0': [
     { icone: 'cube', titre: 'À travers ses yeux', texte: 'Dans une partie en 3D, clique sur un joueur : tu revois son round comme si tu étais lui. Échap pour revenir au-dessus.' },

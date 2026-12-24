@@ -768,6 +768,17 @@ fn clips_favori(app: AppHandle, chemin: String, favori: bool) -> Res<()> {
     Ok(())
 }
 
+/// Repères d'un clip décalés à la main (secondes)
+#[tauri::command(async)]
+fn clips_decaler(app: AppHandle, chemin: String, dt: f64) -> Res<Vec<clips::Marqueur>> {
+    let e = etat(&app);
+    clips::clip_valide(&e.stock, &chemin)?;
+    if !dt.is_finite() || dt.abs() > 60.0 {
+        return Err("Décalage impossible.".into());
+    }
+    Ok(clips::decaler(&e.stock, std::path::Path::new(&chemin), dt))
+}
+
 #[tauri::command(async)]
 fn clips_supprimer(app: AppHandle, chemin: String) -> Res<()> {
     // Un clip supprimé ne reste pas en ligne
@@ -986,6 +997,7 @@ fn main() {
             clips_fiche_r6,
             clips_vue_r6,
             clips_favori,
+            clips_decaler,
             clips_supprimer,
             conso,
             demarrage_auto_get,

@@ -798,6 +798,7 @@ kbd { font: 600 12px/1 inherit; padding: 3px 7px; border-radius: 6px; background
 .ed-son output { min-width: 34px; font-variant-numeric: tabular-nums; }
 #discord-auto.sans-webhook { opacity: .45; }
 .ed-heure { width: 64px; text-align: center; font-variant-numeric: tabular-nums; padding: 5px 6px; font-size: 13px; }
+.ed-recaler { display: flex; align-items: center; gap: 6px; } .ed-recaler[hidden] { display: none; } .ed-recaler b { min-width: 58px; text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; }
 .ed-heure.faux { border-color: var(--rouge); }
 .ed-fleche { color: var(--discret); }
 #ed-plein svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; vertical-align: -3px; }

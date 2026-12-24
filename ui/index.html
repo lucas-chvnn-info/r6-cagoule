@@ -427,6 +427,8 @@
         <input id="ed-b" class="ed-heure" type="text" inputmode="numeric" placeholder="0:30" aria-label="Fin du passage">
         <button id="ed-fin" class="petit" title="Fin du passage au curseur (O)">Fin ]</button>
         <span class="ed-espace"></span>
+        <span id="ed-recaler" class="ed-recaler" hidden><button data-pas="-0.1" class="petit" title="0,1 s plus tôt" aria-label="Repères 0,1 seconde plus tôt">−</button><b id="ed-decalage">0,0 s</b><button data-pas="0.1" class="petit" title="0,1 s plus tard" aria-label="Repères 0,1 seconde plus tard">+</button><button data-ici class="petit" title="Arrête la vidéo pile sur ton kill, puis clique : tous les repères suivent">Le kill est ici</button><button data-ok class="petit principal">OK</button></span>
+        <button id="ed-recaler-bouton" class="petit discret-btn" hidden title="Un kill n'est pas pile au bon endroit ? Décale tous les repères">Recaler</button>
         <button id="ed-retirer-zone" class="petit" disabled>Retirer</button>
         <button id="ed-garder-zone" class="petit" disabled>Garder seulement</button>
       </div>

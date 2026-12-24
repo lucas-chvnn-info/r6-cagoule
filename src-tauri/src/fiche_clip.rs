@@ -97,6 +97,24 @@ pub fn recaler(fiche: &mut Value, vue: &Value, pauses: &Pauses, reperes: &mut [R
     Some(())
 }
 
+/// Décale tous les moments d'une fiche (réglage à la main) ; la 3D suit
+pub fn decaler(fiche: &mut Value, dt: f64) {
+    for liste in ["kills", "touches", "gadgets"] {
+        for x in fiche[liste].as_array_mut().into_iter().flatten() {
+            for cle in ["t", "t_ko"] {
+                if let Some(t) = x[cle].as_f64() {
+                    x[cle] = json!(((t + dt) * 1000.0).round() / 1000.0);
+                }
+            }
+        }
+    }
+    if let Some(d) = fiche["debut"].as_f64() {
+        fiche["debut"] = json!(d - dt);
+    }
+    // Réglé à la main : le calage automatique n'y touche plus
+    fiche["cale"] = json!(true);
+}
+
 /// Fiche d'un montage : les moments gardés suivent la coupe. `place` : nouveau moment, None s'il est coupé ;
 /// `debut` : secondes retirées au début quand un seul passage est gardé, None si le clip a été découpé.
 pub fn monter(fiche: &mut Value, place: impl Fn(f64) -> Option<f64>, debut: Option<f64>) {
@@ -153,6 +171,17 @@ mod tests {
         assert_eq!((v(0.5), v(44.5), v(45.5), v(46.5), v(100.5)), (45, 1, 180, 179, 125));
         assert_eq!(v(123.0), crate::chrono_video::RIEN);
         assert!(a.windows(2).all(|w| w[0].0 < w[1].0));
+    }
+
+    #[test]
+    fn decalage_a_la_main() {
+        let (mut f, _) = exemple();
+        let avant = f.clone();
+        decaler(&mut f, 0.4);
+        assert_eq!((f["kills"][1]["t"].as_f64(), f["kills"][1]["t_ko"].as_f64(), f["debut"].as_f64()), (Some(25.4), Some(20.4), Some(79.6)));
+        assert!(f["kills"][0]["t_ko"].is_null() && f["gadgets"][0]["t"].is_null());
+        decaler(&mut f, -0.4);
+        assert_eq!((&f["kills"], &f["touches"]), (&avant["kills"], &avant["touches"]));
     }
 
     #[test]
