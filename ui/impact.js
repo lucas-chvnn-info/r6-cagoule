@@ -96,3 +96,31 @@ export function conseilVisee(v) {
   if (v.autres && v.n >= 25 && v.toi < v.autres * 0.8) return 'Très bon placement : ta mire est déjà presque sur l\'ennemi avant le duel.';
   return null;
 }
+
+/** Tes armes : manches où elle a tiré, kills et morts avec elle en main, têtes, dégâts par manche ; celles qui te tuent ; morts en
+ *  rechargeant. null sous 10 kills et morts où l'arme est connue. */
+export function mesArmes(manches, camp = '') {
+  const l = manches.filter((m) => !camp || m.attaque === (camp === 'attaque')), o = {}, elles = {};
+  const de = (nom) => (o[nom] ||= { nom, manches: 0, kills: 0, morts: 0, tetes: 0, tirs: 0, touches: 0, degats: 0 });
+  let morts = 0, recharge = 0;
+  for (const m of l) {
+    for (const a of m.armes || []) { const x = de(a.nom); x.manches++; x.tirs += a.tirs; x.touches += a.touches; x.degats += a.degats; }
+    for (const x of m.lieux) {
+      if (x.arme) { const a = de(x.arme); a[x.kill ? 'kills' : 'morts']++; if (x.kill && x.headshot) a.tetes++; }
+      if (x.kill || !m.armes?.length) continue;
+      morts++;
+      if (x.recharge) recharge++;
+      if (x.sienne) elles[x.sienne] = (elles[x.sienne] || 0) + 1;
+    }
+  }
+  const armes = Object.values(o).sort((a, b) => b.kills - a.kills || b.manches - a.manches || a.nom.localeCompare(b.nom));
+  if (armes.reduce((t, a) => t + a.kills + a.morts, 0) < 10) return null;
+  return { armes, elles: Object.entries(elles).sort((a, b) => b[1] - a[1]), morts, recharge };
+}
+export function conseilArmes(a) {
+  if (!a) return null;
+  if (a.recharge >= 5 && a.recharge / a.morts >= 0.12) return `Tu es mort ${a.recharge} fois en rechargeant : mets-toi à couvert avant, ou sors ton arme secondaire.`;
+  const l = a.armes.filter((x) => x.kills + x.morts >= 15).map((x) => ({ x, t: x.kills / (x.kills + x.morts) })).sort((p, q) => q.t - p.t);
+  if (l.length < 2 || l[0].t - l.at(-1).t < 0.15) return null;
+  return `Tu gagnes bien plus de duels avec ${l[0].x.nom} qu'avec ${l.at(-1).x.nom}.`;
+}

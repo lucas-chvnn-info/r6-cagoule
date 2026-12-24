@@ -96,9 +96,11 @@ export function phraseMort(b) {
   if (!x) return null;
   const fatal = coupFatal(b, b.moi), tueur = fatal?.tireur || null, d = [];
   if (fatal?.par) return { tueur, detail: fatal.par };
+  if (x.arme) d.push(x.arme);
   if (x.distance != null) d.push(`${x.distance} m`);
   if (x.angle != null) d.push(x.angle > 110 ? 'dans ton dos' : x.angle >= 45 ? 'sur ton côté' : 'face à toi'); // comme `coteMort` de moments.js
-  if (x.balles === 0) d.push('sans riposte');
+  if (x.recharge) d.push('tu rechargeais');
+  else if (x.balles === 0) d.push('sans riposte');
   return { tueur, detail: d.join(' · ') };
 }
 
@@ -127,7 +129,7 @@ export function sesManches(manches, pseudo) {
   return manches.flatMap((m) => {
     const j = m.joueurs.find((x) => x.pseudo === pseudo), moi = m.joueurs.find((x) => x.pseudo === m.moi);
     if (!j) return [];
-    return [{ manche: m.manche, operateur: j.operateur, kills: j.kills, mort: j.mort, degats: j.inflige, gagnee: m.gagnee == null || !moi ? null : j.equipe === moi.equipe ? m.gagnee : !m.gagnee }];
+    return [{ manche: m.manche, operateur: j.operateur, ...(j.arme && { arme: j.arme }), kills: j.kills, mort: j.mort, degats: j.inflige, gagnee: m.gagnee == null || !moi ? null : j.equipe === moi.equipe ? m.gagnee : !m.gagnee }];
   });
 }
 

@@ -773,6 +773,9 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                                 }
                             }
                             if let Some(v) = crate::degats_r6::vue(&flux, &manche, Some(&b)) {
+                                for j in &mut b.joueurs {
+                                    j.arme = v.joueurs.iter().find(|x| x.pseudo == j.pseudo).and_then(|x| *x.armes.first()?);
+                                }
                                 crate::rounds::ranger(&crate::rounds::racine(&etat.stock), &partie, manche.manche, &v, &resume_partie(&manche));
                             }
                             suivre_partie(&app, &partie, &manche);

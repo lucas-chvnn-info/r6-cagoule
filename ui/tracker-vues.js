@@ -203,3 +203,13 @@ export function viseeHtml(v, conseil) {
     ${ligne('toi', 'tes kills', v.toi, `Écart médian sur ${pluriel(v.n, 'kill')}`)}${ligne('autres', 'les autres joueurs', v.autres, 'Kills des autres joueurs de tes parties')}${ligne('morts', 'tes morts', v.morts, 'Où était ta mire quand tu as perdu le duel')}</ul></div>
     ${e.kills || e.morts || duels ? `<div class="tk-portees">${e.kills || e.morts ? `<small class="tk-sous">Arme épaulée au premier coup</small>${barre('Tes kills', e.kills)}${barre('Tes morts', e.morts)}` : ''}${duels}</div>` : ''}</div>${conseil ? `<p class="im-conseil">${esc(conseil)}</p>` : ''}`;
 }
+
+/** Tes armes, et celles qui te tuent */
+export function armesHtml(a, conseil) {
+  const max = Math.max(1, ...a.armes.map((x) => x.kills));
+  const ligne = (x) => `<div class="tk-arme" title="${pluriel(x.manches, 'manche')} · ${pluriel(x.tirs, 'balle')}, ${pluriel(x.touches, 'touche')}"><strong>${esc(x.nom)}</strong><i class="tk-jauge"><i style="width:${(100 * x.kills) / max}%"></i></i>
+    <b>${x.kills} – ${x.morts}</b><span>${x.kills >= 3 ? `${Math.round((100 * x.tetes) / x.kills)} %` : '–'}</span><span>${x.manches ? Math.round(x.degats / x.manches) : '–'}</span></div>`;
+  const elles = a.elles.length ? `<p class="tk-gadgets"><strong>Ce qui te tue</strong>${a.elles.slice(0, 6).map(([x, n]) => `<span>${esc(x)} <b>${n}</b></span>`).join('')}</p>` : '';
+  return `<h2 title="Kills et morts avec cette arme en main">Tes armes</h2><div class="tk-armes"><div class="tk-arme tete"><span></span><span></span><small>Kills – morts</small><small title="Kills en pleine tête">Têtes</small><small title="Dégâts par manche où elle a tiré">Dégâts</small></div>${a.armes.slice(0, 8).map(ligne).join('')}</div>${elles}
+    ${a.recharge ? `<p class="tk-gadgets"><strong>Morts en rechargeant</strong><span><b>${a.recharge}</b> sur ${a.morts}</span></p>` : ''}${conseil ? `<p class="im-conseil">${esc(conseil)}</p>` : ''}`;
+}

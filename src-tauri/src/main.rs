@@ -1,6 +1,7 @@
 // R6 Cagoule : clips, tracker, coach pour Rainbow Six Siege.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod armes_r6;
 mod audio;
 mod bestof;
 mod bibliotheques;
@@ -796,7 +797,8 @@ fn clips_fiche_r6(app: AppHandle, chemin: String) -> Option<serde_json::Value> {
 fn clips_vue_r6(app: AppHandle, chemin: String) -> Option<serde_json::Value> {
     let e = etat(&app);
     let clip = std::path::Path::new(&chemin);
-    if let Some(v) = clips::vue_r6(&e.stock, clip) {
+    if let Some(mut v) = clips::vue_r6(&e.stock, clip) {
+        armes_r6::completer(&mut v);
         return Some(v);
     }
     let f = clips::fiche_r6(&e.stock, clip)?;

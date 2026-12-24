@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { conseilVisee, visee, conseilDuels, duels, impact, conseilImpact, conseilTemps, nomTranche, parTemps } from '../ui/impact.js';
+import { mesArmes, conseilArmes, conseilVisee, visee, conseilDuels, duels, impact, conseilImpact, conseilTemps, nomTranche, parTemps } from '../ui/impact.js';
 import { viseeHtml } from '../ui/tracker-vues.js';
 
 const m = (f, attaque = true) => ({ attaque, lieux: [], faits: { gagnee: false, kills: 0, mort: true, premier: null, vengee: false, venges: 0, clutch: null, ...f } });
@@ -82,4 +82,17 @@ test('duels d\'un étage à l\'autre : à part, et seulement s\'il y en a assez'
   assert.deepEqual(l.at(-1), { nom: 'Entre étages', kills: 3, morts: 3 });
   assert.equal(l.reduce((t, p) => t + p.kills + p.morts, 0), 27);
   assert.equal(duels(m(4)).portees.length, 4);
+});
+
+test('tes armes : kills et morts par arme, ce qui te tue, morts en rechargeant', () => {
+  const k = (arme, headshot = false) => ({ kill: true, arme, headshot }), d = (arme, sienne, recharge) => ({ kill: false, arme, sienne, recharge });
+  const m = (attaque, lieux) => ({ attaque, armes: [{ nom: 'R4-C', tirs: 40, touches: 4, degats: 150 }], lieux });
+  const l = Array.from({ length: 6 }, () => m(true, [k('R4-C', true), k('R4-C'), k('M45 MEUSOC'), d('R4-C', 'MP5', true)]));
+  const a = mesArmes(l);
+  assert.deepEqual(a.armes.map((x) => [x.nom, x.kills, x.morts, x.tetes, x.degats / (x.manches || 1)]), [['R4-C', 12, 6, 6, 150], ['M45 MEUSOC', 6, 0, 0, 0]]);
+  assert.deepEqual([a.elles, a.morts, a.recharge], [[['MP5', 6]], 6, 6]);
+  assert.match(conseilArmes(a), /6 fois en rechargeant/);
+  assert.equal(mesArmes(l, 'defense'), null);
+  // Manches lues avant que l'arme soit connue : rien
+  assert.equal(mesArmes([{ attaque: true, lieux: Array.from({ length: 20 }, () => ({ kill: true })) }]), null);
 });

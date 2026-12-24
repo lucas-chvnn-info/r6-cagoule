@@ -8,15 +8,15 @@ import { clipsDe, contreOperateurs, duMode, gains, pointsSession, parClassement,
 import { MODES } from './tableau-calculs.js';
 import { choisir, nomSaison, profilHtml, saisonEnCours, saisonsDe, saisonsHtml } from './profil.js';
 import { genreClip, parFrequence, parJour, partiesParJour } from './jours.js';
-import { viseeHtml, calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, duelsHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
+import { armesHtml, viseeHtml, calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, duelsHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
 import { completer, fusionner } from './parties.js';
 import { choisirMoments } from './bestof.js';
 import { creerChaleur, pointsDe, resumer } from './chaleur.js';
 import { NIVEAUX, calculer, comparer, resumerR6 } from './trophees.js';
 import { creerTrophees3d } from './trophees3d.js';
-import { exploit } from './exploit.js';
-import { visee, conseilVisee, impact, conseilImpact, conseilTemps, conseilDuels, duels, parTemps } from './impact.js';
+import { detailKill, exploit } from './exploit.js';
+import { mesArmes, conseilArmes, visee, conseilVisee, impact, conseilImpact, conseilTemps, conseilDuels, duels, parTemps } from './impact.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -1284,6 +1284,13 @@ async function chargerFicheR6(c) {
   // Ce que ces kills ont d'exceptionnel, lu dans la manche : flick, une seule balle (les gadgets suivent, avec le même style)
   zone.querySelectorAll('.fr-kill').forEach((e, i) => {
     const k = f.kills?.[i], m = k && vue.morts.find((x) => x.tueur === k.tueur && x.victime === k.victime), x = m && exploit(vue, m);
+    // Tes kills et ta mort : le duel en une ligne
+    if (m && (k.tueur === f.moi || k.victime === f.moi)) {
+      const d = detailKill(vue, m), mien = k.tueur === f.moi, s = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+      const l = [d.arme && `<b>${esc(d.arme)}</b>`, d.distance != null && `${d.distance} m`, d.balles && `<span title="${s(d.balles, 'balle tirée').replace('balles tirée', 'balles tirées')}, ${s(d.touches, 'touche')}${d.duree >= 0.1 ? ` en ${d.duree.toFixed(1).replace('.', ',')} s` : ''}">${s(d.balles, 'balle')}</span>`,
+        d.recharge && (mien ? 'il rechargeait' : 'tu rechargeais'), mien && d.pv && d.pv < 100 && `<span title="Ce qu'il te restait">${d.pv} PV</span>`].filter(Boolean);
+      if (l.length) e.insertAdjacentHTML('beforeend', `<small class="fr-detail">${l.join(' · ')}</small>`);
+    } else if (m?.arme) e.insertAdjacentHTML('beforeend', `<small class="fr-detail">${esc(m.arme)}</small>`);
     if (x) e.querySelector('.fr-arme').insertAdjacentHTML('beforeend', x.genre === 'flick' ? `<small class="fr-exploit" title="Tourné de ${x.angle}° dans la demi-seconde avant le tir">Flick ${x.angle}°</small>` : '<small class="fr-exploit" title="Une seule balle tirée, en pleine tête">1 balle</small>');
   });
 }
@@ -2208,6 +2215,11 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.74.0': [
+    { icone: 'recherche', titre: 'Toutes les armes reconnues', texte: 'L’arme de chaque joueur est lue dans le replay : la tienne, celle de tes coéquipiers et celle qui t’a tué.' },
+    { icone: 'jouer', titre: 'Le détail de tes kills', texte: 'À côté du clip : arme, distance, balles tirées, PV qu’il te restait, et si l’autre rechargeait. Tes anciens clips en profitent aussi.' },
+    { icone: 'recherche', titre: 'Tes armes', texte: 'Dans le tracker : kills, morts, têtes et dégâts avec chaque arme, et celles qui te tuent le plus.' },
+  ],
   '1.73.0': [
     { icone: 'recherche', titre: 'Plus légère', texte: 'La 3D des replays est partie : Rainbow Six le fait déjà mieux. L’app se concentre sur ton tracker, ton coach et tes clips.' },
     { icone: 'recherche', titre: 'Où ça se joue', texte: 'Tes kills et tes morts sur le vrai plan de chaque map, étage par étage. Clique sur un rond pour voir d’où ça tirait.' },
@@ -2933,6 +2945,9 @@ function afficherImpact(manches) {
   const duel = duels(manches, campImpact);
   $('#r6-duels').hidden = !duel;
   if (duel) $('#r6-duels').innerHTML = duelsHtml(duel, conseilDuels(duel));
+  const armes = mesArmes(manches, campImpact);
+  $('#r6-armes').hidden = !armes;
+  if (armes) $('#r6-armes').innerHTML = armesHtml(armes, conseilArmes(armes));
   const mire = visee(manches, campImpact);
   $('#r6-visee').hidden = !mire;
   if (mire) $('#r6-visee').innerHTML = viseeHtml(mire, conseilVisee(mire));

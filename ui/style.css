@@ -1380,6 +1380,8 @@ button.r6-saison { cursor: pointer; } button.r6-saison:hover:not(:disabled) { ba
 .tk-cible svg > .tete { fill: #6d7079; stroke: none; } .tk-cible svg > path.tete { fill-opacity: 1; }
 .tk-cible .toi { --c: var(--accent-clair); } .tk-cible .autres { --c: #9a9da6; } .tk-cible .morts { --c: var(--rouge); }
 .tk-cible svg > .toi, .tk-cible svg > .autres, .tk-cible svg > .morts { fill: var(--c); stroke: var(--fond, #1b1c1f); stroke-width: 2; stroke-dasharray: none; }
+.tk-armes { margin-top: 10px; } .tk-arme { display: grid; grid-template-columns: minmax(130px, 190px) 1fr 100px 64px 64px; align-items: center; gap: 14px; padding: 7px 0; font-variant-numeric: tabular-nums; } .tk-arme strong { font-size: 14px; } .tk-arme > b, .tk-arme > span, .tk-arme > small { text-align: right; } .tk-arme small { color: var(--discret); font-size: 12px; } .tk-arme.tete { padding: 0; } .tk-arme .tk-jauge { grid-column: auto; margin: 0; }
+.fr-detail { flex-basis: 100%; padding-left: 40px; color: var(--discret); font-size: 11.5px; } .fr-detail b { color: var(--texte); font-weight: 600; } .fr-kill:has(.fr-detail) { flex-wrap: wrap; row-gap: 2px; }
 .tk-sous { display: block; margin-bottom: 8px; color: var(--discret); font-size: 12px; }
 .tk-gadgets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 0; font-size: 12.5px; } .tk-gadgets strong { margin-right: 4px; font-weight: 600; } .tk-gadgets span { padding: 2px 8px; border-radius: 7px; background: rgba(255, 255, 255, .05); }
 .tk-minis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }

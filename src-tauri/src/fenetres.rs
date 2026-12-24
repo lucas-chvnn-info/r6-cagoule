@@ -30,7 +30,7 @@ pub fn essai_tableau(app: &AppHandle) {
         manche: n,
         nous: 1,
         eux: n - 1,
-        ma_mort: Some(crate::lieux_r6::MaMort { distance: Some(12), angle: Some(140), balles: Some(0) }),
+        ma_mort: Some(crate::lieux_r6::MaMort { distance: Some(12), angle: Some(140), balles: Some(0), arme: Some("MP5".into()), recharge: true }),
         attaque: Some(true),
         moi: Some("Essai_0".into()),
         joueurs: (0..10u32)

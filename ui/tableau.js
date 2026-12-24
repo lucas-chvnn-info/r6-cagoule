@@ -286,7 +286,7 @@ function detailMatch(j) {
   return `${d && d.donnes + d.recus ? `<h4>Votre duel</h4><div class="duel"><b>${d.kills} – ${d.morts}</b><small>kills</small><b>${d.donnes} – ${d.recus}</b><small>dégâts</small></div>` : ''}
     <h4>Ses manches</h4>${cases(l)}`;
 }
-const cases = (l) => `<div class="ses-manches">${l.map((m) => `<div class="${m.gagnee == null ? '' : m.gagnee ? 'g' : 'p'}" title="Manche ${m.manche} : ${m.kills} kill${m.kills > 1 ? 's' : ''}, ${m.degats} dégâts${m.mort ? ', mort' : ''}">${icone(m.operateur)}<b>${m.kills}</b><small>${m.manche}</small></div>`).join('')}</div>`;
+const cases = (l) => `<div class="ses-manches">${l.map((m) => `<div class="${m.gagnee == null ? '' : m.gagnee ? 'g' : 'p'}" title="Manche ${m.manche}${m.arme ? ` · ${esc(m.arme)}` : ''} : ${m.kills} kill${m.kills > 1 ? 's' : ''}, ${m.degats} dégâts${m.mort ? ', mort' : ''}">${icone(m.operateur)}<b>${m.kills}</b><small>${m.manche}</small></div>`).join('')}</div>`;
 
 async function ouvrirFiche(pseudo) {
   const fiche = document.getElementById('fiche');

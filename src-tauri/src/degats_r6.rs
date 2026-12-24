@@ -51,6 +51,8 @@ pub struct JoueurDegats {
     pub mort: bool,
     /// PV rendus à son équipe (Doc seulement : ses patchs soignent à distance)
     pub soins: u32,
+    /// Son arme principale (rempli à la fin de la manche)
+    pub arme: Option<&'static str>,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, Default, PartialEq)]
@@ -1277,6 +1279,7 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
         .iter()
         .map(|a| JoueurDegats {
             soins: if operateur_de(&a.pseudo) == Some("Doc") && soigneurs(a.equipe) == 1 { rendus[a.equipe as usize & 1] } else { 0 },
+            arme: None,
             pseudo: a.pseudo.clone(),
             profil: m.joueurs.iter().find(|j| j.pseudo == a.pseudo).map(|j| j.profil.clone()).unwrap_or_default(),
             lien: a.lien,
@@ -1323,6 +1326,9 @@ pub struct Trajet {
     pub pv: Vec<i32>,
     /// Tous ses tirs, qu'ils touchent ou non : 2 nombres par tir (centièmes de seconde, arme : 0 principale, 1 secondaire)
     pub f: Vec<i32>,
+    /// Ses armes, principale puis secondaire (voir armes_r6)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub armes: Vec<Option<&'static str>>,
     /// Ce qu'il a en main : 2 nombres par changement (centièmes de seconde, 0 rien, 2 principale, 3 secondaire, 1 et 4 gadgets)
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub a: Vec<i32>,
@@ -1378,6 +1384,12 @@ impl EffetPlace {
 
 #[derive(Serialize, Clone, Debug)]
 pub struct MortPlace {
+    /// Arme du tueur ; absente pour un gadget
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arme: Option<&'static str>,
+    /// La victime rechargeait
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub recharge: bool,
     /// Gadget qui a tué (C4, piège, gaz…)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub par: Option<&'static str>,
@@ -1419,7 +1431,7 @@ pub struct Vue {
 }
 
 /// À augmenter quand la vue change : les manches gardées dans une version d'avant sont relues si le replay est encore là
-pub const VERSION_VUE: u8 = 12;
+pub const VERSION_VUE: u8 = 13;
 
 /// Objets créés par le jeu quand un gadget fait effet : modèle, gadget, durée habituelle (mesurée sur 225 manches) et rayon où chercher son volume
 const EFFETS: [(u64, &str, f64, f32); 4] =
@@ -1497,7 +1509,7 @@ struct Armes {
 impl Armes {
     /// Principale et secondaire d'un opérateur, rangées à 288, 305 ou 320 octets l'une de l'autre
     fn paire(&self) -> bool {
-        self.places.len() == 2 && (286..=330).contains(&(self.places[1] - self.places[0]))
+        self.places.len() == 2 && matches!(self.places[1] - self.places[0], 286..=330 | 572..=660)
     }
 
     /// Tirs faits avec l'arme que cet inventaire dit en main, et tirs en tout
@@ -1636,6 +1648,11 @@ fn armes(f: &Flux) -> Vec<Armes> {
     let mut l: Vec<Arme> = objets.into_values().filter(|a| a.balles.iter().any(|x| x.1 != u32::MAX)).collect();
     l.sort_by_key(|x| x.place);
     let places: Vec<usize> = l.iter().map(|x| x.place).collect();
+    let depart = |l: &[Balles]| l.iter().find(|x| x.1 != u32::MAX).map_or((0, 0), |x| (x.2, x.1));
+    // Renforts et caméras (0 dans le chargeur), grenades et charges (aucune réserve) : rangés parmi les armes, ils cassaient les paires
+    l.retain(|a| !matches!(depart(&a.balles), (0, 0..=5)) && !matches!(depart(&a.balles), (c @ 2..=5, t) if c == t));
+    let toutes = places;
+    let places: Vec<usize> = l.iter().map(|x| x.place).collect();
     let mut out: Vec<Armes> = vec![];
     let jumelles = |i: usize| places.get(i + 1).is_some_and(|p| (286..=330).contains(&(p - places[i])));
     for (i, a) in l.into_iter().enumerate() {
@@ -1649,10 +1666,28 @@ fn armes(f: &Flux) -> Vec<Armes> {
             _ => out.push(Armes { tirs: vec![a.tirs], places: vec![a.place], balles: vec![a.balles], mains: vec![] }),
         }
     }
+    // Un gadget à munitions rangé avec les armes (lanceur à 288 octets de la principale) a pris une place : la vraie secondaire est restée seule juste derrière
+    let mut i = 1;
+    while i < out.len() {
+        let g = &out[i - 1];
+        let suit = g.paire() && out[i].places.len() == 1 && (286..=330).contains(&(out[i].places[0] - g.places[1]));
+        if suit && (g.places[1] - g.places[0] < 300 || (2..=4).contains(&depart(&g.balles[1]).1)) {
+            let vraie = out.remove(i);
+            let g = &mut out[i - 1];
+            g.tirs.truncate(1);
+            g.places.truncate(1);
+            g.balles.truncate(1);
+            g.tirs.extend(vraie.tirs);
+            g.places.extend(vraie.places);
+            g.balles.extend(vraie.balles);
+        }
+        i += 1;
+    }
     let mut inventaires: Vec<Inventaire> = inventaires.into_values().collect();
     inventaires.sort_by_key(|x| x.place);
-    relier(&mut out, &inventaires, &places);
-    out.retain(|a| a.tirs.iter().any(|t| !t.is_empty()));
+    relier(&mut out, &inventaires, &toutes);
+    // Jamais tiré : gardé quand même, ses balles suffisent à dire à qui il est
+    out.retain(|a| a.places.len() == 2 || a.tirs.iter().any(|t| !t.is_empty()) || depart(&a.balles[0]).1 > 40);
     out
 }
 
@@ -1721,7 +1756,7 @@ struct Feu {
 }
 
 /// Tous les tirs de chaque joueur, qu'ils touchent ou non : (tick, arme : 0 principale, 1 secondaire)
-fn tirs_des_joueurs(f: &Flux, tr: &HashMap<u32, Trace>, acteurs: &[Acteur], vies: &HashMap<String, Vie>, coups: &[Coup]) -> HashMap<String, Feu> {
+fn tirs_des_joueurs(f: &Flux, tr: &HashMap<u32, Trace>, acteurs: &[Acteur], m: &crate::replays_r6::Manche, vies: &HashMap<String, Vie>, coups: &[Coup]) -> HashMap<String, Feu> {
     let groupes = armes(f);
     let porteurs: Vec<Porteur> = acteurs
         .iter()
@@ -1736,17 +1771,37 @@ fn tirs_des_joueurs(f: &Flux, tr: &HashMap<u32, Trace>, acteurs: &[Acteur], vies
         l.sort_unstable();
         l
     };
-    let notes: Vec<Vec<f64>> = groupes.iter().map(|g| (melange(g), g)).map(|(t, _)| porteurs.iter().map(|j| note_porteur(f, &t, j)).collect()).collect();
+    let ops: Vec<Option<&str>> = acteurs.iter().map(|a| m.joueurs.iter().find(|j| j.pseudo == a.pseudo).and_then(|j| j.operateur.as_deref())).collect();
+    let notes: Vec<Vec<f64>> = groupes
+        .iter()
+        .map(|g| {
+            let t = melange(g);
+            let balles: Vec<(u32, u32)> = g.balles.iter().filter_map(|l| l.iter().find(|x| x.1 != u32::MAX)).map(|x| (x.2, x.1)).collect();
+            porteurs.iter().zip(&ops).map(|(j, op)| {
+                let x = crate::armes_r6::accord(*op, &balles);
+                // Sans un tir, seules les deux armes de cet opérateur font foi
+                if t.is_empty() { if x > 5.0 { x } else { -50.0 } } else { note_porteur(f, &t, j) + x }
+            }).collect()
+        })
+        .collect();
     let mut out: HashMap<String, Feu> = HashMap::new();
     for (g, j) in groupes.iter().zip(repartir(&notes)) {
         let Some(j) = j else { continue };
         let x = out.entry(acteurs[j].pseudo.clone()).or_default();
-        let deja = !x.tirs.is_empty() && !g.paire();
+        // Seule : le pistolet d'un porteur de bouclier, sinon un gadget à munitions (rien à voir avec ses armes) ou une arme isolée
+        let seule = g.places.len() == 1;
+        let depart = g.balles[0].iter().find(|b| b.1 != u32::MAX).map_or((0, 0), |b| (b.2, b.1));
+        if seule && crate::armes_r6::accord(ops[j], &[depart]) < 0.0 {
+            continue;
+        }
+        let deja = !g.paire() && (!x.tirs.is_empty() || crate::armes_r6::bouclier(ops[j]));
         x.tirs.extend(g.tirs.iter().enumerate().flat_map(|(k, t)| t.iter().map(move |t| (*t, (k > 0 || deja) as u8))));
         x.tirs.sort_unstable();
         if x.mains.is_empty() && !g.mains.is_empty() {
             x.mains = g.mains.clone();
-            x.balles = g.balles.iter().enumerate().flat_map(|(k, l)| l.iter().filter(|b| b.1 != u32::MAX).map(move |b| (k as u8, *b))).collect();
+        }
+        if x.balles.is_empty() {
+            x.balles = g.balles.iter().enumerate().flat_map(|(k, l)| l.iter().filter(|b| b.1 != u32::MAX).map(move |b| ((k > 0 || deja) as u8, *b))).collect();
             x.balles.sort_unstable_by_key(|b| b.1 .0);
         }
     }
@@ -1789,8 +1844,8 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
         return None;
     }
     let vies = vies(&f);
-    let feu = tirs_des_joueurs(&f, &tr, &acteurs, &vies, bilan.map_or(&[], |x| x.coups.as_slice()));
-    let joueurs = acteurs
+    let feu = tirs_des_joueurs(&f, &tr, &acteurs, m, &vies, bilan.map_or(&[], |x| x.coups.as_slice()));
+    let joueurs: Vec<Trajet> = acteurs
         .iter()
         .map(|a| {
             let (mut p, mut r): (Vec<i32>, Vec<i32>) = (Vec::new(), Vec::new());
@@ -1831,9 +1886,12 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
                     avant = Some(n);
                 }
             }
-            Trajet { pseudo: a.pseudo.clone(), operateur: m.joueurs.iter().find(|j| j.pseudo == a.pseudo).and_then(|j| j.operateur.clone()), equipe: a.equipe, p, r, pv: vies.get(&a.pseudo).map(|v| serie_pv(v, &h)).unwrap_or_default(), 
+            let autres: Vec<&str> = m.joueurs.iter().filter(|j| j.pseudo != a.pseudo).filter_map(|j| j.operateur.as_deref()).collect();
+            let operateur = m.joueurs.iter().find(|j| j.pseudo == a.pseudo).and_then(|j| j.operateur.clone());
+            let b: Vec<i32> = feu.get(&a.pseudo).map(|x| x.balles.iter().filter_map(|(k, b)| Some([(ecoule_precis(&h, b.0)? * 100.0) as i32, *k as i32, b.2 as i32, b.1.saturating_sub(b.2) as i32, b.3 as i32])).flatten().collect()).unwrap_or_default();
+            Trajet { pseudo: a.pseudo.clone(), operateur: operateur.clone(), equipe: a.equipe, p, r, pv: vies.get(&a.pseudo).map(|v| serie_pv(v, &h)).unwrap_or_default(), 
                 a: feu.get(&a.pseudo).map(|x| x.mains.iter().filter_map(|m| Some([(ecoule_precis(&h, m.0)? * 100.0) as i32, m.1 as i32])).flatten().collect()).unwrap_or_default(),
-                b: feu.get(&a.pseudo).map(|x| x.balles.iter().filter_map(|(k, b)| Some([(ecoule_precis(&h, b.0)? * 100.0) as i32, *k as i32, b.2 as i32, b.1.saturating_sub(b.2) as i32, b.3 as i32])).flatten().collect()).unwrap_or_default(),
+                armes: crate::armes_r6::departager(crate::armes_r6::armes(operateur.as_deref(), &b), &autres, |modele| trouver(f.b, modele, 0, f.b.len()).is_some()), b,
                 f: feu.get(&a.pseudo).map(|x| x.tirs.iter().filter_map(|x| Some([(ecoule_precis(&h, x.0)? * 100.0) as i32, x.1 as i32])).flatten().collect()).unwrap_or_default() }
         })
         .collect();
@@ -1850,7 +1908,12 @@ pub fn vue(donnees: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&Bilan>)
                 fini: g.arret.filter(|a| !a.1).and_then(|a| ecoule_precis(&h, a.0)).map(centieme),
             }))
         .collect();
-    let morts = m.kills.iter().map(|k| MortPlace { par: bilan.and_then(|b| b.gadget_du_kill(&k.tueur, &k.victime)), t: (k.t * 100.0).round() / 100.0, tueur: k.tueur.clone(), victime: k.victime.clone(), headshot: k.headshot }).collect();
+    let morts = m.kills.iter().map(|k| {
+        let par = bilan.and_then(|b| b.gadget_du_kill(&k.tueur, &k.victime));
+        let trajet = |p: &str| joueurs.iter().find(|j| j.pseudo == p);
+        let arme = trajet(&k.tueur).filter(|_| par.is_none()).and_then(|j| crate::armes_r6::arme_a(j, k.t));
+        MortPlace { arme, recharge: trajet(&k.victime).is_some_and(|j| crate::armes_r6::recharge_a(j, k.t)), par, t: (k.t * 100.0).round() / 100.0, tueur: k.tueur.clone(), victime: k.victime.clone(), headshot: k.headshot }
+    }).collect();
     let coups = bilan
         .map(|x| x.coups.iter().filter_map(|c| Some(CoupPlace { par: c.par, t: (ecoule_precis(&h, c.tick)? * 100.0).round() / 100.0, tireur: c.tireur.clone()?, victime: c.victime.clone(), degats: c.degats, tete: c.tete > 0 })).collect())
         .unwrap_or_default();

@@ -117,5 +117,6 @@ test('phrase de ta mort, en fin de manche', () => {
   assert.equal(phraseMort(b), null);
   assert.deepEqual(phraseMort({ ...b, ma_mort: { distance: 12, angle: 140, balles: 0 } }), { tueur: 'x', detail: '12 m · dans ton dos · sans riposte' });
   assert.deepEqual(phraseMort({ ...b, ma_mort: { distance: 3, angle: 10, balles: 6 } }).detail, '3 m · face à toi');
+  assert.equal(phraseMort({ ...b, ma_mort: { distance: 3, angle: 10, balles: 0, arme: 'MP5', recharge: true } }).detail, 'MP5 · 3 m · face à toi · tu rechargeais');
   assert.deepEqual(phraseMort({ moi: 'moi', ma_mort: { distance: null, angle: null, balles: null } }), { tueur: null, detail: '' });
 });
