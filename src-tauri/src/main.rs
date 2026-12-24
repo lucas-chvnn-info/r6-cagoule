@@ -155,32 +155,60 @@ fn reglages_set(app: AppHandle, reglages: Reglages) {
     e.stock.donnees.lock().unwrap().reglages = reglages;
     e.stock.sauver();
     appliquer_touche(&e);
-    jeux::appliquer_touche_tableau(&e);
+    jeux::appliquer_touches_tableau(&e);
 }
 
 const TOUCHE_SEULE: &str = "Choisis une touche F1 à F12, ou une touche avec Ctrl, Alt ou Maj : une lettre seule bloquerait ta frappe.";
 
-/// Touche qui ouvre le tableau en jeu ; prise en compte tout de suite, même en pleine partie
+/// Touche qui ouvre le tableau (ou le tracker) en jeu ; prise en compte tout de suite, même en pleine partie
 #[tauri::command(async)]
-fn tableau_regler(app: AppHandle, touche: config::Touche) -> Res<()> {
+fn tableau_regler(app: AppHandle, touche: config::Touche, tracker: bool) -> Res<()> {
     if touche.modificateurs == 0 && !raccourci::seule_permise(touche.vk) {
         return Err(TOUCHE_SEULE.into());
     }
     let e = etat(&app);
-    let ancienne = {
+    let mettre = |t: config::Touche| {
         let mut d = e.stock.donnees.lock().unwrap();
-        if d.reglages.clips_touche.meme(&touche) {
+        std::mem::replace(if tracker { &mut d.reglages.tracker_touche } else { &mut d.reglages.tableau_touche }, t)
+    };
+    {
+        let r = &e.stock.donnees.lock().unwrap().reglages;
+        if r.clips_touche.meme(&touche) {
             return Err("C'est déjà la touche des clips. Choisis-en une autre.".into());
         }
-        std::mem::replace(&mut d.reglages.tableau_touche, touche)
-    };
-    if !jeux::appliquer_touche_tableau(&e) {
-        e.stock.donnees.lock().unwrap().reglages.tableau_touche = ancienne;
-        jeux::appliquer_touche_tableau(&e);
+        if (if tracker { &r.tableau_touche } else { &r.tracker_touche }).meme(&touche) {
+            return Err(format!("C'est déjà la touche du {}. Choisis-en une autre.", if tracker { "scoreboard" } else { "tracker" }));
+        }
+    }
+    let ancienne = mettre(touche);
+    let (tableau_ok, tracker_ok) = jeux::appliquer_touches_tableau(&e);
+    if !(if tracker { tracker_ok } else { tableau_ok }) {
+        mettre(ancienne);
+        jeux::appliquer_touches_tableau(&e);
         return Err("Cette touche est déjà utilisée par une autre appli (stats.cc, Discord…). Choisis-en une autre.".into());
     }
     e.stock.sauver();
     Ok(())
+}
+
+/// Vue de la fenêtre en jeu : « scores » ou « tracker ». Avec `vue`, la change (clic sur un onglet).
+#[tauri::command]
+fn tableau_vue(vue: Option<String>) -> &'static str {
+    fenetres::vue_tableau(vue.as_deref())
+}
+
+/// Saisons passées des joueurs de la partie (tracker en jeu)
+#[tauri::command(async)]
+fn r6_saisons_joueurs(app: AppHandle, profils: Vec<String>) -> std::collections::HashMap<String, Vec<ubisoft::StatsUbi>> {
+    let e = etat(&app);
+    let base = {
+        let r = &e.stock.donnees.lock().unwrap().reglages;
+        if !r.tracker_r6 {
+            return Default::default();
+        }
+        r.tracker_serveur.clone()
+    };
+    ubisoft::saisons_joueurs(&base, &profils)
 }
 
 #[derive(Serialize)]
@@ -710,8 +738,8 @@ fn clips_regler(app: AppHandle, actif: bool, duree_s: u32, touche: config::Touch
     let e = etat(&app);
     let ancien = {
         let mut d = e.stock.donnees.lock().unwrap();
-        if d.reglages.tableau_touche.meme(&touche) {
-            return Err("C'est déjà la touche du tableau. Choisis-en une autre.".into());
+        if d.reglages.tableau_touche.meme(&touche) || d.reglages.tracker_touche.meme(&touche) {
+            return Err("Cette touche ouvre déjà le tableau ou le tracker en jeu. Choisis-en une autre.".into());
         }
         let ancien = (d.reglages.clips, d.reglages.clips_duree_s, d.reglages.clips_touche.clone());
         d.reglages.clips = actif;
@@ -924,6 +952,7 @@ fn main() {
                 conflit: Mutex::new(None),
                 raccourci: Mutex::new(None),
                 touche_tableau: Mutex::new(None),
+                touche_tracker: Mutex::new(None),
                 touches_navigation: Mutex::new(Vec::new()),
                 degats: Mutex::new(Vec::new()),
                 lobby: Mutex::new(None),
@@ -967,7 +996,9 @@ fn main() {
             let e = app.state::<Arc<Etat>>().inner().clone();
             *e.raccourci.lock().unwrap() = raccourci;
             let app_tableau = app.handle().clone();
-            *e.touche_tableau.lock().unwrap() = raccourci::Raccourci::lancer(move || fenetres::basculer_tableau(&app_tableau));
+            *e.touche_tableau.lock().unwrap() = raccourci::Raccourci::lancer(move || fenetres::basculer_tableau(&app_tableau, "scores"));
+            let app_tracker = app.handle().clone();
+            *e.touche_tracker.lock().unwrap() = raccourci::Raccourci::lancer(move || fenetres::basculer_tableau(&app_tracker, "tracker"));
             // Navigation dans le tableau : ↑, ↓, Entrée → signal « tableau_touche » à sa fenêtre
             for (vk, nom) in [(0x26u32, "haut"), (0x28, "bas"), (0x0D, "entree")] {
                 let app_nav = app.handle().clone();
@@ -1039,6 +1070,8 @@ fn main() {
             clips_installer,
             clips_regler,
             tableau_regler,
+            tableau_vue,
+            r6_saisons_joueurs,
             clips_locaux,
             clips_envoyer_locaux,
             clips_liste,

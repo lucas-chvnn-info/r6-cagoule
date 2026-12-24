@@ -381,6 +381,50 @@ pub fn saisons_serveur(base: &str, profil: &str) -> Vec<StatsUbi> {
     }
 }
 
+type SaisonsVues = HashMap<String, (Instant, Vec<StatsUbi>)>;
+static SAISONS_VUES: Mutex<Option<SaisonsVues>> = Mutex::new(None);
+
+/// Saisons des joueurs d'une partie, en un seul processus (on est en plein jeu) ; gardées une demi-heure en mémoire
+pub fn saisons_joueurs(base: &str, profils: &[String]) -> HashMap<String, Vec<StatsUbi>> {
+    let mut out = HashMap::new();
+    let mut manquants = Vec::new();
+    {
+        let vues = SAISONS_VUES.lock().unwrap();
+        for p in profils.iter().take(20).map(|p| p.to_lowercase()).filter(|p| p.len() == 36 && p.chars().all(|c| c.is_ascii_hexdigit() || c == '-')) {
+            match vues.as_ref().and_then(|v| v.get(&p)).filter(|(quand, _)| quand.elapsed() < Duration::from_secs(1800)) {
+                Some((_, l)) => {
+                    out.insert(p, l.clone());
+                }
+                None => manquants.push(p),
+            }
+        }
+    }
+    if manquants.is_empty() || !base.starts_with("https://") {
+        return out;
+    }
+    let script = format!(
+        r#"[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+$morceaux = foreach ($p in {}) {{
+  try {{ (Invoke-WebRequest -UseBasicParsing -TimeoutSec 15 -Uri ({} + $p) -Headers @{{ 'X-FPS-Cagoule' = '1' }}).Content }} catch {{ 'null' }}
+}}
+'[' + ($morceaux -join ',') + ']'"#,
+        manquants.iter().map(|p| crate::ps::chaine(p)).collect::<Vec<_>>().join(","),
+        crate::ps::chaine(&format!("{}/v1/saisons?profil=", base.trim_end_matches('/')))
+    );
+    let Ok(Value::Array(l)) = crate::ps::executer(&script).and_then(|t| lire_reponse(&t)) else { return out };
+    let mut vues = SAISONS_VUES.lock().unwrap();
+    for (p, v) in manquants.into_iter().zip(l) {
+        let Value::Array(a) = v else { continue };
+        let saisons: Vec<StatsUbi> = a.into_iter().filter_map(|x| serde_json::from_value(x).ok()).collect();
+        // Joueur que le serveur n'a pas encore chargé : redemandé la prochaine fois
+        if !saisons.is_empty() {
+            vues.get_or_insert_with(HashMap::new).insert(p.clone(), (Instant::now(), saisons.clone()));
+            out.insert(p, saisons);
+        }
+    }
+    out
+}
+
 /// Comptes Ubisoft (PC) dont le pseudo est exactement `pseudo` : (profil, pseudo)
 pub fn chercher(pseudo: &str) -> Result<Vec<(String, String)>, String> {
     let pseudo = pseudo.trim();

@@ -93,6 +93,29 @@
     .marque { flex: none; margin-left: 8px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-style: normal; font-weight: 600; vertical-align: 1px; } .marque.rouge { background: rgba(224, 72, 94, .2); color: var(--rouge); } .marque.verte { background: rgba(80, 200, 130, .16); color: var(--vert); }
     .infos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; padding: 8px 20px 8px 106px; border-bottom: 1px solid var(--ligne); font-size: 13px; }
     .infos div { display: flex; align-items: center; gap: 7px; } .infos small { color: var(--discret); font-size: 12px; } .infos .op { width: 24px; height: 24px; } .infos .mieux { display: inline-flex; align-items: center; gap: 4px; } .infos .menace { color: var(--rouge); }
+    .barre-haut nav { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(255, 255, 255, .05); }
+    .barre-haut nav button { padding: 5px 12px; border: 0; border-radius: 7px; background: none; color: var(--discret); font: inherit; font-weight: 600; cursor: pointer; }
+    .barre-haut nav button.actif { background: rgba(111, 157, 255, .2); color: var(--texte); }
+    .barre-haut nav span { margin-left: 5px; color: var(--discret); font-size: 11px; }
+    .barre-haut nav kbd { padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, .09); font: inherit; }
+    .sj { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 440px; border-top: 1px solid var(--ligne); }
+    .sj-liste { padding: 10px 16px 10px 20px; }
+    .suivi { display: grid; grid-template-columns: 34px minmax(120px, 1fr) 44px 44px repeat(5, 58px) 66px 50px; align-items: center; gap: 8px; height: 53px; padding: 0 10px; border-top: 1px solid var(--ligne); cursor: pointer; }
+    .suivi.entete { height: 30px; border: 0; color: var(--discret); font-size: 11.5px; font-weight: 600; cursor: default; } .suivi.entete span { text-align: center; } .suivi.entete .g { text-align: left; }
+    .suivi.sj-legende { height: 18px; } .suivi.sj-legende span { grid-column: 5 / 10; } .suivi .rang.vieux { opacity: .45; }
+    .nous .entete .g { color: #7fa8ff; } .eux .entete .g { color: var(--rouge); } .sj-equipe.eux { margin-top: 14px; }
+    .suivi.toi .sj-nom { color: var(--accent); } .suivi.choisi { border-radius: 8px; background: rgba(111, 157, 255, .13); box-shadow: inset 3px 0 0 var(--accent); }
+    .sj-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; } .suivi .rang { color: var(--discret); } .suivi > .v { text-align: right; }
+    .sj-case { padding: 6px 0; border-radius: 7px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; } .sj-case.vide-case { color: var(--discret); font-weight: 400; }
+    .sj-tend { text-align: center; color: var(--discret); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; } .sj-tend.gagne { color: var(--vert); } .sj-tend.perdu { color: var(--rouge); }
+    .sj-fiche { min-height: 0; overflow: hidden; padding: 16px 20px; border-left: 1px solid var(--ligne); background: rgba(255, 255, 255, .02); }
+    .sj-fiche h3 { margin: 0; font-size: 19px; } .sj-fiche h4 { margin: 12px 0 6px; font-size: 12px; font-weight: 600; color: var(--discret); } .sj-fiche .discret { color: var(--discret); }
+    .tuiles.trois { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 12px 0 0; } .trois .tuile { gap: 1px; padding: 7px 10px; }
+    .sj-barres { position: relative; display: flex; gap: 5px; height: 84px; margin-top: 20px; } .sj-barres > div { flex: 1; display: flex; align-items: flex-end; } .sj-barres > div i { position: relative; width: 100%; border-radius: 4px 4px 0 0; background: rgba(63, 130, 255, .4); } .sj-barres .fin i { background: #3f82ff; }
+    .sj-barres b { position: absolute; top: -16px; left: 0; right: 0; text-align: center; font-size: 11px; font-style: normal; font-variant-numeric: tabular-nums; } .sj-un { position: absolute; left: 0; right: 0; border-top: 1px dashed rgba(255, 255, 255, .22); }
+    .sj-axe { display: flex; gap: 5px; margin-top: 3px; } .sj-axe small { flex: 1; text-align: center; color: var(--discret); font-size: 10px; }
+    .sj-saisons { display: grid; grid-template-columns: 1fr 40px 40px 44px 48px 50px; align-items: center; gap: 4px 8px; margin-top: 12px; font-size: 13px; font-variant-numeric: tabular-nums; } .sj-saisons > * { text-align: right; } .sj-saisons > :nth-child(6n + 1) { text-align: left; } .sj-saisons small { color: var(--discret); font-size: 11px; }
+    .sj-fiche .fiche-partie { grid-template-columns: 56px 1fr 80px 44px; padding: 4px 8px; }
     .vide { flex: 1; display: grid; place-items: center; color: var(--discret); font-size: 16px; }
   </style>
 </head>

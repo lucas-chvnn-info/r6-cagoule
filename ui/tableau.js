@@ -1,6 +1,7 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
 // opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (barre rose).
 import { MODES, beteNoire, duel, empreinte, favori, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
+import { suiviHtml } from './suivi-jeu.js';
 
 const { invoke } = window.__TAURI__.core;
 const esc = escOp;
@@ -66,9 +67,39 @@ async function chargerHistorique(b) {
   histo = { cle, parties, duels: Object.entries(duels || {}).map(([nom, [kills, morts]]) => ({ nom, kills, morts, n: kills + morts, taux: kills / (kills + morts) })) };
 }
 
-// Touche choisie dans les réglages, rappelée en haut du tableau
-let touche = 'Ctrl + X';
-const toucheLue = invoke('reglages_get').then((r) => r?.tableau_touche?.nom).catch(() => null);
+// Deux vues dans la même fenêtre, une touche chacune (réglages) : le scoreboard et le tracker des joueurs
+let touches = { scores: 'Ctrl + X', tracker: 'F7' }, vue = 'scores';
+const reglagesLus = Promise.all([invoke('reglages_get').catch(() => null), invoke('tableau_vue', { vue: null }).catch(() => null)]).then(([r, v]) => {
+  touches = { scores: r?.tableau_touche?.nom || touches.scores, tracker: r?.tracker_touche?.nom || touches.tracker };
+  vue = v || vue;
+});
+const toucheHtml = (nom) => nom.split(' + ').map((t) => `<kbd>${t.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}</kbd>`).join('+');
+const onglet = (v, nom) => `<button data-vue="${v}" class="${vue === v ? 'actif' : ''}">${nom} <span>${toucheHtml(touches[v])}</span></button>`;
+
+// Saisons passées des joueurs et parties déjà jouées avec eux, lues quand le tracker est ouvert
+const suivi = { saisons: {}, parties: new Map(), cle: '', quand: 0 };
+async function chargerSuivi(b, pseudo) {
+  const profils = b.joueurs.map((j) => j.profil).filter(Boolean), manquent = profils.filter((p) => !suivi.saisons[p.toLowerCase()]);
+  if (manquent.length && (suivi.cle !== b.partie || Date.now() - suivi.quand > 25000)) {
+    Object.assign(suivi, { cle: b.partie, quand: Date.now() });
+    invoke('r6_saisons_joueurs', { profils: manquent }).then((r) => { if (Object.keys(r || {}).length) { Object.assign(suivi.saisons, r); redessiner(); } }).catch(() => {});
+  }
+  const j = b.joueurs.find((x) => x.pseudo === pseudo);
+  if (j?.profil && pseudo !== b.moi && !suivi.parties.has(j.profil)) {
+    suivi.parties.set(j.profil, []);
+    const l = await invoke('r6_parties', { profil: j.profil }).catch(() => []);
+    suivi.parties.set(j.profil, l || []);
+    if (l?.length) redessiner();
+  }
+}
+let recu = null;
+const redessiner = () => { if (recu) rendre(recu); };
+function changerVue(v) {
+  if (v === vue) return;
+  vue = v;
+  ficheOuverte = false;
+  if (recu) redessiner(); else { dernier = ''; afficher(); }
+}
 
 function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = false, lobby = null }) {
   // Début de partie : pas encore de manche lue, mais les joueurs du replay en cours d'écriture
@@ -80,18 +111,29 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
     };
   }
   const cadre = document.getElementById('cadre');
-  const haut = (lieu) => `<div class="barre-haut"><b><span>R6 Cagoule</span> · Tableau</b>
-    <div class="touche">${touche.split(' + ').map((t) => `<kbd>${t.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}</kbd>`).join(' + ')} pour fermer</div><div class="lieu">${lieu}</div></div>`;
+  cadre.classList.toggle('sans-ubi', !ubiOk);
+  const haut = (lieu) => `<div class="barre-haut"><b><span>R6 Cagoule</span></b><nav>${onglet('scores', 'Scoreboard')}${onglet('tracker', 'Tracker')}</nav>
+    <div class="lieu">${lieu}</div></div>`;
   if (!manches.length && !lobby) {
     cadre.innerHTML = `${haut('')}<div class="vide">Le tableau se remplit à la fin de la première manche.</div>`;
     return;
   }
   const b = lobby || manches[manches.length - 1];
   // Rangs du classement joué : flex ou solo/duo. En solo/duo sans ce rang-là, celui de la flex est montré, et c'est dit
+  const brut = ubisoft;
   const enFlex = b.mode === 'solo_duo' && !Object.values(ubisoft).some((s) => s?.solo_duo);
   ubisoft = Object.fromEntries(Object.entries(ubisoft).map(([p, s]) => [p, rangPour(s, b.mode, !enFlex)]));
   const moi = b.joueurs.find((j) => j.pseudo === b.moi);
   const monEquipe = moi ? moi.equipe : 0;
+
+  if (vue === 'tracker') {
+    const pseudo = b.joueurs.some((j) => j.pseudo === choisi) ? choisi : (moi || b.joueurs[0])?.pseudo, lui = b.joueurs.find((j) => j.pseudo === pseudo);
+    cadre.innerHTML = haut(`${MODES[b.mode] ? `<span class="mode">${MODES[b.mode]}</span>` : ''}${esc(b.map || '')}`)
+      + suiviHtml({ joueurs: b.joueurs, moi: b.moi, monEquipe, mode: b.mode, stats: brut, saisons: suivi.saisons, ubiOk, choisi: pseudo, rencontres, passees: pseudo === b.moi ? histo.parties : suivi.parties.get(lui?.profil), partie: b.partie });
+    etat = null;
+    chargerSuivi(b, pseudo);
+    return;
+  }
 
   // Cumul de la partie : compteurs du jeu (score, kills, assists) quand ils existent, sinon la somme des manches
   const cumul = {};
@@ -214,7 +256,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
 let etat = null, choisi = null, ficheOuverte = false;
 
 function lignes() {
-  return [...document.querySelectorAll('.joueur.cliquable')];
+  return [...document.querySelectorAll(vue === 'tracker' ? '.suivi[data-pseudo]' : '.joueur.cliquable')];
 }
 
 function marquer() {
@@ -225,10 +267,10 @@ function marquer() {
 function deplacer(pas) {
   const l = lignes();
   if (!l.length) return;
-  const i = l.findIndex((x) => x.dataset.pseudo === choisi);
+  const i = l.findIndex((x) => (vue === 'tracker' ? x.classList.contains('choisi') : x.dataset.pseudo === choisi));
   const n = i < 0 ? (pas > 0 ? 0 : l.length - 1) : (i + pas + l.length) % l.length;
   choisi = l[n].dataset.pseudo;
-  marquer();
+  if (vue === 'tracker') redessiner(); else marquer();
 }
 
 // Cette partie, pour la fiche : ton duel avec lui (adversaire), puis ce qu'il a joué à chaque manche
@@ -291,7 +333,7 @@ function fermerFiche() {
 window.__TAURI__.event.listen('tableau_touche', ({ payload }) => {
   if (payload === 'haut') deplacer(-1);
   else if (payload === 'bas') deplacer(1);
-  else if (payload === 'entree') {
+  else if (payload === 'entree' && vue === 'scores') {
     if (ficheOuverte) fermerFiche();
     else {
       if (!choisi) deplacer(1);
@@ -300,7 +342,18 @@ window.__TAURI__.event.listen('tableau_touche', ({ payload }) => {
   }
 });
 
+window.__TAURI__.event.listen('tableau_vue', ({ payload }) => changerVue(payload));
+
 document.addEventListener('click', (e) => {
+  const o = e.target.closest('[data-vue]'), t = e.target.closest('.suivi[data-pseudo]');
+  if (o) {
+    invoke('tableau_vue', { vue: o.dataset.vue }).catch(() => {});
+    return changerVue(o.dataset.vue);
+  }
+  if (t) {
+    choisi = t.dataset.pseudo;
+    return redessiner();
+  }
   const l = e.target.closest('.joueur.cliquable');
   if (l) {
     choisi = l.dataset.pseudo;
@@ -311,7 +364,7 @@ document.addEventListener('click', (e) => {
 
 let dernier = '';
 async function afficher() {
-  touche = (await toucheLue) || touche;
+  await reglagesLus;
   const r = await invoke('degats_manches').catch(() => null);
   if (!r) return;
   // Un gros historique ne retarde pas le tableau : au-delà de 0,15 s, il s'ajoute après coup
@@ -321,7 +374,7 @@ async function afficher() {
   const cle = empreinte([r, histo.cle]);
   if (cle === dernier) return;
   dernier = cle;
-  rendre({ manches: r.manches || [], rencontres: r.rencontres || {}, ubisoft: r.ubisoft || {}, ubisoft_connecte: !!r.ubisoft_connecte, lobby: r.lobby || null });
+  rendre(recu = { manches: r.manches || [], rencontres: r.rencontres || {}, ubisoft: r.ubisoft || {}, ubisoft_connecte: !!r.ubisoft_connecte, lobby: r.lobby || null });
   requestAnimationFrame(() => document.getElementById('cadre').classList.add('visible'));
 }
 

@@ -47,12 +47,13 @@ pub fn essai_tableau(app: &AppHandle) {
     };
     *app.state::<std::sync::Arc<crate::jeux::Etat>>().degats.lock().unwrap() = vec![manche(1), manche(2)];
     ouvrir_degats(app);
-    basculer_tableau(app);
+    basculer_tableau(app, "scores");
     // Refermé comme avec Ctrl+X
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(30));
-        basculer_tableau(&app);
+        // L'essai a pu passer sur le tracker : la touche de la vue montrée referme la fenêtre
+        basculer_tableau(&app, vue_tableau(None));
     });
 }
 
@@ -165,9 +166,28 @@ fn afficher_sans_activer(f: &tauri::WebviewWindow) {
     }
 }
 
-/// Tableau de la partie (Ctrl+X) : grand, au centre, par-dessus le jeu sans l'activer ; Ctrl+X le referme
-pub fn basculer_tableau(app: &AppHandle) {
+static VUE: std::sync::Mutex<&str> = std::sync::Mutex::new("scores");
+
+/// Vue montrée par le tableau en jeu, changée d'abord si `nouvelle` est donnée
+pub fn vue_tableau(nouvelle: Option<&str>) -> &'static str {
+    let mut v = VUE.lock().unwrap();
+    if let Some(n) = nouvelle {
+        *v = if n == "tracker" { "tracker" } else { "scores" };
+    }
+    *v
+}
+
+/// Tableau de la partie : grand, au centre, par-dessus le jeu sans l'activer. Deux vues, une touche chacune :
+/// la touche de la vue montrée referme la fenêtre, l'autre change de vue.
+pub fn basculer_tableau(app: &AppHandle, vue: &'static str) {
+    let avant = vue_tableau(None);
+    vue_tableau(Some(vue));
     if let Some(f) = app.get_webview_window("tableau") {
+        if avant != vue {
+            use tauri::Emitter;
+            let _ = app.emit_to("tableau", "tableau_vue", vue);
+            return;
+        }
         let _ = f.destroy();
         touches_navigation(app, false);
         return;

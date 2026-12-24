@@ -119,6 +119,13 @@ try {
   mesures.fiche = await t.evaluate(() => document.querySelectorAll('#fiche:not([hidden]) .ses-manches > div').length);
   if (mesures.fiche !== 2) erreurs.push('tableau : fiche du joueur incomplète');
 
+  // Tracker en jeu : l'onglet, les 10 joueurs, puis retour au scoreboard
+  await t.evaluate(() => document.querySelector('[data-vue="tracker"]').click());
+  await pause(900);
+  await t.screenshot({ path: `${sortie}/00-tableau-tracker.png` });
+  mesures.tracker = await t.evaluate(async () => ({ joueurs: document.querySelectorAll('.suivi[data-pseudo]').length, vue: await window.__TAURI__.core.invoke('tableau_vue', { vue: null }) }));
+  if (mesures.tracker.joueurs !== 10 || mesures.tracker.vue !== 'tracker') erreurs.push('tableau : vue du tracker incomplète');
+
   // Tauri enlève « index.html » de l'adresse
   const p = await jusqua('Fenêtre principale', async () => (await nav.pages()).find((x) => /^https?:\/\/tauri\.localhost\/(index\.html)?([?#]|$)/.test(x.url())));
   suivre(p, 'app');

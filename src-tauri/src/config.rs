@@ -14,6 +14,8 @@ pub struct Reglages {
     /// Tableau de la partie de Rainbow Six (seulement pendant le jeu), et sa touche : Ctrl+X au départ
     pub tableau_r6: bool,
     pub tableau_touche: Touche,
+    /// Deuxième touche : la même fenêtre, ouverte sur le tracker des joueurs (F7 au départ)
+    pub tracker_touche: Touche,
     /// Pseudo du compte Ubisoft connecté pour les rangs (les identifiants restent dans Windows)
     pub ubisoft_pseudo: Option<String>,
     /// Tracker R6 : stats Ubisoft des joueurs (tableau, fiche, page Rainbow Six)
@@ -79,7 +81,7 @@ impl Default for Touche {
 
 impl Default for Reglages {
     fn default() -> Self {
-        Self { degats_fin_manche: false, tableau_r6: false, tableau_touche: Touche { modificateurs: 2, vk: 0x58, nom: "Ctrl + X".into() }, ubisoft_pseudo: None, tracker_r6: false, tracker_serveur: "https://r6.lucas-chvnn.ch".into(), maj_auto: true, assistant_fait: false, clips: false, autres_jeux: false, clips_duree_s: 30, clips_touche: Touche::default(), clips_auto: true, clips_auto_kills: vec![2, 3, 4, 5], rounds_video: false, rounds_go: 20, clips_dossier: None, clips_qualite: "haute".into(), clips_ips: 60, partage_dossier: None, partage_url: None, partage_discord: None, discord_auto_kills: vec![], clips_sons: vec!["pc".into()], sauvegarde_code: None }
+        Self { degats_fin_manche: false, tableau_r6: false, tableau_touche: Touche { modificateurs: 2, vk: 0x58, nom: "Ctrl + X".into() }, tracker_touche: Touche { modificateurs: 0, vk: 0x76, nom: "F7".into() }, ubisoft_pseudo: None, tracker_r6: false, tracker_serveur: "https://r6.lucas-chvnn.ch".into(), maj_auto: true, assistant_fait: false, clips: false, autres_jeux: false, clips_duree_s: 30, clips_touche: Touche::default(), clips_auto: true, clips_auto_kills: vec![2, 3, 4, 5], rounds_video: false, rounds_go: 20, clips_dossier: None, clips_qualite: "haute".into(), clips_ips: 60, partage_dossier: None, partage_url: None, partage_discord: None, discord_auto_kills: vec![], clips_sons: vec!["pc".into()], sauvegarde_code: None }
     }
 }
 

@@ -49,6 +49,7 @@ pub struct Etat {
     pub raccourci: Mutex<Option<crate::raccourci::Raccourci>>,
     /// Tableau de la partie de R6 (enregistrée seulement pendant le jeu : Ctrl+X reste « couper » ailleurs)
     pub touche_tableau: Mutex<Option<crate::raccourci::Raccourci>>,
+    pub touche_tracker: Mutex<Option<crate::raccourci::Raccourci>>,
     /// ↑ ↓ Entrée pour naviguer dans le tableau : (touche, virtual-key), prises seulement tant qu'il est ouvert
     pub touches_navigation: Mutex<Vec<(crate::raccourci::Raccourci, u32)>>,
     /// Dégâts de la dernière manche de R6 (fenêtre de fin de manche)
@@ -322,21 +323,25 @@ pub fn appliquer_touche(e: &Etat) -> bool {
     r.changer(touche.modificateurs, if actif { touche.vk } else { 0 })
 }
 
-/// Touche du tableau : prise pendant une partie de R6, rendue sinon. Faux si une autre appli l'utilise déjà.
-pub fn appliquer_touche_tableau(e: &Etat) -> bool {
+/// Touches du tableau et du tracker : prises pendant une partie de R6, rendues sinon.
+/// Faux pour celle qu'une autre appli utilise déjà : (tableau, tracker)
+pub fn appliquer_touches_tableau(e: &Etat) -> (bool, bool) {
     let en_jeu = e.session.lock().unwrap().as_ref().is_some_and(|s| est_exe_r6(&s.exe));
-    let (actif, touche) = {
+    let (actif, tableau, tracker) = {
         let d = e.stock.donnees.lock().unwrap();
-        (d.reglages.tableau_r6 && en_jeu, d.reglages.tableau_touche.clone())
+        (d.reglages.tableau_r6 && en_jeu, d.reglages.tableau_touche.clone(), d.reglages.tracker_touche.clone())
     };
-    let r = e.touche_tableau.lock().unwrap();
-    let Some(r) = r.as_ref() else { return false };
-    // Hors partie, la touche est prise puis rendue : une touche déjà utilisée se voit dès le réglage
-    let ok = r.changer(touche.modificateurs, touche.vk);
-    if !actif {
-        r.changer(0, 0);
-    }
-    ok
+    let prendre = |r: &Mutex<Option<crate::raccourci::Raccourci>>, touche: &crate::config::Touche| {
+        let r = r.lock().unwrap();
+        let Some(r) = r.as_ref() else { return false };
+        // Hors partie, la touche est prise puis rendue : une touche déjà utilisée se voit dès le réglage
+        let ok = r.changer(touche.modificateurs, touche.vk);
+        if !actif {
+            r.changer(0, 0);
+        }
+        ok
+    };
+    (prendre(&e.touche_tableau, &tableau), prendre(&e.touche_tracker, &tracker))
 }
 
 fn demarrer(app: &AppHandle, etat: &Etat, profil: &crate::config::Profil, pid: u32, exe: &str) {
@@ -360,10 +365,16 @@ fn demarrer(app: &AppHandle, etat: &Etat, profil: &crate::config::Profil, pid: u
         dossiers_replays: Vec::new(),
     });
     if r6 && etat.stock.donnees.lock().unwrap().reglages.tableau_r6 {
-        let nom = etat.stock.donnees.lock().unwrap().reglages.tableau_touche.nom.clone();
-        let pris = appliquer_touche_tableau(etat);
+        let (nom, nom_tracker) = {
+            let r = &etat.stock.donnees.lock().unwrap().reglages;
+            (r.tableau_touche.nom.clone(), r.tracker_touche.nom.clone())
+        };
+        let (pris, pris_tracker) = appliquer_touches_tableau(etat);
         if let Some(s) = etat.session.lock().unwrap().as_mut() {
             s.actions.push(if pris { format!("Tableau de la partie : {nom}") } else { format!("{nom} déjà utilisé par une autre appli (stats.cc ?) : tableau sans touche") });
+            if !pris_tracker {
+                s.actions.push(format!("{nom_tracker} déjà utilisé par une autre appli : tracker sans touche"));
+            }
         }
     }
     lancer_clips_si_besoin(app, etat, pid);
@@ -374,8 +385,10 @@ fn demarrer(app: &AppHandle, etat: &Etat, profil: &crate::config::Profil, pid: u
 /// Fin de partie (ou fermeture de l'app) : l'enregistrement s'arrête et les touches sont rendues.
 pub fn terminer(app: &AppHandle, etat: &Etat) {
     let Some(s) = etat.session.lock().unwrap().take() else { return };
-    if let Some(r) = etat.touche_tableau.lock().unwrap().as_ref() {
-        r.changer(0, 0);
+    for t in [&etat.touche_tableau, &etat.touche_tracker] {
+        if let Some(r) = t.lock().unwrap().as_ref() {
+            r.changer(0, 0);
+        }
     }
     crate::fenetres::fermer_tableau(app);
     crate::fenetres::infobulle(app, "R6 Cagoule");

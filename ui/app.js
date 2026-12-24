@@ -1058,15 +1058,19 @@ $('#clips-touche').addEventListener('click', (e) =>
   }));
 
 const toucheTableau = () => reglages?.tableau_touche?.nom || 'Ctrl + X';
-const afficherToucheTableau = () => { $('#tableau-touche').textContent = toucheTableau(); };
-$('#tableau-touche').addEventListener('click', (e) =>
-  choisirTouche(e.currentTarget, afficherToucheTableau, async (touche) => {
-    try {
-      await appel('tableau_regler', { touche });
-      reglages.tableau_touche = touche;
-      toast(`Touche du tableau en jeu : ${touche.nom}`);
-    } catch { /* appel() a déjà dit pourquoi */ }
-  }));
+const afficherToucheTableau = () => {
+  $('#tableau-touche').textContent = toucheTableau();
+  $('#tracker-touche').textContent = reglages?.tracker_touche?.nom || 'F7';
+};
+for (const [id, champ, nom] of [['#tableau-touche', 'tableau_touche', 'scoreboard'], ['#tracker-touche', 'tracker_touche', 'tracker']])
+  $(id).addEventListener('click', (e) =>
+    choisirTouche(e.currentTarget, afficherToucheTableau, async (touche) => {
+      try {
+        await appel('tableau_regler', { touche, tracker: champ === 'tracker_touche' });
+        reglages[champ] = touche;
+        toast(`Touche du ${nom} en jeu : ${touche.nom}`);
+      } catch { /* appel() a déjà dit pourquoi */ }
+    }));
 
 /** Vidéo des rounds : place choisie, place prise, et ce que ça représente */
 async function afficherRounds(debit) {
@@ -2289,6 +2293,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.69.0': [
+    { icone: 'courbe', titre: 'Le tracker, en pleine partie', texte: 'Une deuxième touche (F7 au départ) : le KD des 10 joueurs saison par saison, et la fiche complète de celui que tu choisis.' },
+    { icone: 'reglages', titre: 'Une touche pour chacun', texte: 'Scoreboard et tracker ont chacun leur touche, à changer quand tu veux dans Réglages › Rainbow Six.' },
+  ],
   '1.68.0': [
     { icone: 'reglages', titre: 'Ta touche pour le tableau en jeu', texte: 'Réglages › Rainbow Six : clique sur « Ctrl + X » et appuie sur la touche que tu veux. Ça marche même en pleine partie.' },
   ],
