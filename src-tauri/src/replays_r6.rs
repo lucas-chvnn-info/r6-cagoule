@@ -371,7 +371,7 @@ impl Curseur<'_> {
     /// Avance juste après le prochain motif
     fn chercher(&mut self, motif: &[u8]) -> Option<()> {
         let reste = self.b.get(self.pos..)?;
-        let i = reste.windows(motif.len()).position(|w| w == motif)?;
+        let i = memchr::memmem::find(reste, motif)?;
         self.pos += i + motif.len();
         Some(())
     }
@@ -388,7 +388,7 @@ impl Curseur<'_> {
 fn decompresser(b: &[u8], limite: usize) -> Result<Vec<u8>, String> {
     let mut sortie = Vec::new();
     let mut pos = 0;
-    while let Some(i) = b.get(pos..).filter(|_| sortie.len() < limite).and_then(|r| r.windows(4).position(|w| w == ZSTD)) {
+    while let Some(i) = b.get(pos..).filter(|_| sortie.len() < limite).and_then(|r| memchr::memmem::find(r, &ZSTD)) {
         let debut = pos + i;
         let mut source = &b[debut..];
         let avant = source.len();
@@ -576,12 +576,10 @@ fn lire_paquets(b: &[u8], m: &mut Manche, profils: bool) {
     let mut ecoule = 0u32;
     let mut precedent: Option<u32> = None;
     let mut joueurs_lus = 0;
-    let mut i = 0;
-    while i < b.len() {
-        let Some(n) = motifs.iter().position(|motif| b[i..].starts_with(motif)) else {
-            i += 1;
-            continue;
-        };
+    // Chaque motif est cherché à part (rapide), puis tous sont lus dans l'ordre du flux
+    let mut places: Vec<(usize, usize)> = motifs.iter().enumerate().flat_map(|(n, motif)| trouver_tous(b, motif).map(move |i| (i, n))).collect();
+    places.sort_unstable();
+    for (i, n) in places {
         let mut c = Curseur { b, pos: i + motifs[n].len() };
         match n {
             0 => {
@@ -612,8 +610,17 @@ fn lire_paquets(b: &[u8], m: &mut Manche, profils: bool) {
                 let _ = lire_kill(&mut c, m, chrono, ecoule, i);
             }
         }
-        i += 1;
     }
+}
+
+/// Toutes les places d'un motif, même quand elles se chevauchent
+fn trouver_tous<'a>(b: &'a [u8], motif: &'a [u8]) -> impl Iterator<Item = usize> + 'a {
+    let mut debut = 0;
+    std::iter::from_fn(move || {
+        let i = debut + memchr::memmem::find(b.get(debut..)?, motif)?;
+        debut = i + 1;
+        Some(i)
+    })
 }
 
 fn lire_joueur(c: &mut Curseur, m: &mut Manche, rang: usize, profils: bool) -> Option<()> {

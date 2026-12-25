@@ -761,17 +761,8 @@ fn trouver(b: &[u8], motif: &[u8], debut: usize, fin: usize) -> Option<usize> {
     if debut >= fin || motif.is_empty() {
         return None;
     }
-    let premier = motif[0];
-    let mut i = debut;
-    while i + motif.len() <= fin {
-        let k = b[i..fin - motif.len() + 1].iter().position(|&x| x == premier)?;
-        i += k;
-        if &b[i..i + motif.len()] == motif {
-            return Some(i);
-        }
-        i += 1;
-    }
-    None
+    // Un replay pèse 80 Mo et il est parcouru une dizaine de fois : memchr compare 16 à 32 octets à la fois
+    memchr::memmem::find(&b[debut..fin], motif).map(|i| debut + i)
 }
 
 #[derive(Clone, Copy)]

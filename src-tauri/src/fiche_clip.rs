@@ -322,7 +322,9 @@ mod tests {
         let mut f = json!({ "moi": "Moi", "gagnee": true, "nous": 3, "eux": 2, "joueurs": [{ "pseudo": "Ami1", "camp": "allie" }],
             "kills": [k("Moi", "E1", None, true), k("E3", "Ami4", Some(1.0), false), k("Moi", "E2", Some(5.0), true), k("Moi", "E3", Some(9.0), false)] });
         // Sans la manche : seulement ce que dit la fiche
-        assert_eq!(resume(&f, None), json!({ "gagnee": true, "nous": 3, "eux": 2, "kills": 2, "tetes": 1, "armes": [], "loin": null, "clutch": null, "ouverture": null }));
+        assert_eq!(resume(&f, None), json!({ "gagnee": true, "nous": 3, "eux": 2, "kills": 2, "tetes": 1, "armes": [], "loin": null, "clutch": null, "ouverture": null, "site": null }));
+        f["site"] = json!("1F Bar<br/>1F Hall");
+        assert_eq!(resume(&f, None)["site"], f["site"]);
         let j = |p: &str, e: u8, x: i32| json!({ "pseudo": p, "equipe": e, "p": [0, x, 0, 0, 0, 10, x, 0, 0, 0, 1000, x, 0, 0, 0] });
         let m = |t: f64, a: &str, b: &str, arme: &str| json!({ "t": t, "tueur": a, "victime": b, "arme": arme });
         let mut morts: Vec<Value> = (1..=3).map(|i| m(i as f64, "E1", &format!("Ami{i}"), "MP7")).collect();

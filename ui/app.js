@@ -2340,6 +2340,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.112.2': [
+    { icone: 'courbe', titre: 'Encore plus légère en jeu', texte: 'Lire une manche demande trois fois moins de calcul au processeur : le scoreboard arrive plus vite et le jeu est moins dérangé.' },
+  ],
   '1.112.1': [
     { icone: 'recherche', titre: 'Le site dans tes clips', texte: 'La fiche des nouveaux clips dit quel site était joué, et la recherche le connaît : tape « kitchen » ou « archives ».' },
   ],

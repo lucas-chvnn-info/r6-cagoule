@@ -474,8 +474,12 @@ pub fn sites_defendus(manches: &[MancheLieux], profil: &str, map: &str, suivante
 
 /// Une manche lue dans son replay, prête à être rangée
 pub fn manche_lieux(flux: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&crate::degats_r6::Bilan>, partie: &str, date_ms: u64) -> Option<MancheLieux> {
+    manche_de_vue(&crate::degats_r6::vue(flux, m, bilan)?, m, bilan, partie, date_ms)
+}
+
+/// La même, quand la manche est déjà analysée
+pub fn manche_de_vue(v: &crate::degats_r6::Vue, m: &crate::replays_r6::Manche, bilan: Option<&crate::degats_r6::Bilan>, partie: &str, date_ms: u64) -> Option<MancheLieux> {
     let moi = m.joueurs.iter().find(|j| Some(&j.pseudo) == m.moi.as_ref())?;
-    let v = crate::degats_r6::vue(flux, m, bilan)?;
     Some(MancheLieux {
         partie: partie.into(),
         manche: m.manche,
@@ -485,11 +489,11 @@ pub fn manche_lieux(flux: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&c
         operateur: moi.operateur.clone().unwrap_or_default(),
         attaque: bilan.and_then(|b| b.attaque),
         site: m.mon_site(bilan.and_then(|b| b.attaque)).cloned(),
-        lieux: lieux(&v),
-        faits: faits(&v),
-        mires: mires_des_autres(&v),
-        echanges: echanges_des_autres(&v),
-        armes: mes_armes(&v),
+        lieux: lieux(v),
+        faits: faits(v),
+        mires: mires_des_autres(v),
+        echanges: echanges_des_autres(v),
+        armes: mes_armes(v),
         lu: LU,
     })
 }

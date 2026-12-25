@@ -1,6 +1,6 @@
 [package]
 name = "r6-cagoule"
-version = "1.112.1"
+version = "1.112.2"
 description = "Clips, tracker, coach et replays en 3D pour Rainbow Six Siege"
 authors = ["Lucas Chavanne"]
 license = "MIT"
@@ -19,6 +19,8 @@ serde_json = "1"
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread"] }
 # Décompression des replays de Rainbow Six Siege (zstd), 100 % Rust
 ruzstd = "0.8"
+# Recherche rapide dans leurs 80 Mo (déjà utilisé par d'autres dépendances)
+memchr = "2"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
@@ -56,3 +58,9 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# Sauf la lecture des replays, qui se fait pendant que tu joues : la plus rapide possible
+[profile.release.package.ruzstd]
+opt-level = 3
+[profile.release.package.memchr]
+opt-level = 3

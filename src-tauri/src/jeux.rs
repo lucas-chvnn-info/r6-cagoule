@@ -913,6 +913,7 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                     let bilan = crate::degats_r6::bilan(&flux, &manche, &mut etat.degats_historique.lock().unwrap());
                     match bilan {
                         Some(mut b) => {
+                            let vue = crate::degats_r6::vue(&flux, &manche, Some(&b));
                             {
                                 let mut r = etat.rencontres.lock().unwrap();
                                 let date = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
@@ -920,7 +921,7 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                                 r.noter_manche(&partie, &b);
                                 r.sauver();
                                 drop(r);
-                                if let Some(m) = crate::lieux_r6::manche_lieux(&flux, &manche, Some(&b), &partie, date) {
+                                if let Some(m) = vue.as_ref().and_then(|v| crate::lieux_r6::manche_de_vue(v, &manche, Some(&b), &partie, date)) {
                                     b.ma_mort = crate::lieux_r6::ma_mort(&m.lieux);
                                     let mut l = etat.lieux.lock().unwrap();
                                     if l.noter(m) {
@@ -928,11 +929,11 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                                     }
                                 }
                             }
-                            if let Some(v) = crate::degats_r6::vue(&flux, &manche, Some(&b)) {
+                            if let Some(v) = &vue {
                                 for j in &mut b.joueurs {
                                     j.arme = v.joueurs.iter().find(|x| x.pseudo == j.pseudo).and_then(|x| *x.armes.first()?);
                                 }
-                                crate::rounds::ranger(&crate::rounds::racine(&etat.stock), &partie, manche.manche, &v, &resume_partie(&manche));
+                                crate::rounds::ranger(&crate::rounds::racine(&etat.stock), &partie, manche.manche, v, &resume_partie(&manche));
                             }
                             suivre_partie(&app, &partie, &manche);
                             b.partie = partie;
