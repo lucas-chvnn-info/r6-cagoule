@@ -1328,6 +1328,11 @@ button.tk-op:hover:not(:disabled) { background: var(--fond); box-shadow: none; }
 .tk-cal { display: grid; grid-template-columns: 34px repeat(var(--n), minmax(0, 1fr)); gap: 5px; } .tk-cal > div { display: grid; grid-template-rows: 16px repeat(7, 18px); gap: 4px; }
 .tk-cal small { overflow: visible; font-size: 11px; line-height: 16px; white-space: nowrap; color: var(--discret); } .tk-cal i { border-radius: 4px; background: #17181b; } .tk-cal i.futur { background: none; }
 .tk-cal .n1 { background: #24406f; } .tk-cal .n2 { background: #2f5cae; } .tk-cal .n3 { background: #4a82ea; } .tk-cal .n4 { background: #93b6ff; } .tk-cal i[title]:hover { outline: 1px solid var(--discret); }
+.eq-haut { display: grid; grid-template-columns: minmax(220px, 1.2fr) 1fr; gap: 24px; align-items: end; } @media (max-width: 720px) { .eq-haut { grid-template-columns: 1fr; } }
+#r6-equipe h2 small { font-weight: 400; margin-left: 6px; } .eq-haut .tk-chiffres { grid-template-columns: repeat(3, 1fr); }
+.eq-places { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; align-items: end; text-align: center; } .eq-places div { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.eq-places i { width: 24px; border-radius: 4px 4px 0 0; background: var(--accent-clair); } .eq-places b { font-variant-numeric: tabular-nums; } .eq-places small { color: var(--discret); }
+.eq-potes { margin-top: 16px; } .eq-entete { font-size: 12px; color: var(--discret); } .eq-entete b { font-weight: 400; }
 .tk-rival { display: grid; grid-template-columns: 1fr 90px 90px; align-items: center; gap: 12px; width: 100%; padding: 7px 10px; text-align: left; border: 0; border-radius: 8px; background: none; box-shadow: none; font-weight: 400; } .tk-rival:hover:not(:disabled) { background: var(--fond); box-shadow: none; }
 .tk-rival strong, .tk-rival small { display: block; } .tk-rival small { color: var(--discret); } .tk-rival > b, .tk-rival > span:last-child { text-align: right; font-variant-numeric: tabular-nums; } .tk-rival .plus { color: var(--vert); } .tk-rival .moins { color: var(--rouge); }
 .tk-faits > :last-child:nth-child(odd) { grid-column: 1 / -1; } .tk-face { margin-top: 14px; }

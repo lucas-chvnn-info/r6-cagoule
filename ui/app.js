@@ -6,6 +6,7 @@ import { fondMap, planDe } from './maps.js';
 import { ouvrirRounds } from './video-rounds.js';
 import { clipsDe, contreOperateurs, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
 import { MODES, sonScore } from './tableau-calculs.js';
+import { equipeHtml, placeEquipe } from './equipe.js';
 import { choisir, nomSaison, profilHtml, saisonEnCours, saisonsDe, saisonsHtml } from './profil.js';
 import { detailsCourts, genreClip, texteClip, parFrequence, parJour, partiesParJour } from './jours.js';
 import { armesHtml, viseeHtml, calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, duelsHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
@@ -2324,6 +2325,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.94.0': [
+    { icone: 'duo', titre: 'Ta place dans l\'équipe', texte: 'Tracker → Potes : combien de fois tu finis premier, tes MVP, ta part des kills, et le KD de tes coéquipiers quand ils jouent avec toi. Après 3 parties jouées avec l\'app ouverte.' },
+  ],
   '1.93.0': [
     { icone: 'recherche', titre: 'Ce qu\'il avait fait contre toi', texte: 'Quand tu recroises quelqu\'un, le tracker montre son score dans vos parties d\'avant. Dans l\'app, un clic ouvre la partie.' },
   ],
@@ -2866,7 +2870,7 @@ $('#r6-saisons').addEventListener('click', (e) => {
 
 /* ---------- Tracker : onglets, progression, fiches, historique ---------- */
 const tk = { onglet: 'resume', mesure: '', camp: '', jours: '', mode: '', toutes: [], parties: [], points: [], manches: [], lieux: [], map: '', op: '', tri: 'manches', vues: 20, ouverte: '' };
-const TK_SECTIONS = ['progres', 'coach', 'impact', 'temps', 'calendrier', 'saisons', 'maps', 'chaleur', 'operateurs', 'historique', 'potes', 'duos', 'rivaux'];
+const TK_SECTIONS = ['progres', 'coach', 'impact', 'temps', 'calendrier', 'saisons', 'maps', 'chaleur', 'operateurs', 'historique', 'potes', 'duos', 'rivaux', 'equipe'];
 function viderTracker() {
   r6.demande++;
   for (const x of ['profil', 'barre-onglets', ...TK_SECTIONS]) $(`#r6-${x}`).hidden = true;
@@ -2930,6 +2934,9 @@ function appliquerPeriode() {
   if (moi) $('#r6-calendrier').innerHTML = calendrierHtml(calendrier(tk.toutes));
   $('#r6-rivaux').hidden = !adverses.length;
   $('#r6-rivaux').innerHTML = rivauxHtml(adverses);
+  const equipe = moi ? placeEquipe(tk.parties) : null;
+  $('#r6-equipe').hidden = !equipe;
+  if (equipe) $('#r6-equipe').innerHTML = equipeHtml(equipe);
   const classes = moi && !tk.mode ? parClassement(tk.parties) : null;
   $('#r6-classements').hidden = !classes;
   if (classes) $('#r6-classements').innerHTML = deuxClassements(classes);
@@ -3297,7 +3304,7 @@ function montrerPotes() {
   if (rangs.length > 1) $('#r6-potes').innerHTML = tableauClassement(rangs, tk.mode);
 }
 
-for (const z of ['#r6-duos', '#r6-potes', '#r6-rivaux']) $(z).addEventListener('click', (e) => {
+for (const z of ['#r6-duos', '#r6-potes', '#r6-rivaux', '#r6-equipe']) $(z).addEventListener('click', (e) => {
   const b = e.target.closest('[data-duo]');
   if (b) choisirJoueurR6(b.dataset.duo, b.dataset.nom);
 });
@@ -3612,7 +3619,7 @@ const indexFixe = [];
 document.querySelectorAll('.page').forEach((page) => {
   const id = page.id.replace('page-', '');
   page.querySelectorAll('h2, h3, label.bascule, label.option-partie').forEach((el) => {
-    if (el.closest('#r6-profil, #r6-progres, #r6-saisons, #r6-historique, #r6-duos, #r6-potes, #r6-rivaux, #r6-resultats')) return;
+    if (el.closest('#r6-profil, #r6-progres, #r6-saisons, #r6-historique, #r6-duos, #r6-potes, #r6-rivaux, #r6-equipe, #r6-resultats')) return;
     const titre = (el.matches('label') ? el.textContent : el.childNodes[0]?.textContent || el.textContent).replace(/\s+/g, ' ').trim();
     if (titre.length < 3 || titre.length > 70) return;
     indexFixe.push({ titre, page: id, el });
