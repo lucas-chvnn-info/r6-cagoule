@@ -175,3 +175,25 @@ export function retenir(manches) {
   const mal = [tombe >= 2 && `Tombé en premier${fois(tombe)}`, recharge >= 2 && `Mort en rechargeant${fois(recharge)}`, muet >= 3 && muet >= morts.length * 0.6 && `${muet} morts sans riposter`];
   return [...bien.filter(Boolean).slice(0, 4).map((texte) => ({ texte, bien: true })), ...mal.filter(Boolean).map((texte) => ({ texte, bien: false }))];
 }
+
+// Ce qu'un objectif peut viser : la mesure, la moyenne des autres, le sens du progrès, et son poids dans le choix
+const VISEES = [
+  { genre: 'survie', moyenne: MOYENNES.survie, sens: 1, poids: 1, de: (m) => ({ v: m.filter((x) => !x.faits.mort).length, n: m.length }), dire: (x) => `Survivre à ${x} % des manches` },
+  { genre: 'utiles', moyenne: MOYENNES.utiles, sens: 1, poids: 1, de: (m) => ({ v: m.filter(({ faits: f }) => f.kills || !f.mort || f.vengee).length, n: m.length }), dire: (x) => `Utile dans ${x} % des manches` },
+  { genre: 'premier', moyenne: 0.09, sens: -1, poids: 0.7, de: (m) => ({ v: m.filter((x) => x.faits.premier === false).length, n: m.length }), si: (m) => m.filter((x) => x.faits.premier === false).length > m.filter((x) => x.faits.premier).length, dire: (x) => `Mort en premier : ${x} % au plus` },
+  { genre: 'recharge', moyenne: MOYENNES.recharge, sens: -1, poids: 0.5, de: (m) => { const l = m.flatMap((x) => x.lieux).filter((x) => !x.kill); return { v: l.filter((x) => x.recharge).length, n: l.length }; }, dire: (x) => `Mort en rechargeant : ${x} % au plus` },
+];
+/** Objectif de la semaine : à mi-chemin entre toi (tes 200 dernières manches avant lundi) et la moyenne, sur ton point le plus faible.
+ *  Il ne bouge donc pas de la semaine. null sans assez de manches, ou si rien n'est nettement sous la moyenne.
+ *  { genre, texte, cible, avant, valeur (null si rien cette semaine), manches, part (0 à 1), fait } */
+export function objectif(manches, lundiMs) {
+  const l = manches.filter((m) => m.faits).sort((a, b) => b.date_ms - a.date_ms), avant = l.filter((m) => m.date_ms < lundiMs).slice(0, 200), semaine = l.filter((m) => m.date_ms >= lundiMs);
+  if (avant.length < 40) return null;
+  const taux = (g, m) => { const { v, n } = g.de(m); return n ? v / n : null; };
+  const choix = VISEES.filter((g) => !g.si || g.si(avant)).map((g) => ({ g, v: taux(g, avant) })).filter((x) => x.v != null)
+    .map((x) => ({ ...x, ecart: (x.g.sens * (x.g.moyenne - x.v)) / x.g.moyenne })).filter((x) => x.ecart >= 0.12).sort((a, b) => b.ecart * b.g.poids - a.ecart * a.g.poids)[0];
+  if (!choix) return null;
+  const { g, v } = choix, cible = Math[g.sens > 0 ? 'ceil' : 'floor'](50 * (v + g.moyenne)), t = taux(g, semaine), valeur = t == null ? null : Math.round(100 * t);
+  const tenu = valeur != null && g.sens * (valeur - cible) >= 0;
+  return { genre: g.genre, texte: g.dire(cible), cible, avant: Math.round(100 * v), valeur, manches: semaine.length, part: valeur == null ? 0 : tenu ? 1 : g.sens > 0 ? valeur / cible : cible / valeur, fait: tenu && semaine.length >= 15 };
+}

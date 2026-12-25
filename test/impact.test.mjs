@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { retenir, mesArmes, armesParAgent, conseilArmes, conseilVisee, visee, conseilDuels, duels, impact, conseilImpact, conseilTemps, nomTranche, parTemps } from '../ui/impact.js';
+import { objectif, retenir, mesArmes, armesParAgent, conseilArmes, conseilVisee, visee, conseilDuels, duels, impact, conseilImpact, conseilTemps, nomTranche, parTemps } from '../ui/impact.js';
 import { viseeHtml } from '../ui/tracker-vues.js';
 
 const m = (f, attaque = true) => ({ attaque, lieux: [], faits: { gagnee: false, kills: 0, mort: true, premier: null, vengee: false, venges: 0, clutch: null, ...f } });
@@ -128,4 +128,21 @@ test('à retenir : les vrais faits de la partie, sans reprocher ce qui arrive à
   ]);
   assert.deepEqual(l.filter((x) => x.bien).map((x) => x.texte), ['Clutch 1 contre 2', '3 kills en une manche', '1 premier kill', '3 kills au F2']);
   assert.deepEqual(l.filter((x) => !x.bien).map((x) => x.texte), ['Tombé en premier 2 fois', 'Mort en rechargeant 2 fois', '3 morts sans riposter']);
+});
+
+test('objectif de la semaine : le point faible, à mi-chemin de la moyenne', () => {
+  const q = (n, f, date_ms, lieux = []) => l(n, f).map((x) => ({ ...x, date_ms, lieux })), L = 1000;
+  assert.equal(objectif(q(39, {}, 1), L), null);
+  // Survie 20 % (moyenne 30), le reste au niveau
+  const avant = [...q(20, { mort: false, kills: 1 }, 1), ...q(50, { kills: 1 }, 1), ...q(30, {}, 1)];
+  assert.deepEqual(objectif(avant, L), { genre: 'survie', texte: 'Survivre à 25 % des manches', cible: 25, avant: 20, valeur: null, manches: 0, part: 0, fait: false });
+  const pas = objectif([...avant, ...q(2, { mort: false }, 2000), ...q(8, {}, 2000)], L);
+  assert.deepEqual([pas.cible, pas.valeur, pas.part, pas.fait], [25, 20, 0.8, false]);
+  assert.deepEqual(((x) => [x.part, x.fait])(objectif([...avant, ...q(3, { mort: false }, 2000), ...q(5, {}, 2000)], L)), [1, false]);
+  assert.equal(objectif([...avant, ...q(5, { mort: false }, 2000), ...q(10, {}, 2000)], L).fait, true);
+  // Au niveau partout : pas d'objectif inventé
+  assert.equal(objectif([...q(32, { mort: false }, 1), ...q(35, { kills: 1 }, 1), ...q(33, {}, 1)], L), null);
+  // Moins, c'est mieux
+  const tir = objectif([...q(40, { mort: false, kills: 1 }, 1), ...q(60, { kills: 1 }, 1, [{ kill: false, recharge: true }]), ...q(140, { kills: 1, mort: false }, 1, [{ kill: false }])].slice(0, 200).concat(q(20, { mort: false }, 2000, [{ kill: false }])), L);
+  assert.deepEqual([tir.genre, tir.valeur, tir.fait], ['recharge', 0, true]);
 });

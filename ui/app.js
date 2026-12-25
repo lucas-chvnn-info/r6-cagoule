@@ -1,6 +1,6 @@
 import { lignesSuivi, rediger, suivi } from './diagnostic.js';
 import { resumerSemaine, dessinerSemaineCarte } from './carte-semaine.js';
-import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
+import { bilan, derniereSession, lundi, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
 import { fondMap, planDe } from './maps.js';
 import { ouvrirRounds } from './video-rounds.js';
@@ -17,7 +17,7 @@ import { creerChaleur, pointsDe, resumer } from './chaleur.js';
 import { NIVEAUX, calculer, comparer, resumerR6 } from './trophees.js';
 import { creerTrophees3d } from './trophees3d.js';
 import { detailKill, exploit } from './exploit.js';
-import { MOYENNES, mesArmes, armesParAgent, conseilArmes, visee, conseilVisee, impact, conseilImpact, conseilTemps, conseilDuels, duels, parTemps } from './impact.js';
+import { MOYENNES, objectif, mesArmes, armesParAgent, conseilArmes, visee, conseilVisee, impact, conseilImpact, conseilTemps, conseilDuels, duels, parTemps } from './impact.js';
 import { agentsSaisonHtml, rappelCle } from './agents-saison.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -309,6 +309,8 @@ async function chargerTableau() {
   const [bilanCompte, manches] = c ? await Promise.all([invoke('r6_bilan', { profil: c.profil }).catch(() => null), invoke('r6_lieux', { profil: c.profil }).catch(() => [])]) : [null, []];
   if (perime()) return;
   afficherCoachAccueil(bilanCompte, manches || []);
+  accueil.manches = manches || [];
+  afficherObjectif();
   montrerPlan(manches || []);
   chargerRang(demande);
   lireSansSuivi(manches || [], demande, perime);
@@ -464,6 +466,16 @@ function dessinerSemaine() {
     const dit = j.futur ? 'à venir' : j.parties ? `${j.gagnees} gagnée${j.gagnees > 1 ? 's' : ''}, ${j.perdues} perdue${j.perdues > 1 ? 's' : ''}${j.kd != null ? `, KD ${j.kd.toFixed(2)}` : ''}` : 'pas joué';
     return `<div class="tb-jour${j.aujourdhui ? ' aujourdhui' : ''}${j.futur ? ' futur' : ''}" title="${j.date.toLocaleDateString('fr-CH', { weekday: 'long', day: 'numeric', month: 'long' })} : ${dit}"><span class="ac-colonne" style="height:${j.parties ? (j.parties / maxi) * 100 : 0}%">${part(autres, 'nul')}${part(j.perdues, 'perdue')}${part(j.gagnees, 'gagnee')}</span><small>${j.aujourdhui ? 'auj.' : NOMS_JOURS[j.date.getDay()]}</small></div>`;
   }).join('');
+  afficherObjectif();
+}
+/** Objectif de la semaine en cours : ton point faible, à mi-chemin de la moyenne */
+function afficherObjectif() {
+  const o = accueil.recul ? null : objectif(accueil.manches || [], lundi().getTime()), zone = $('#tb-objectif');
+  zone.hidden = !o;
+  if (!o) return;
+  zone.classList.toggle('fait', o.fait);
+  zone.title = `Avant cette semaine : ${o.avant} %. ${o.manches ? `${o.manches} manche${o.manches > 1 ? 's' : ''} cette semaine${o.manches < 15 ? ', il en faut 15 pour le valider' : ''}.` : 'Pas encore de manche cette semaine.'}`;
+  zone.innerHTML = `<small>${o.fait ? 'Objectif atteint' : 'Objectif'}</small><span><b>${o.texte}</b><strong>${o.valeur == null ? '–' : `${o.valeur} %`}</strong></span><i><u style="width:${Math.round(100 * o.part)}%"></u></i>`;
 }
 $('#tb-semaine-avant').addEventListener('click', () => { accueil.recul++; dessinerSemaine(); });
 $('#tb-semaine-apres').addEventListener('click', () => { accueil.recul = Math.max(0, accueil.recul - 1); dessinerSemaine(); });
@@ -2327,6 +2339,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.109.0': [
+    { icone: 'courbe', titre: 'Un objectif par semaine', texte: 'À l\'accueil, sous « Cette semaine » : ton point faible du moment, à améliorer d\'ici dimanche. Il change chaque lundi.' },
+  ],
   '1.108.1': [
     { icone: 'courbe', titre: 'Des conseils plus justes', texte: 'Tes morts en rechargeant sont comparées à celles des autres joueurs avant d\'en faire un reproche.' },
   ],

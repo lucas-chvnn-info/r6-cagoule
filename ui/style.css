@@ -1189,6 +1189,9 @@ button.coach-conseil:hover:not(:disabled) { border-color: var(--c); box-shadow: 
 nav button.tr-nouveau::before { content: ''; position: absolute; top: 7px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: #f3c552; }
 @media (max-width: 900px) { .tr-hero { grid-template-columns: 1fr; } .tr-fiche { padding: 0 24px 24px; } }
 /* Accueil : le titre de la semaine reste entier, les flèches se serrent */
+.tb-objectif { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--bord, rgba(255, 255, 255, .08)); } .tb-objectif small { color: var(--discret); font-size: 12px; }
+.tb-objectif span { display: flex; justify-content: space-between; gap: 10px; margin: 3px 0 8px; font-size: 13.5px; } .tb-objectif span b { font-weight: 600; } .tb-objectif strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tb-objectif i { display: block; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden; } .tb-objectif u { display: block; height: 100%; border-radius: 3px; background: var(--accent-clair); } .tb-objectif.fait u { background: var(--vert); } .tb-objectif.fait small { color: var(--vert); }
 .tb-semaine-tete { gap: 4px; } .tb-semaine-tete h2 { font-size: 15px; flex: 1 0 auto; }
 
 /* Rainbow Six : ton impact */
