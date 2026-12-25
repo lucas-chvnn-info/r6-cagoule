@@ -2327,6 +2327,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.102.2': [
+    { icone: 'jouer', titre: 'Fiche joueur en jeu', texte: 'Ses trois rangs tiennent sur une ligne, et le bouton vers le tracker reste toujours visible.' },
+  ],
   '1.102.1': [
     { icone: 'recherche', titre: 'Des kills plus justes', texte: 'Le détail de tes manches compte les kills comme le jeu : pour celui qui met l\'adversaire à terre, pas pour celui qui l\'achève.' },
   ],

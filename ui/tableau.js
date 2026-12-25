@@ -309,7 +309,7 @@ async function ouvrirFiche(pseudo) {
   const s = etat.ubisoft[pseudo];
   const r = etat.rencontres[pseudo];
   const parts = s ? s.victoires + s.defaites + s.abandons : 0;
-  const tuile = (t, v, d = '') => `<div class="tuile"><small>${t}${d ? ` · ${d}` : ''}</small><b>${v}</b></div>`;
+  const tuile = (t, v, d = '') => `<div class="tuile"><small>${t}</small><b>${v}</b>${d ? `<small>${d}</small>` : ''}</div>`;
   const rang = (id) => `<span class="fiche-rang">${id ? logoRang(id, s?.saison ?? 0, 30) : '–'}</span>`;
   fiche.hidden = false;
   fiche.innerHTML = `
@@ -322,7 +322,7 @@ async function ouvrirFiche(pseudo) {
       : `<p class="discret">${etat.ubiOk ? (s === null ? 'Pseudo caché ou compte introuvable.' : 'Stats Ubisoft en chemin…') : 'Tracker désactivé dans R6 Cagoule.'}</p>`}
     ${detailMatch(j)}
     ${pseudo === etat.b.moi ? '' : '<h4>Vos parties</h4><div id="fiche-parties" class="discret">…</div>'}
-    <button class="vers-tracker" data-vue="tracker">Voir son tracker</button>
+    <button class="vers-tracker" data-vue="tracker">Voir ${pseudo === etat.b.moi ? 'ton' : 'son'} tracker</button>
     <small class="fiche-aide">↑ ↓ pour changer de joueur · Entrée pour fermer</small>`;
   if (pseudo === etat.b.moi) return;
   const parties = j.profil ? await invoke('r6_parties', { profil: j.profil }).catch(() => []) : [];

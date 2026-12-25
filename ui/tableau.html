@@ -68,8 +68,8 @@
     .fiche-tete .op { width: 44px; height: 44px; }
     .fiche h3 { margin: 0; font-size: 19px; }
     .fiche-tete small { color: var(--discret); }
-    .tuiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
-    .tuile { display: flex; flex-direction: column; gap: 3px; padding: 9px 11px; border-radius: 10px; background: rgba(255, 255, 255, .04); }
+    .tuiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+    .tuile { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .04); }
     .tuile small { color: var(--discret); font-size: 11px; }
     .tuile b { font-size: 15px; }
     .fiche-rang { display: inline-flex; align-items: center; gap: 6px; }
@@ -89,7 +89,7 @@
     .logo-place { position: relative; display: inline-block; line-height: 0; } .logo-place b { position: absolute; left: 50%; top: 61%; transform: translate(-50%, -50%); color: #fff; line-height: 1; font-family: Bahnschrift, "Arial Narrow", "Segoe UI", sans-serif; font-stretch: condensed; font-weight: 700; font-variant-numeric: tabular-nums; } .logo-place.r3 b { top: 42.5%; }
     .molette { margin-left: auto; margin-right: 16px; color: var(--discret); font-size: 11.5px; white-space: nowrap; } .souris .molette { color: var(--accent); }
     .souris .suivi[data-pseudo]:not(.choisi):hover, .souris .joueur.cliquable:hover { background: rgba(255, 255, 255, .05); }
-    .vers-tracker { display: block; width: 100%; margin-top: 12px; padding: 8px; border: 0; border-radius: 8px; background: rgba(111, 157, 255, .2); color: var(--texte); font: inherit; font-weight: 600; cursor: pointer; }
+    .vers-tracker { position: sticky; bottom: 0; display: block; width: 100%; margin-top: 12px; padding: 8px; border: 0; border-radius: 8px; background: #26334f; color: var(--texte); font: inherit; font-weight: 600; cursor: pointer; }
     .fiche-aide { display: block; margin-top: 14px; color: var(--discret); font-size: 11.5px; }
     .pied { margin-top: auto; padding: 9px 20px; color: var(--discret); font-size: 12px; border-top: 1px solid var(--ligne); }
     .mode { margin-right: 10px; padding: 3px 9px; border-radius: 7px; background: rgba(111, 157, 255, .16); color: var(--accent); }

@@ -72,6 +72,10 @@ test('ses manches : gagnées de son côté, absent ignoré', () => {
   Object.assign(a.joueurs[1], { kills: 2, mort: true, inflige: 150 });
   assert.deepEqual(sesManches([a, b], 'e0'), [{ manche: 1, operateur: 'Doc', kills: 2, mort: true, degats: 150, gagnee: false }]);
 });
+test('kills par manche : le compteur du jeu prime, sauf si une manche manque', () => {
+  const x = (manche, kills, total) => ({ ...m(manche, true, 1, 0), joueurs: [{ pseudo: 'moi', equipe: 1, kills, ...(total != null && { partie: { kills: total } }) }] });
+  assert.deepEqual(sesManches([x(1, 2, 2), x(2, 1, 2), x(3, 0, 1 + 2), x(5, 1, 6), x(6, 2), x(7, 1, 9)], 'moi').map((l) => l.kills), [2, 0, 1, 1, 2, 1]);
+});
 test('duel : mis à terre puis achevé, un seul kill, à celui du fil des kills', () => {
   const coups = [{ tireur: 'moi', victime: 'e0', degats: 90, final: true, certitude: 'feed' }, { tireur: 'ami', victime: 'e0', degats: 20, final: true, certitude: 'visée' }, { tireur: 'e0', victime: 'moi', degats: 80, final: true, certitude: 'visée' }, { tireur: 'e1', victime: 'moi', degats: 20, final: true, certitude: 'feed' }];
   assert.deepEqual(duel([{ ...m(1, true, 1, 0), coups }], 'e0'), { kills: 1, morts: 0, donnes: 90, recus: 80 });

@@ -175,12 +175,16 @@ export function duel(manches, pseudo) {
   return r;
 }
 
-/** Chaque manche d'un joueur : [{ manche, operateur, kills, mort, degats, gagnee }] ; `gagnee` de son point de vue */
+/** Chaque manche d'un joueur : [{ manche, operateur, kills, mort, degats, gagnee }] ; `gagnee` de son point de vue.
+ *  Kills d'après le compteur du jeu quand deux manches de suite l'ont (il crédite celui qui met à terre, le fil des kills parfois celui qui achève). */
 export function sesManches(manches, pseudo) {
+  let avant = { manche: 0, kills: 0 };
   return manches.flatMap((m) => {
     const j = m.joueurs.find((x) => x.pseudo === pseudo), moi = m.joueurs.find((x) => x.pseudo === m.moi);
     if (!j) return [];
-    return [{ manche: m.manche, operateur: j.operateur, ...(j.arme && { arme: j.arme }), kills: j.kills, mort: j.mort, degats: j.inflige, gagnee: m.gagnee == null || !moi ? null : j.equipe === moi.equipe ? m.gagnee : !m.gagnee }];
+    const total = j.partie?.kills, ecart = m.manche === avant.manche + 1 ? total - avant.kills : -1, kills = ecart >= 0 && ecart <= 5 ? ecart : j.kills;
+    avant = total == null ? { manche: -1 } : { manche: m.manche, kills: total };
+    return [{ manche: m.manche, operateur: j.operateur, ...(j.arme && { arme: j.arme }), kills, mort: j.mort, degats: j.inflige, gagnee: m.gagnee == null || !moi ? null : j.equipe === moi.equipe ? m.gagnee : !m.gagnee }];
   });
 }
 
