@@ -96,6 +96,23 @@ export function prochainRang(points) {
   return { rang: d.rang + 1, reste, victoires: gains.length >= 3 ? Math.ceil(reste / gains[gains.length >> 1]) : null };
 }
 
+/** Parties de l'historique qui correspondent : `issue` 'v' | 'd' | 'mvp', `map`, `joueur` (morceau de pseudo, avec ou contre toi) */
+export function filtrerParties(parties, { issue = '', map = '', joueur = '' } = {}) {
+  const qui = joueur.trim().toLowerCase();
+  if (!issue && !map && !qui) return parties;
+  return parties.filter((p) => {
+    const r = p.resultat;
+    if (map && p.map !== map) return false;
+    if (issue === 'mvp' ? !estMvp(p) : issue && !(connue(r) && gagnee(r) === (issue === 'v'))) return false;
+    return !qui || (p.joueurs || []).some((j) => j.pseudo.toLowerCase().includes(qui));
+  });
+}
+
+/** Scores d'une partie, les meilleurs d'abord : kills, puis dégâts, puis le moins de morts */
+export const classer = (scores = []) => [...scores].sort((a, b) => b.kills - a.kills || b.degats - a.degats || a.morts - b.morts);
+/** As-tu fait le plus de kills des dix joueurs ? */
+export const estMvp = (p) => { const l = classer(p.resultat?.scores)[0]; return !!l?.kills && l.profil === p.moi; };
+
 /** Bilan avec un autre joueur : { avec, contre } = { parties, jouees, gagnees } */
 export function face(parties, profil) {
   const r = { avec: { parties: 0, jouees: 0, gagnees: 0 }, contre: { parties: 0, jouees: 0, gagnees: 0 } }, cle = profil.toLowerCase();

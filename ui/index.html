@@ -151,7 +151,14 @@
           <div id="r6-operateurs" class="tk-double" hidden><div id="tk-ops" class="carte tk-ops"></div><div id="tk-fiche-op" class="carte tk-fiche" aria-live="polite"></div></div>
           <div id="r6-contre" class="carte" hidden></div>
         </div>
-        <div data-tk-panneau="parties"><div id="r6-historique" class="carte r6-historique" hidden></div></div>
+        <div data-tk-panneau="parties"><div id="r6-historique" class="carte r6-historique" hidden>
+          <div class="tk-histo-tete"><h2 id="tk-histo-titre"></h2>
+            <div id="tk-filtres" class="tk-filtres" hidden>
+              <div class="choix-duree" aria-label="Filtrer par résultat"><button data-issue="v">Victoires</button><button data-issue="d">Défaites</button><button data-issue="mvp" title="Le plus de kills des dix joueurs" hidden>MVP</button></div>
+              <select id="tk-filtre-map" class="clips-menu" aria-label="Filtrer par map"></select>
+              <label class="recherche"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="tk-filtre-joueur" placeholder="Joueur croisé…" aria-label="Parties avec ou contre ce joueur"></label>
+            </div></div>
+          <div id="tk-liste"></div></div></div>
         <div data-tk-panneau="joueurs"><div id="r6-equipe" class="carte" hidden></div><div id="r6-potes" class="carte" hidden></div><div id="r6-duos" class="carte r6-duos" hidden></div><div id="r6-rivaux" class="carte" hidden></div></div>
         <p id="tk-vide" class="carte discret" hidden>Rien ici pour l'instant : ça se remplit à chaque partie.</p>
       </div>

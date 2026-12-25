@@ -4,7 +4,7 @@ import { bilan, derniereSession, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
 import { fondMap, planDe } from './maps.js';
 import { ouvrirRounds } from './video-rounds.js';
-import { clipsDe, contreOperateurs, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
+import { clipsDe, contreOperateurs, estMvp, filtrerParties, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
 import { MODES, sonScore } from './tableau-calculs.js';
 import { equipeHtml, placeEquipe } from './equipe.js';
 import { choisir, nomSaison, profilHtml, saisonEnCours, saisonsDe, saisonsHtml } from './profil.js';
@@ -2327,6 +2327,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.101.0': [
+    { icone: 'recherche', titre: 'Retrouver une partie', texte: 'Tracker → Historique : filtre par victoires, défaites, MVP, map, ou par joueur croisé.' },
+  ],
   '1.100.1': [
     { icone: 'recherche', titre: 'Tracker entier sur petit écran', texte: 'En jeu, la fiche du joueur n\'est plus coupée quand Windows agrandit l\'affichage (125 ou 150 %).' },
   ],
@@ -2781,6 +2784,7 @@ function choisirJoueurR6(profil, pseudo) {
   r6.choisi = { profil, pseudo, moi: !!mien };
   tk.vues = 20;
   tk.ouverte = '';
+  tk.filtre = {};
   afficherComptesR6();
   afficherProfilR6();
 }
@@ -2896,7 +2900,7 @@ $('#r6-saisons').addEventListener('click', (e) => {
 });
 
 /* ---------- Tracker : onglets, progression, fiches, historique ---------- */
-const tk = { onglet: 'resume', mesure: '', camp: '', jours: '', mode: '', toutes: [], parties: [], points: [], manches: [], lieux: [], map: '', op: '', tri: 'manches', vues: 20, ouverte: '' };
+const tk = { onglet: 'resume', mesure: '', camp: '', jours: '', mode: '', toutes: [], parties: [], points: [], manches: [], lieux: [], map: '', op: '', tri: 'manches', vues: 20, ouverte: '', filtre: {} };
 const TK_SECTIONS = ['progres', 'coach', 'impact', 'temps', 'calendrier', 'saisons', 'maps', 'chaleur', 'operateurs', 'historique', 'potes', 'duos', 'rivaux', 'equipe'];
 function viderTracker() {
   r6.demande++;
@@ -3018,6 +3022,7 @@ $('#tk-mesures').addEventListener('click', (e) => {
 /** Ouvre une partie dans l'historique, dépliée */
 function allerPartie(partie) {
   tk.ouverte = partie;
+  tk.filtre = {};
   tk.vues = Math.max(tk.vues, tk.parties.findIndex((p) => p.partie === tk.ouverte) + 1);
   choisirOngletTracker('parties');
   afficherHistorique(r6.choisi, r6.demande).then(() => document.querySelector('.tk-detail')?.previousElementSibling.scrollIntoView({ block: 'center' }));
@@ -3067,13 +3072,18 @@ function clipsHtml(p) {
   return tk.clips.length ? `<h3>Tes clips</h3><div class="tb-clips-grille">${tk.clips.map((c, i) => `<button class="tb-clip" data-clip="${i}" title="${esc(c.nom)}"${c.miniature ? ` style="background-image:url('${esc(c.miniature)}')"` : ''}>${genreClip(c) ? `<b>${genreClip(c)}</b>` : ''}<span>${esc(nomCourt(c))}</span></button>`).join('')}</div>` : '';
 }
 async function afficherHistorique(c, demande) {
-  const histo = $('#r6-historique'), parties = tk.parties.slice(0, tk.vues), message = $('#r6-message');
-  histo.hidden = !parties.length || !message.hidden;
+  const histo = $('#r6-historique'), message = $('#r6-message');
+  if (!c.moi) tk.filtre = {};
+  montrerFiltres(!!c.moi);
+  const toutes = filtrerParties(tk.parties, tk.filtre), parties = toutes.slice(0, tk.vues);
+  histo.hidden = !tk.parties.length || !message.hidden;
   verifierVide();
   if (histo.hidden) return;
+  const tour = (tk.tour = (tk.tour || 0) + 1);
   const videos = (tk.videos = await invoke('r6_videos').catch(() => ({})));
   if (tk.ouverte && !clipsListe.length) tk.clipsTous = await invoke('clips_liste').then(avecImages).catch(() => []);
-  if (demande !== r6.demande) return;
+  // Compte changé, ou filtre changé entre-temps (frappe rapide) : l'affichage suivant s'en charge
+  if (demande !== r6.demande || tour !== tk.tour) return;
   const ecarts = c.moi ? gains(tk.toutes, tk.points || []) : new Map(), points = (p) => { const e = ecarts.get(p.partie); return e ? ` <small class="tk-gain ${e > 0 ? 'plus' : 'moins'}" title="Points classés">${e > 0 ? '+' : '−'}${Math.abs(e)}</small>` : ''; };
   const boutonVideo = (p) => (videos[p.partie] ? `<button class="petit r6-video" data-rounds="${esc(p.partie)}" data-titre="${esc(`${p.map || 'Rainbow Six'} · ${datePartieR6(p.date_ms)}`)}" title="Revoir tes rounds en vidéo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-3v9l-5-3"/></svg></button>` : '');
   const ligne = (p) => {
@@ -3098,10 +3108,34 @@ async function afficherHistorique(c, demande) {
       <span>${p.resultat ? `${p.resultat.nous} – ${p.resultat.eux}` : ''}</span>${sien ? `<span title="Ses kills / morts / assists">${sonScore(p, c.profil)}</span><span class="r6-ops">${sien.ops.slice(-3).map((o) => icone(o)).join('')}</span>` : `<span class="discret">sur ${esc(p.moi_pseudo)}</span><span></span>`}${boutonVideo(p)}</div>${ouverte ? `<div class="tk-detail">${detailPartie(p)}${clipsHtml(p)}</div>` : ''}`;
   };
   // Le bilan d'un jour compte toutes ses parties, même celles sous « Voir plus »
-  const vues = new Set(parties), jours = partiesParJour(tk.parties, ecarts).filter((j) => j.parties.some((p) => vues.has(p)));
+  const vues = new Set(parties), jours = partiesParJour(toutes, ecarts).filter((j) => j.parties.some((p) => vues.has(p)));
   const titre = (j) => `<h3 class="tk-jour">${esc(j.nom)}${c.moi && j.v + j.d ? `<small><b class="plus">${j.v} V</b> <b class="moins">${j.d} D</b></small>${j.kd == null ? '' : `<small>KD ${j.kd.toFixed(2)}</small>`}${j.points ? `<small class="tk-gain ${j.points > 0 ? 'plus' : 'moins'}">${j.points > 0 ? '+' : '−'}${Math.abs(j.points)} points</small>` : ''}` : ''}</h3>`;
-  histo.innerHTML = `<h2>${c.moi ? 'Tes parties' : 'Vos parties'}</h2>${jours.map((j) => `${titre(j)}${j.parties.filter((p) => vues.has(p)).map(ligne).join('')}`).join('')}${tk.parties.length > tk.vues ? '<button class="petit tk-plus" data-plus>Voir plus</button>' : ''}`;
+  $('#tk-histo-titre').innerHTML = `${c.moi ? 'Tes parties' : 'Vos parties'}${toutes.length < tk.parties.length ? ` <small class="discret">${toutes.length} sur ${tk.parties.length}</small>` : ''}`;
+  $('#tk-liste').innerHTML = !parties.length ? '<p class="discret">Aucune partie ne correspond.</p>' : `${jours.map((j) => `${titre(j)}${j.parties.filter((p) => vues.has(p)).map(ligne).join('')}`).join('')}${toutes.length > tk.vues ? '<button class="petit tk-plus" data-plus>Voir plus</button>' : ''}`;
 }
+
+/** Filtres de l'historique : les maps et le bouton MVP suivent tes parties */
+function montrerFiltres(moi) {
+  const f = tk.filtre, maps = parFrequence(tk.parties.map((p) => p.map).filter(Boolean));
+  $('#tk-filtres').hidden = !moi || tk.parties.length < 5;
+  if (f.map && !maps.some(([m]) => m === f.map)) f.map = '';
+  $('#tk-filtre-map').innerHTML = `<option value="">Toutes les maps</option>${maps.map(([m, n]) => `<option value="${esc(m)}"${m === f.map ? ' selected' : ''}>${esc(m)} (${n})</option>`).join('')}`;
+  $('#tk-filtre-map').classList.toggle('actif', !!f.map);
+  if ($('#tk-filtre-joueur').value.trim() !== (f.joueur || '').trim()) $('#tk-filtre-joueur').value = f.joueur || '';
+  document.querySelectorAll('#tk-filtres [data-issue]').forEach((b) => { const oui = b.dataset.issue === f.issue; b.classList.toggle('actif', oui); b.setAttribute('aria-pressed', oui); });
+  $('#tk-filtres [data-issue="mvp"]').hidden = f.issue !== 'mvp' && !tk.parties.some(estMvp);
+}
+function filtrerHistorique(change) {
+  Object.assign(tk.filtre, change);
+  tk.vues = 20;
+  afficherHistorique(r6.choisi, r6.demande);
+}
+$('#tk-filtres').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-issue]');
+  if (b) filtrerHistorique({ issue: tk.filtre.issue === b.dataset.issue ? '' : b.dataset.issue });
+});
+$('#tk-filtre-map').addEventListener('change', (e) => filtrerHistorique({ map: e.target.value }));
+$('#tk-filtre-joueur').addEventListener('input', (e) => filtrerHistorique({ joueur: e.target.value }));
 
 $('#r6-historique').addEventListener('click', (e) => {
   const b = e.target.closest('[data-rounds]'), joueur = e.target.closest('[data-joueur]'), partie = e.target.closest('[data-detail]'), clip = tk.clips?.[e.target.closest('[data-clip]')?.dataset.clip];

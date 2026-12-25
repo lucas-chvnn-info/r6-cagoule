@@ -1,7 +1,8 @@
 // Ta place dans l'équipe, d'après les tableaux des scores gardés (r6_historique → resultat.scores).
+import { classer } from './tracker.js';
+
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-const mieux = (a, b) => b.kills - a.kills || b.degats - a.degats || a.morts - b.morts;
 
 /** { parties, places: [1er … 5e], mvp, kills, degats, potes: [{ profil, pseudo, parties, kd, degats }] } sur les parties
  *  suivies en entier ; null avant `min` parties. `kills` et `degats` : ta part de ceux de l'équipe, de 0 à 1.
@@ -9,7 +10,7 @@ const mieux = (a, b) => b.kills - a.kills || b.degats - a.degats || a.morts - b.
 export function placeEquipe(parties, min = 3) {
   const r = { parties: 0, places: [0, 0, 0, 0, 0], mvp: 0 }, t = { k: 0, tk: 0, d: 0, td: 0 }, potes = new Map();
   for (const p of [...parties].sort((a, b) => a.date_ms - b.date_ms)) {
-    const l = p.resultat?.partiel ? [] : [...(p.resultat?.scores || [])].sort(mieux), nous = l.filter((j) => j.avec), place = nous.findIndex((j) => j.profil === p.moi);
+    const l = p.resultat?.partiel ? [] : classer(p.resultat?.scores), nous = l.filter((j) => j.avec), place = nous.findIndex((j) => j.profil === p.moi);
     if (place < 0 || nous.length < 2) continue;
     const moi = nous[place];
     r.parties++;

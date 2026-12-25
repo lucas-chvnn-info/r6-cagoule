@@ -1,6 +1,6 @@
 // Morceaux d'interface du tracker : reçoivent des chiffres (tracker.js), rendent du HTML. icone() et logoRang() viennent d'operateurs.js et rangs.js.
 import { fondMap } from './maps.js';
-import { ratio } from './tracker.js';
+import { classer, estMvp, ratio } from './tracker.js';
 import { nomTranche } from './impact.js';
 
 const { icone, logoRang, nomRang } = globalThis;
@@ -125,11 +125,11 @@ export function ficheHtml(f, genre) {
 
 /** Tableau des scores d'une partie : { nous, eux }, les meilleurs d'abord, et le meilleur des dix (`mvp`) */
 export function scoresPartie(p) {
-  const l = [...(p.resultat?.scores || [])].sort((a, b) => b.kills - a.kills || b.degats - a.degats || a.morts - b.morts);
+  const l = classer(p.resultat?.scores);
   return { nous: l.filter((j) => j.avec), eux: l.filter((j) => !j.avec), mvp: l[0]?.kills ? l[0] : null };
 }
 /** « MVP » si tu as fait le plus de kills des dix joueurs */
-export const mvpHtml = (p) => { const { mvp } = scoresPartie(p); return mvp && mvp.profil === p.moi ? '<em class="tk-mvp" title="Le plus de kills de la partie">MVP</em>' : ''; };
+export const mvpHtml = (p) => (estMvp(p) ? '<em class="tk-mvp" title="Le plus de kills de la partie">MVP</em>' : '');
 function scoresHtml(p) {
   const { nous, eux, mvp } = scoresPartie(p);
   const ligne = (j) => {
