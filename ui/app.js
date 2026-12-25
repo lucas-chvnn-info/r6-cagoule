@@ -2324,6 +2324,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.91.0': [
+    { icone: 'recherche', titre: 'Les agents des autres joueurs', texte: 'Cherche un joueur dans le tracker : tu vois ses agents de la saison, avec son meilleur et son point faible dans chaque camp.' },
+  ],
   '1.90.1': [
     { icone: 'jouer', titre: 'Clips annoncés sur le téléphone', texte: 'R6 Cagoule prévient Deck Cagoule quand un clip est gardé, y compris un multi-kill automatique.' },
   ],
@@ -2804,6 +2807,7 @@ async function afficherProfilR6() {
   // Un autre joueur : votre bilan, puis ses chiffres face aux tiens
   if (!c.moi) r6.dessous = faceHtml(face(parties, c.profil));
   dessinerProfil();
+  if (!c.moi && s) chargerAgentsSaison();
   const compte = r6.comptes[0];
   if (!c.moi && s && compte) {
     const mien = (await invoke('r6_stats', { joueurs: [[compte.profil, compte.pseudo]] }).catch(() => ({})))[compte.profil.toLowerCase()];
@@ -2870,18 +2874,19 @@ function choisirOngletTracker(nom) {
   $('#r6-barre-onglets').hidden = !moi;
   $('.tk-filtres').hidden = nom === 'joueurs';
   document.querySelectorAll('#r6-onglets [data-tk]').forEach((b) => { b.classList.toggle('actif', b.dataset.tk === nom); b.setAttribute('aria-selected', b.dataset.tk === nom); });
-  document.querySelectorAll('[data-tk-panneau]').forEach((p) => (p.hidden = moi ? p.dataset.tkPanneau !== nom : !['resume', 'parties'].includes(p.dataset.tkPanneau)));
+  document.querySelectorAll('[data-tk-panneau]').forEach((p) => (p.hidden = moi ? p.dataset.tkPanneau !== nom : !['resume', 'operateurs', 'parties'].includes(p.dataset.tkPanneau)));
   if (!moi || nom !== 'maps') fermerChaleur();
   else if (!chaleur.scene && !$('#r6-chaleur').hidden) dessinerChaleur();
   verifierVide();
-  if (nom === 'operateurs') chargerAgentsSaison();
+  if (moi && nom === 'operateurs') chargerAgentsSaison();
+  else if (!moi) $('#r6-agents-saison').hidden = true;
 }
 
-/** Tous tes agents de la saison, demandés seulement en ouvrant l'onglet (gardés une demi-heure) */
+/** Tous les agents de la saison (gardés une demi-heure) : les tiens en ouvrant l'onglet, ceux d'un autre joueur une fois son compte trouvé */
 const agentsSaison = new Map();
 async function chargerAgentsSaison() {
   const c = r6.choisi, zone = $('#r6-agents-saison');
-  if (!c?.moi) { zone.hidden = true; return; }
+  if (!c) { zone.hidden = true; return; }
   let a = agentsSaison.get(c.profil);
   if (!a || Date.now() - a.quand > 18e5) {
     if (!a) zone.hidden = true;
@@ -2889,7 +2894,7 @@ async function chargerAgentsSaison() {
     if (v?.tous) agentsSaison.set(c.profil, (a = { quand: Date.now(), ...v }));
     if (r6.choisi !== c) return;
   }
-  zone.innerHTML = a ? agentsSaisonHtml(a.tous, nomSaison(a.saison)) : '';
+  zone.innerHTML = a ? agentsSaisonHtml(a.tous, nomSaison(a.saison), !!c.moi) : '';
   zone.hidden = !zone.innerHTML;
   verifierVide();
 }

@@ -12,6 +12,8 @@ test('agents de la saison : par camp, les plus joués d’abord, repères seulem
   assert.deepEqual(reperes(c.def.slice(0, 1)).pire, null);
   const h = agentsSaisonHtml(T, 'Vital Signal');
   assert.ok(h.includes('58 %') && h.includes('31 %') && !h.includes('<b>') && h.match(/Te fait gagner/g).length === 1);
+  const lui = agentsSaisonHtml(T, 'x', false);
+  assert.ok(lui.includes('Ses agents') && lui.includes('Son point faible') && !/\b(Te|Ton|Tes) /.test(lui));
   assert.equal(agentsSaisonHtml([], 'x') + agentsSaisonHtml(null, 'x'), '');
 });
 
