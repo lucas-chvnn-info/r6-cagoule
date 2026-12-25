@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clipsDe, duMode, pointsDuMode, bilanDe, classement, comparer, courbePoints, dansPeriode, fiche, manchesJouees, parMoment, progression, records, series, joueEn, calendrier, rivaux, face, prochainRang } from '../ui/tracker.js';
+import { clipsDe, duMode, pointsDuMode, bilanDe, classement, comparer, courbePoints, dansPeriode, fiche, manchesJouees, parMoment, progression, records, series, joueEn, calendrier, rivaux, face, prochainRang, nomSite, parSite } from '../ui/tracker.js';
 
 const p = (quand, nous, eux, kills = 5, morts = 5, plus = {}) => ({ partie: quand, date_ms: new Date(quand).getTime(), map: 'Bank', resultat: { manches: nous + eux, nous, eux, kills, morts, degats: kills * 100, ...plus } });
 const jours = (n, f) => Array.from({ length: n }, (_, i) => f(`2026-12-${String(i + 1).padStart(2, '0')}T20:00`, i));
@@ -159,4 +159,12 @@ test('contre leurs opérateurs : duels regroupés, trop peu ignorés, opérateur
   const l = (op, kill, n) => Array.from({ length: n }, () => ({ op, kill }));
   const m = [{ lieux: [...l('Doc', true, 3), ...l('Ash', false, 2)] }, { lieux: [...l('Doc', false, 1), ...l(undefined, false, 9)] }, {}];
   assert.deepEqual(contreOperateurs(m), [{ nom: 'Doc', kills: 3, morts: 1, n: 4, taux: 0.75 }]);
+});
+
+test('résultats par site de bombe', () => {
+  assert.deepEqual([nomSite('1F Kitchen<br/>1F Cafeteria'), nomSite('B1 Kayaks<br/>B1 Supply Room'), nomSite('B Lab<br/>B Lab Support'), nomSite('1F Bar<br/>2F Office')],
+    [{ etage: '1F', nom: 'Kitchen · Cafeteria' }, { etage: 'B1', nom: 'Kayaks · Supply Room' }, { etage: 'B', nom: 'Lab · Lab Support' }, { etage: '', nom: '1F Bar · 2F Office' }]);
+  const m = (site, attaque, gagnee, map = 'Bank') => ({ site, attaque, map, faits: { gagnee } }), A = '1F Bar<br/>1F Hall', C = 'B Lab<br/>B Tank';
+  const l = parSite([m(A, true, true), m(C, false, true), m(C, false, false), m(C, true, false), m(null, true, true), m(A, null, true), m(A, true, null), m(A, true, true, 'Lair')], 'Bank');
+  assert.deepEqual(l.map((x) => [x.nom, x.defense, x.attaque]), [['Lab · Tank', { n: 2, gagnees: 1 }, { n: 1, gagnees: 0 }], ['Bar · Hall', { n: 0, gagnees: 0 }, { n: 1, gagnees: 1 }]]);
 });

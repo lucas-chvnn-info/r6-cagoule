@@ -111,14 +111,22 @@ export function partiesMap(nom, parties) {
   }).join('')}`;
 }
 
+/** Manches gagnées et perdues site par site, en défense puis en attaque */
+function sitesHtml(sites) {
+  const camp = (c, nom) => (c.n ? `<b class="${c.gagnees * 2 > c.n ? 'plus' : c.gagnees * 2 < c.n ? 'moins' : ''}" title="${nom} : ${pluriel(c.gagnees, 'gagnée')} sur ${pluriel(c.n, 'manche')}">${c.gagnees} – ${c.n - c.gagnees}</b>` : '<b class="discret">–</b>');
+  return `<div class="tk-sites"><div class="entete"><h3>Tes sites</h3><small>Défense</small><small>Attaque</small></div>
+    ${sites.map((s) => `<div>${s.etage ? `<small class="tk-etage">${esc(s.etage)}</small>` : ''}<span title="${esc(s.nom)}">${esc(s.nom)}</span>${camp(s.defense, 'Défense')}${camp(s.attaque, 'Attaque')}</div>`).join('')}</div>`;
+}
+
 /** Fiche d'une map (genre 'map') ou d'un opérateur (genre 'op') */
-export function ficheHtml(f, genre) {
+export function ficheHtml(f, genre, sites = []) {
   if (!f.total.manches) return `<h2>${esc(f.nom)}</h2><p class="discret">Pas encore de détail : il se remplit à chaque partie jouée avec l'app ouverte.</p>`;
   const t = f.total, camp = (nom, l) => (l.manches ? `<div class="r6-camp"><small>${nom}</small><b>${pourcent(l.gagnees, l.connues)}</b><small title="${pluriel(l.manches, 'manche')}">KD ${kd(l)}</small></div>` : '');
   const image = genre === 'op' ? icone(f.nom) : `<span class="tk-map-image"${fondMap(f.nom)}></span>`;
   return `<div class="tk-fiche-tete">${image}<h2>${esc(f.nom)}</h2></div>
     <div class="tk-chiffres"><div><b>${kd(t)}</b><small>KD</small></div><div title="Manches gagnées"><b>${pourcent(t.gagnees, t.connues)}</b><small>gagnées</small></div><div title="Manches avec au moins 2 kills"><b>${pourcent(t.multi, t.manches)}</b><small>multi-kills</small></div>${t.suivies ? `<div title="Par manche, sur ${pluriel(t.suivies, 'manche')}"><b>${Math.round(t.degats / t.suivies)}</b><small>dégâts</small></div>` : ''}${t.soins && f.nom === 'Doc' ? `<div title="PV rendus à ton équipe, par manche"><b>${Math.round(t.soins / t.suivies)}</b><small>PV rendus</small></div>` : ''}</div>
     ${genre === 'map' ? `<div class="r6-camps">${camp('Attaque', f.attaque)}${camp('Défense', f.defense)}</div>` : ''}
+    ${sites.length ? sitesHtml(sites) : ''}
     <h3>${genre === 'map' ? 'Tes opérateurs ici' : 'Tes maps avec'}</h3>
     <div class="tk-avec">${f.avec.slice(0, 8).map((o) => `<div>${genre === 'map' ? icone(o.nom) : ''}<span>${esc(o.nom)}</span><small>${pluriel(o.manches, 'manche')}</small><b title="KD">${kd(o)}</b></div>`).join('')}</div>`;
 }

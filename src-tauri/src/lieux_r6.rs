@@ -114,6 +114,9 @@ pub struct MancheLieux {
     pub profil: String,
     pub operateur: String,
     pub attaque: Option<bool>,
+    /// Site de la manche : « 1F Kitchen<br/>1F Cafeteria »
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
     pub lieux: Vec<Lieu>,
     /// Absent pour les manches rangées avant la 0.38 : elles sont relues si leur replay est encore là
     #[serde(default)]
@@ -132,8 +135,8 @@ pub struct MancheLieux {
     pub lu: u8,
 }
 
-/// 3 : kills et morts à leur vraie seconde (une victime sur trois était notée en retard) ; 4 : placement de la mire ; 5 : balles tirées ; 6 : flicks et balles uniques ; 7 : kills et morts par un gadget ; 8 : armes ; 9 : arme principale ou secondaire ; 10 : avance et retard de l'équipe
-const LU: u8 = 10;
+/// 3 : kills et morts à leur vraie seconde (une victime sur trois était notée en retard) ; 4 : placement de la mire ; 5 : balles tirées ; 6 : flicks et balles uniques ; 7 : kills et morts par un gadget ; 8 : armes ; 9 : arme principale ou secondaire ; 10 : avance et retard de l'équipe ; 11 : site
+const LU: u8 = 11;
 
 /// Ce que tu as apporté à la manche, comme dans les outils des équipes pro
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -443,6 +446,32 @@ impl Lieux {
     }
 }
 
+#[derive(Serialize, Debug, PartialEq)]
+pub struct SiteDefendu {
+    pub site: String,
+    pub jouees: u32,
+    pub gagnees: u32,
+    /// Déjà gagné dans cette moitié de la partie : le jeu ne le propose plus (0 fois sur 39 parties ; un site perdu revient souvent)
+    pub bloque: bool,
+}
+
+/// Résultats en défense sur une map, site par site. `suivante` : la partie en cours et le numéro de la manche à venir
+pub fn sites_defendus(manches: &[MancheLieux], profil: &str, map: &str, suivante: (&str, u32)) -> Vec<SiteDefendu> {
+    let moitie = |n: u32| n.saturating_sub(1) / 3;
+    let mut l: Vec<SiteDefendu> = vec![];
+    for m in manches.iter().filter(|m| m.attaque == Some(false) && m.map == map && m.profil == profil) {
+        let (Some(site), Some(gagnee)) = (&m.site, m.faits.as_ref().and_then(|f| f.gagnee)) else { continue };
+        let i = l.iter().position(|x| x.site == *site).unwrap_or_else(|| {
+            l.push(SiteDefendu { site: site.clone(), jouees: 0, gagnees: 0, bloque: false });
+            l.len() - 1
+        });
+        l[i].jouees += 1;
+        l[i].gagnees += u32::from(gagnee);
+        l[i].bloque |= gagnee && m.partie == suivante.0 && moitie(m.manche) == moitie(suivante.1);
+    }
+    l
+}
+
 /// Une manche lue dans son replay, prête à être rangée
 pub fn manche_lieux(flux: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&crate::degats_r6::Bilan>, partie: &str, date_ms: u64) -> Option<MancheLieux> {
     let moi = m.joueurs.iter().find(|j| Some(&j.pseudo) == m.moi.as_ref())?;
@@ -455,6 +484,7 @@ pub fn manche_lieux(flux: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&c
         profil: crate::rencontres::cle(&moi.profil, &moi.pseudo),
         operateur: moi.operateur.clone().unwrap_or_default(),
         attaque: bilan.and_then(|b| b.attaque),
+        site: v.joueurs.iter().find(|j| Some(&j.pseudo) == m.moi.as_ref()).zip(bilan.and_then(|b| b.attaque)).and_then(|(j, attaque)| m.site(if attaque { 1 - j.equipe.min(1) } else { j.equipe })).cloned(),
         lieux: lieux(&v),
         faits: faits(&v),
         mires: mires_des_autres(&v),
@@ -543,7 +573,7 @@ mod tests {
     #[test]
     fn duels_par_operateur() {
         let l = |kill, op: Option<&str>| Lieu { kill, moi: [0; 3], lui: None, headshot: false, t: 0, op: op.map(Into::into), angle: None, mire: None, vise: None, balles: None, flick: None, seule: false, par: None, arme: None, sienne: None, recharge: false };
-        let m = |lieux| MancheLieux { partie: "a".into(), manche: 1, date_ms: 1, map: "Bank".into(), profil: "x".into(), operateur: "Ash".into(), attaque: None, lieux, faits: None, mires: vec![], echanges: vec![], armes: vec![], lu: LU };
+        let m = |lieux| MancheLieux { partie: "a".into(), manche: 1, date_ms: 1, map: "Bank".into(), profil: "x".into(), operateur: "Ash".into(), attaque: None, site: None, lieux, faits: None, mires: vec![], echanges: vec![], armes: vec![], lu: LU };
         let d = duels([m(vec![l(true, Some("Doc")), l(false, None)]), m(vec![l(false, Some("Doc")), l(false, Some("Mute"))])].iter());
         assert_eq!(d.into_iter().collect::<Vec<_>>(), [("Doc".to_string(), (1, 1)), ("Mute".to_string(), (0, 1))]);
     }
@@ -566,9 +596,22 @@ mod tests {
     }
 
     #[test]
+    fn sites_en_defense() {
+        let m = |partie: &str, site: Option<&str>, attaque, gagnee, map: &str| MancheLieux { partie: partie.into(), manche: 1, date_ms: 1, map: map.into(), profil: "x".into(), operateur: "Doc".into(), attaque: Some(attaque), site: site.map(String::from), lieux: vec![], faits: Some(Faits { gagnee, ..Default::default() }), mires: vec![], echanges: vec![], armes: vec![], lu: LU };
+        let l = [m("a", Some("A"), false, Some(true), "Bank"), m("b", Some("A"), false, Some(false), "Bank"), m("b", Some("A"), true, Some(true), "Bank"), m("a", Some("B"), false, Some(true), "Bank"),
+            m("a", None, false, Some(true), "Bank"), m("a", Some("B"), false, None, "Bank"), m("a", Some("B"), false, Some(true), "Lair")];
+        let s = |site: &str, jouees, gagnees, bloque| SiteDefendu { site: site.into(), jouees, gagnees, bloque };
+        // Perdu dans cette partie : toujours proposé ; gagné : plus dans cette moitié, puis de nouveau
+        assert_eq!(sites_defendus(&l, "x", "Bank", ("b", 2)), vec![s("A", 2, 1, false), s("B", 1, 1, false)]);
+        assert_eq!(sites_defendus(&l, "x", "Bank", ("a", 3)), vec![s("A", 2, 1, true), s("B", 1, 1, true)]);
+        assert_eq!(sites_defendus(&l, "x", "Bank", ("a", 7)), vec![s("A", 2, 1, false), s("B", 1, 1, false)]);
+        assert!(sites_defendus(&l, "y", "Bank", ("b", 2)).is_empty());
+    }
+
+    #[test]
     fn une_manche_une_seule_fois() {
         let mut l = Lieux { chemin: PathBuf::new(), manches: vec![] };
-        let m = MancheLieux { partie: "a".into(), manche: 1, date_ms: 1, map: "Bank".into(), profil: "x".into(), operateur: "Ash".into(), attaque: Some(true), lieux: vec![], faits: Some(Faits::default()), mires: vec![], echanges: vec![], armes: vec![], lu: LU };
+        let m = MancheLieux { partie: "a".into(), manche: 1, date_ms: 1, map: "Bank".into(), profil: "x".into(), operateur: "Ash".into(), attaque: Some(true), site: None, lieux: vec![], faits: Some(Faits::default()), mires: vec![], echanges: vec![], armes: vec![], lu: LU };
         assert!(l.noter(m.clone()) && !l.noter(m.clone()) && l.noter(MancheLieux { manche: 2, ..m.clone() }));
         // Rangée par une ancienne version, sans ses faits : remplacée, pas doublée
         l.manches[0].faits = None;

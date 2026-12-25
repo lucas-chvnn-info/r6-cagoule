@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COULEURS, coupFatal, duel, empreinte, favori, forme, groupesDe, leursOperateurs, menace, petitCompte, phraseMort, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur } from '../ui/tableau-calculs.js';
+import { COULEURS, coupFatal, duel, empreinte, favori, forme, groupesDe, leursOperateurs, menace, petitCompte, phraseMort, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur, sitesAChoisir } from '../ui/tableau-calculs.js';
 
 const m = (manche, attaque, nous, eux, ops = []) => ({ mode: 'flex', manche, attaque, nous, eux, moi: 'moi', joueurs: [{ pseudo: 'moi', equipe: 1, operateur: 'Ash' }, ...ops.map((operateur, i) => ({ pseudo: 'e' + i, equipe: 0, operateur }))] });
 
@@ -213,4 +213,10 @@ test('record battu en fin de partie', async () => {
   // La partie elle-même est déjà dans l'historique : elle ne compte pas, et il en reste trop peu
   assert.equal(record(l, 'm3', { k: 99, donnes: 0 }), null);
   assert.equal(record([...l, { partie: 'p', resultat: { kills: 50, degats: 0, partiel: true } }], 'x', undefined), null);
+});
+
+test('sites à choisir en défense', () => {
+  const s = (site, gagnees, jouees, bloque = false) => ({ site, gagnees, jouees, bloque });
+  assert.deepEqual(sitesAChoisir([s('a', 2, 2), s('b', 2, 4), s('c', 5, 6), s('d', 1, 4), s('e', 9, 9, true), s('f', 3, 3)]).map((x) => x.site), ['f', 'c']);
+  assert.deepEqual(sitesAChoisir(undefined), []);
 });

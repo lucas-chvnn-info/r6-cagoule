@@ -4,7 +4,7 @@ import { bilan, derniereSession, lundi, semaine, progresRang } from './accueil.j
 import { conseils } from './coach.js';
 import { fondMap, planDe } from './maps.js';
 import { ouvrirRounds } from './video-rounds.js';
-import { clipsDe, contreOperateurs, estMvp, filtrerParties, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
+import { clipsDe, contreOperateurs, estMvp, filtrerParties, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series, parSite } from './tracker.js';
 import { MODES, sonScore } from './tableau-calculs.js';
 import { equipeHtml, placeEquipe } from './equipe.js';
 import { choisir, nomSaison, profilHtml, saisonEnCours, saisonsDe, saisonsHtml } from './profil.js';
@@ -2340,6 +2340,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.112.0': [
+    { icone: 'cube', titre: 'Tes résultats par site', texte: 'Dans le Tracker, chaque map montre tes manches gagnées et perdues site par site. En jeu, le scoreboard te propose le meilleur site à défendre.' },
+  ],
   '1.111.0': [
     { icone: 'duo', titre: 'Avance et remontées', texte: 'Le tracker compte les manches gagnées quand vous êtes deux de plus ou deux de moins, et signale les remontées et les avances perdues.' },
   ],
@@ -3093,7 +3096,7 @@ function afficherFiches() {
   if (!maps.some((m) => m.nom === tk.map)) tk.map = maps[0]?.nom || '';
   if (!operateurs.some((o) => o.nom === tk.op)) tk.op = operateurs[0]?.nom || '';
   $('#tk-maps').innerHTML = cartesMaps(maps, tk.map);
-  $('#tk-fiche-map').innerHTML = ficheHtml(fiche(tk.manches, 'map', tk.map), 'map');
+  $('#tk-fiche-map').innerHTML = ficheHtml(fiche(tk.manches, 'map', tk.map), 'map', parSite(chaleur.manches, tk.map));
   const surMap = tk.parties.filter((p) => p.map === tk.map && p.resultat);
   $('#tk-parties-map').hidden = !surMap.length;
   $('#tk-parties-map').innerHTML = partiesMap(tk.map, surMap);
@@ -3317,6 +3320,7 @@ async function afficherChaleurR6(c, demande) {
   lieuxDePeriode();
   afficherCoach(r6.bilan, chaleur.manches);
   afficherImpact(chaleur.manches);
+  if (!pareil && r6.bilan) afficherFiches();
   montrerChaleur(!pareil);
   // Replays encore sur le PC : lus une fois par lancement, en fond, puis la carte se complète
   if (c.moi && !chaleur.relu) {

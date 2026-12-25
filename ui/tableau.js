@@ -1,9 +1,9 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
 // opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (une couleur chacun).
-import { avecPartis, mvp, PARTI, record, niveauEquipe, soiree, MODES, beteNoire, duel, empreinte, favori, forme, groupesDe, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
+import { avecPartis, mvp, PARTI, record, niveauEquipe, soiree, MODES, beteNoire, duel, empreinte, favori, forme, groupesDe, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur, sitesAChoisir } from './tableau-calculs.js';
 import { suiviHtml } from './suivi-jeu.js';
 import { conseils } from './coach.js';
-import { bilanDe } from './tracker.js';
+import { bilanDe, nomSite } from './tracker.js';
 import { retenir } from './impact.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -43,6 +43,17 @@ async function chargerRetenu(b) {
   const points = retenir(await invoke('r6_lieux_partie', { partie: b.partie }).catch(() => []));
   if (retenu.cle === cle) retenu.points = points;
   return points.length > 0;
+}
+
+// Tes sites en défense sur cette map, relus à chaque manche. true si la liste a changé
+let mesSites = { cle: '', liste: [] };
+async function chargerSites(b) {
+  const profil = b?.joueurs.find((j) => j.pseudo === b.moi)?.profil, cle = profil && b.map ? `${b.partie}|${b.manche}|${profil}|${b.map}` : '';
+  if (!cle || mesSites.cle === cle) return false;
+  mesSites = { cle, liste: [] };
+  const liste = sitesAChoisir(await invoke('r6_sites', { profil, map: b.map, partie: b.partie || '', manche: b.debut ? 1 : (b.manche || 0) + 1 }).catch(() => []));
+  if (mesSites.cle === cle) mesSites.liste = liste;
+  return liste.length > 0;
 }
 
 // Deux vues dans la même fenêtre, une touche chacune (réglages) : le scoreboard et le tracker des joueurs
@@ -262,6 +273,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
     const l = tesMeilleurs(histo.parties, b.map, a);
     if (l.length) infos.push(`<div><small>${b.debut ? (a ? 'Ton attaque' : 'Ta défense') : 'Tes meilleurs ici'}</small>${l.map((o) => `<span class="mieux" title="KD ${o.kd.toFixed(2)} sur ${o.manches} manches">${icone(o.nom)}<small>${o.kd.toFixed(1)}</small></span>`).join('')}</div>`);
   }
+  if (camps.includes(false) && mesSites.liste.length) infos.push(`<div title="Tes meilleurs sites en défense sur cette map : manches gagnées – perdues"><small>Site à prendre</small>${mesSites.liste.map((x) => `<b>${esc(nomSite(x.site).nom)}</b><small>${x.gagnees} – ${x.jouees - x.gagnees}</small>`).join('')}</div>`);
   const mode = MODES[b.mode] ? `<span class="mode">${MODES[b.mode]}</span>` : '';
 
   cadre.innerHTML = `${haut(`${mode}${esc(b.map || '')} · ${b.debut ? 'Début de partie' : `Manche ${b.manche}`}`)}
@@ -413,7 +425,8 @@ async function afficher() {
   if (!(await Promise.race([lu, new Promise((f) => setTimeout(f, 150))]))) lu.then(afficher);
   // Rien de neuf : on ne redessine pas (la fiche ouverte clignoterait)
   chargerRetenu(r.manches?.at(-1)).then((neuf) => neuf && afficher());
-  const cle = empreinte([r, histo.cle, retenu.points]);
+  chargerSites(r.manches?.at(-1) || r.lobby).then((neuf) => neuf && afficher());
+  const cle = empreinte([r, histo.cle, retenu.points, mesSites.liste]);
   if (cle === dernier) return;
   dernier = cle;
   rendre(recu = { manches: r.manches || [], rencontres: r.rencontres || {}, ubisoft: r.ubisoft || {}, ubisoft_connecte: !!r.ubisoft_connecte, lobby: r.lobby || null });

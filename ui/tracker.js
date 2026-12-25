@@ -299,3 +299,20 @@ export function contreOperateurs(manches, min = 4) {
   }
   return [...o.values()].map((x) => ({ ...x, n: x.kills + x.morts, taux: x.kills / (x.kills + x.morts) })).filter((x) => x.n >= min).sort((a, b) => b.n - a.n || a.nom.localeCompare(b.nom));
 }
+
+/** « 1F Kitchen<br/>1F Cafeteria » → { etage: '1F', nom: 'Kitchen · Cafeteria' } */
+export function nomSite(texte) {
+  const l = String(texte || '').split('<br/>').map((x) => x.trim().match(/^((?:B|S|\d)?\d?F?)\s+(.+)$/) || [x, '', x.trim()]), etages = [...new Set(l.map((x) => x[1]))];
+  return { etage: etages.length === 1 ? etages[0] : '', nom: l.map((x) => (etages.length === 1 ? x[2] : `${x[1]} ${x[2]}`.trim())).join(' · ') };
+}
+/** Tes résultats par site sur une map : [{ site, etage, nom, attaque: { n, gagnees }, defense: { n, gagnees } }], les plus joués d'abord */
+export function parSite(lieux, map) {
+  const o = {};
+  for (const m of lieux) {
+    if (m.map !== map || !m.site || m.attaque == null || m.faits?.gagnee == null) continue;
+    const x = (o[m.site] ||= { site: m.site, ...nomSite(m.site), attaque: { n: 0, gagnees: 0 }, defense: { n: 0, gagnees: 0 } })[m.attaque ? 'attaque' : 'defense'];
+    x.n++;
+    x.gagnees += m.faits.gagnee ? 1 : 0;
+  }
+  return Object.values(o).sort((a, b) => b.defense.n + b.attaque.n - a.defense.n - a.attaque.n || a.nom.localeCompare(b.nom));
+}

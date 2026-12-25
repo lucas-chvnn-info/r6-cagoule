@@ -276,3 +276,9 @@ export function soiree(parties, partie, gagnee, maintenant = Date.now()) {
 
 /** Empreinte d'une réponse du moteur : la même si seul l'ordre des clés change (il varie d'un appel à l'autre) */
 export const empreinte = (x) => JSON.stringify(x, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+
+/** Tes deux meilleurs sites à défendre, parmi ceux que le jeu propose encore : 3 manches au moins, la moitié gagnée au moins */
+export function sitesAChoisir(sites) {
+  const note = (s) => (s.gagnees + 1) / (s.jouees + 2);
+  return (sites || []).filter((s) => !s.bloque && s.jouees >= 3 && s.gagnees * 2 >= s.jouees).sort((a, b) => note(b) - note(a)).slice(0, 2);
+}

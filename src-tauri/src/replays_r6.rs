@@ -153,6 +153,7 @@ const JOUEUR: &[u8] = &[0x22, 0x07, 0x94, 0x9B, 0xDC];
 const CHANGEMENT_OPERATEUR: &[u8] = &[0x22, 0xA9, 0x26, 0x0B, 0xE4];
 const CHRONO: &[u8] = &[0x1F, 0x07, 0xEF, 0xC9];
 const KILLFEED: &[u8] = &[0x59, 0x34, 0xE5, 0x8B, 0x04];
+const APPARITION: &[u8] = &[0xAF, 0x98, 0x99, 0xCA];
 const INDICE_KILL: [u8; 5] = [0x22, 0xD9, 0x13, 0x3C, 0xBA];
 
 pub fn nom_operateur(id: u64) -> Option<&'static str> {
@@ -264,6 +265,9 @@ pub struct Manche {
     /// « matchtype » et « playlistcategory » de l'en-tête : disent le mode de jeu (voir `mode`)
     pub type_partie: u32,
     pub liste: u64,
+    /// Dernier site défendu par chaque équipe, comme le jeu l'écrit (« 1F Kitchen<br/>1F Cafeteria ») ; une équipe qui n'a pas
+    /// encore défendu n'y est pas. Voir `site`.
+    pub sites: Vec<String>,
 }
 
 impl Manche {
@@ -282,6 +286,12 @@ impl Manche {
             (3 | 4, _) => Some("perso"),
             _ => None,
         }
+    }
+
+    /// Site de la manche, selon l'équipe (0 ou 1) qui défend. Celui de l'équipe qui attaque date de sa dernière défense,
+    /// parfois d'une partie d'avant : vérifié avec la position des défenseurs sur 81 manches à deux sites.
+    pub fn site(&self, defense: u8) -> Option<&String> {
+        if self.sites.len() < 2 { self.sites.first() } else { self.sites.get(defense as usize) }
     }
 
     /// Vrai quand ce score termine une partie classée : 4 manches avec 2 d'écart, ou 5 en prolongation
@@ -500,6 +510,7 @@ fn lire_interne(fichier: &[u8], limite: usize) -> Result<(Manche, Vec<u8>), Stri
         mon_equipe_entete: None,
         type_partie: prop("matchtype").and_then(|v| v.parse().ok()).unwrap_or(0),
         liste: prop("playlistcategory").and_then(|v| v.parse().ok()).unwrap_or(0),
+        sites: vec![],
     };
     let nombre = |k: &str| prop(k).and_then(|v| v.parse::<u32>().ok());
     manche.scores = [nombre("teamscore0").unwrap_or(0), nombre("teamscore1").unwrap_or(0)];
@@ -553,7 +564,7 @@ pub fn secondes_passees(avant: u32, maintenant: u32) -> Option<u32> {
 
 /// Parcourt les paquets dans l'ordre : joueurs (opérateur), changements d'opérateur, chrono, killfeed
 fn lire_paquets(b: &[u8], m: &mut Manche, profils: bool) {
-    let motifs: [&[u8]; 4] = [JOUEUR, CHANGEMENT_OPERATEUR, CHRONO, KILLFEED];
+    let motifs: [&[u8]; 5] = [JOUEUR, CHANGEMENT_OPERATEUR, CHRONO, APPARITION, KILLFEED];
     let mut chrono = 0u32;
     // Temps de jeu écoulé : on ajoute chaque seconde où le chrono descend ; ses sauts ne comptent pas
     let mut ecoule = 0u32;
@@ -583,6 +594,12 @@ fn lire_paquets(b: &[u8], m: &mut Manche, profils: bool) {
                     chrono = t;
                     m.chrono_fin = t;
                     m.ecoule_fin = ecoule;
+                }
+            }
+            3 => {
+                // Lieu d'apparition d'un attaquant, ou site d'une équipe
+                if let Some(t) = c.texte().filter(|t| t.contains("<br/>")) {
+                    m.sites.push(t);
                 }
             }
             _ => {
@@ -893,6 +910,7 @@ mod tests {
             mon_equipe_entete: None,
             type_partie: 2,
             liste: 245225348570,
+            sites: vec![],
         }
     }
 
@@ -910,6 +928,16 @@ mod tests {
         // Pose du désamorceur, fin de manche, passage à l'action
         assert_eq!((secondes_passees(90, 44), secondes_passees(30, 0), secondes_passees(1, 179)), (None, None, None));
         assert_eq!((secondes_passees(46, 45), secondes_passees(1, 0), secondes_passees(50, 50)), (Some(1), Some(1), None));
+    }
+
+    #[test]
+    fn site_de_l_equipe_qui_defend() {
+        let mut m = manche(&[], 0, 0);
+        assert_eq!(m.site(0), None);
+        m.sites = vec!["1F A<br/>1F B".into()];
+        assert_eq!((m.site(0).unwrap().as_str(), m.site(1).unwrap().as_str()), ("1F A<br/>1F B", "1F A<br/>1F B"));
+        m.sites.push("B C<br/>B D".into());
+        assert_eq!((m.site(0).unwrap().as_str(), m.site(1).unwrap().as_str()), ("1F A<br/>1F B", "B C<br/>B D"));
     }
 
     #[test]
