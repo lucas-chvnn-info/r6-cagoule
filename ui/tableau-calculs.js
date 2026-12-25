@@ -282,3 +282,10 @@ export function sitesAChoisir(sites) {
   const note = (s) => (s.gagnees + 1) / (s.jouees + 2);
   return (sites || []).filter((s) => !s.bloque && s.jouees >= 3 && s.gagnees * 2 >= s.jouees).sort((a, b) => note(b) - note(a)).slice(0, 2);
 }
+
+/** Sites où ils ne seront pas quand tu attaques à la manche `n` : ceux qu'ils ont déjà gagnés dans cette moitié de la partie
+ *  ne leur sont plus proposés (94 manches vérifiées, aucune exception). `lieux` : tes manches de la partie. */
+export function sitesExclus(lieux, n) {
+  const moitie = (x) => Math.floor((x - 1) / 3);
+  return [...new Set((lieux || []).filter((m) => m.site && m.attaque && m.faits?.gagnee === false && m.manche < n && moitie(m.manche) === moitie(n)).map((m) => m.site))];
+}

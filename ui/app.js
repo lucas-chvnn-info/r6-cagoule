@@ -2340,6 +2340,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.113.0': [
+    { icone: 'recherche', titre: 'Où ils ne seront pas', texte: 'Quand tu attaques, le scoreboard en jeu dit quels sites les adversaires ne peuvent plus défendre : ceux qu\'ils viennent de gagner.' },
+  ],
   '1.112.2': [
     { icone: 'courbe', titre: 'Encore plus légère en jeu', texte: 'Lire une manche demande trois fois moins de calcul au processeur : le scoreboard arrive plus vite et le jeu est moins dérangé.' },
   ],

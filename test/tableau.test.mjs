@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COULEURS, coupFatal, duel, empreinte, favori, forme, groupesDe, leursOperateurs, menace, petitCompte, phraseMort, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur, sitesAChoisir } from '../ui/tableau-calculs.js';
+import { COULEURS, coupFatal, duel, empreinte, favori, forme, groupesDe, leursOperateurs, menace, petitCompte, phraseMort, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur, sitesAChoisir, sitesExclus } from '../ui/tableau-calculs.js';
 
 const m = (manche, attaque, nous, eux, ops = []) => ({ mode: 'flex', manche, attaque, nous, eux, moi: 'moi', joueurs: [{ pseudo: 'moi', equipe: 1, operateur: 'Ash' }, ...ops.map((operateur, i) => ({ pseudo: 'e' + i, equipe: 0, operateur }))] });
 
@@ -219,4 +219,11 @@ test('sites à choisir en défense', () => {
   const s = (site, gagnees, jouees, bloque = false) => ({ site, gagnees, jouees, bloque });
   assert.deepEqual(sitesAChoisir([s('a', 2, 2), s('b', 2, 4), s('c', 5, 6), s('d', 1, 4), s('e', 9, 9, true), s('f', 3, 3)]).map((x) => x.site), ['f', 'c']);
   assert.deepEqual(sitesAChoisir(undefined), []);
+});
+
+test('sites que les adversaires ne peuvent plus défendre', () => {
+  const m = (manche, site, gagnee, attaque = true) => ({ manche, site, attaque, faits: { gagnee } });
+  const l = [m(1, 'a', false), m(2, 'b', true), m(3, 'a', false), m(4, 'c', false, false), m(5, 'd', null)];
+  assert.deepEqual([sitesExclus(l, 2), sitesExclus(l, 3), sitesExclus(l, 4), sitesExclus(l, 6)], [['a'], ['a'], [], []]);
+  assert.deepEqual([sitesExclus([m(4, 'x', false), m(5, null, false)], 6), sitesExclus(undefined, 2)], [['x'], []]);
 });
