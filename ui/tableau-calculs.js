@@ -73,7 +73,8 @@ export function communes(a, b) {
 export const COULEURS = ['#ff5caa', '#2dd4bf', '#ffb020', '#a78bfa', '#a3e635'];
 
 /** Qui joue ensemble : { pseudo: { id, couleur, avec: [{ pseudo, n }] } }. Ton groupe est écrit dans le replay ; pour les autres, il faut
- *  2 parties dans la même équipe, vues par toi ou dans leurs historiques, et rarement l'un contre l'autre. */
+ *  2 parties dans la même équipe, vues par toi ou dans leurs historiques, et rarement l'un contre l'autre.
+ *  Les liens les plus forts d'abord : un lien 4 fois plus faible que les leurs ne réunit pas deux duos, et en solo/duo un groupe s'arrête à 2. */
 export function groupesDe(b, rencontres, stats = {}) {
   const parent = new Map(b.joueurs.map((j) => [j.pseudo, j.pseudo])), racine = (x) => (parent.get(x) === x ? x : racine(parent.get(x))), paires = [];
   const mien = (j) => j.lien === 3 || j.lien === 5 || j.pseudo === b.moi;
@@ -84,10 +85,14 @@ export function groupesDe(b, rencontres, stats = {}) {
       // Un coéquipier que le replay dit hors de ton groupe
       if (!squad && ((mien(j) && k.lien === 2) || (mien(k) && j.lien === 2))) continue;
       if (!squad && (n < 2 || c.contre * 3 > n)) continue;
-      paires.push([j.pseudo, k.pseudo, n]);
-      parent.set(racine(j.pseudo), racine(k.pseudo));
+      paires.push([j.pseudo, k.pseudo, n, squad]);
     }
   });
+  const fort = (x) => Math.max(0, ...paires.filter((p) => p.includes(x)).map((p) => p[2])), taille = (x) => b.joueurs.filter((j) => racine(j.pseudo) === racine(x)).length;
+  for (const [x, y, n, squad] of [...paires].sort((p, q) => q[3] - p[3] || q[2] - p[2])) {
+    if (!squad && (n * 4 < Math.min(fort(x), fort(y)) || (b.mode === 'solo_duo' && taille(x) + taille(y) > 2))) continue;
+    if (racine(x) !== racine(y)) parent.set(racine(x), racine(y));
+  }
   const membres = new Map(), out = {};
   for (const j of [...b.joueurs].sort((x, y) => mien(y) - mien(x))) membres.set(racine(j.pseudo), [...(membres.get(racine(j.pseudo)) || []), j.pseudo]);
   [...membres.values()].filter((m) => m.length > 1).forEach((m, id) => {

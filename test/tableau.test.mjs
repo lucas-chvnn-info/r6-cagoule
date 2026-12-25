@@ -141,6 +141,20 @@ test('qui joue ensemble : replay, parties croisées et historiques', () => {
   assert.deepEqual(groupesDe({ moi: 'Moi', joueurs: b.joueurs }, {}, {}).X, undefined);
 });
 
+test('deux duos en face : deux couleurs, même s’ils se sont déjà croisés', () => {
+  const joueurs = [{ pseudo: 'Moi', equipe: 0, lien: 5 }, ...['A', 'B', 'C', 'D', 'E'].map((pseudo) => ({ pseudo, equipe: 1 }))], qui = (g) => ['A', 'B', 'C', 'D', 'E'].map((x) => g[x]?.id);
+  const vus = (bc) => ({ A: { ensemble: { B: 18 } }, B: { ensemble: { C: bc } }, C: { ensemble: { D: 15 } } });
+  for (const bc of [0, 2, 3]) {
+    const g = groupesDe({ moi: 'Moi', mode: 'flex', joueurs }, vus(bc));
+    assert.deepEqual(qui(g), [0, 0, 1, 1, undefined]);
+    assert.notEqual(g.A.couleur, g.C.couleur);
+    assert.deepEqual(g.B.avec, [{ pseudo: 'A', n: 18 }]);
+  }
+  // Un vrai groupe de 4 en flex reste entier ; en solo/duo, ce sont forcément deux duos
+  assert.deepEqual(qui(groupesDe({ moi: 'Moi', mode: 'flex', joueurs }, vus(12))), [0, 0, 0, 0, undefined]);
+  assert.deepEqual(qui(groupesDe({ moi: 'Moi', mode: 'solo_duo', joueurs }, vus(12))), [0, 0, 1, 1, undefined]);
+});
+
 test('forme d’un joueur', () => {
   const t = 1e12, l = (issues, age = 0) => ({ matchs: [...issues].map((c, i) => [t - age - i * 18e5, c === 'V' ? 1 : -1]) });
   assert.equal(forme(l('VVVVD'), t).texte, 'En feu ×4');

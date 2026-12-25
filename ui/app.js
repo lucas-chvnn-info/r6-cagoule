@@ -2236,6 +2236,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.84.1': [
+    { icone: 'recherche', titre: 'Deux duos, deux couleurs', texte: 'Deux duos d’une même équipe ne sont plus confondus avec un groupe de 4 s’ils se sont déjà croisés.' },
+  ],
   '1.84.0': [
     { icone: 'recherche', titre: 'Qui joue ensemble', texte: 'En jeu, une couleur par groupe à gauche des joueurs, chez toi comme en face. La bulle dit avec qui et combien de parties.' },
     { icone: 'jouer', titre: 'En feu, en forme, en chute', texte: 'Une étiquette sur les joueurs qui enchaînent les victoires ou les défaites en classé.' },
