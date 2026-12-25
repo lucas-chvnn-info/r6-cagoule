@@ -889,6 +889,7 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
         }
         let (app, enregistrement) = (app.clone(), enregistrement.clone());
         let _ = thread::Builder::new().name("clip-auto".into()).spawn(move || {
+            crate::systeme::apres_le_jeu();
             let etat = app.state::<Arc<Etat>>();
             let nom = fichier.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             let octets = match std::fs::read(&fichier) {
@@ -908,6 +909,7 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                 let (app, manche, nom, flux) = (app.clone(), manche.clone(), nom.clone(), flux.clone());
                 let partie = fichier.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 let _ = thread::Builder::new().name("degats".into()).spawn(move || {
+                    crate::systeme::apres_le_jeu();
                     let etat = app.state::<Arc<Etat>>();
                     let debut = Instant::now();
                     let bilan = crate::degats_r6::bilan(&flux, &manche, &mut etat.degats_historique.lock().unwrap());

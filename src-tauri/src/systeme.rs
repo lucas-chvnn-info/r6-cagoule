@@ -121,6 +121,12 @@ pub fn priorite_gpu_haute_pid(pid: u32) -> Option<i32> {
     }
 }
 
+/// Le calcul du fil en cours passe après le jeu : lecture des replays, pendant que tu joues
+pub fn apres_le_jeu() {
+    use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+    unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+}
+
 /// Active un privilège du jeton de l'app (déjà détenu en administrateur, mais désactivé par défaut)
 fn activer_privilege(nom: &str) -> bool {
     use windows_sys::Win32::Security::{AdjustTokenPrivileges, LookupPrivilegeValueW, LUID_AND_ATTRIBUTES, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY};
@@ -262,6 +268,17 @@ fn version_nvidia(v: &str) -> String {
 
 #[cfg(test)]
 mod tests_famille {
+    #[test]
+    fn priorite_du_fil_seulement() {
+        use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL, THREAD_PRIORITY_NORMAL};
+        let lire = || unsafe { GetThreadPriority(GetCurrentThread()) };
+        let bas = std::thread::spawn(move || {
+            super::apres_le_jeu();
+            lire()
+        });
+        assert_eq!((bas.join().unwrap(), std::thread::spawn(lire).join().unwrap()), (THREAD_PRIORITY_BELOW_NORMAL, THREAD_PRIORITY_NORMAL));
+    }
+
     use super::*;
 
     #[test]

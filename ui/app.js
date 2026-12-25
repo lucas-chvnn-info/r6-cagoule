@@ -2340,6 +2340,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.115.4': [
+    { icone: 'courbe', titre: 'Le jeu d\'abord', texte: 'À la fin d\'une manche, la lecture du replay laisse toujours passer Rainbow Six avant elle.' },
+  ],
   '1.115.3': [
     { icone: 'courbe', titre: 'Moins à faire défiler', texte: 'Ton rang, ton KD et tes victoires tiennent sur une ligne : le contenu de chaque onglet du Tracker remonte à l\'écran.' },
   ],
