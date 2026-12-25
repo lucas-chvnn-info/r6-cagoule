@@ -12,7 +12,7 @@ import { detailsCourts, genreClip, texteClip, parFrequence, parJour, partiesParJ
 import { armesHtml, viseeHtml, calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, mvpHtml, duelsHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
 import { completer, fusionner } from './parties.js';
-import { choisirMoments } from './bestof.js';
+import { choisirMoments, trierClips } from './bestof.js';
 import { creerChaleur, pointsDe, resumer } from './chaleur.js';
 import { NIVEAUX, calculer, comparer, resumerR6 } from './trophees.js';
 import { creerTrophees3d } from './trophees3d.js';
@@ -808,7 +808,8 @@ function afficherGalerie() {
   const jeux = parFrequence(clipsListe.map((c) => c.jeu));
   if (jeux.length < 2 || !jeux.some(([j]) => j === vueClips.jeu)) vueClips.jeu = null;
   remplirMenus(clipsListe.filter((c) => !vueClips.jeu || c.jeu === vueClips.jeu));
-  const visibles = clipsListe.filter((c) => (!vueClips.jeu || c.jeu === vueClips.jeu) && filtres(c)).sort((x, y) => y.date - x.date);
+  const visibles = trierClips(clipsListe.filter((c) => (!vueClips.jeu || c.jeu === vueClips.jeu) && filtres(c)), vueClips.tri);
+  $('#clips-tri').classList.toggle('actif', !!vueClips.tri);
   const onglet = (jeu, nom, n) => `<button class="${vueClips.jeu === jeu ? 'actif' : ''}" data-jeu="${esc(jeu || '')}" role="tab" aria-selected="${vueClips.jeu === jeu}">${esc(nom)} <small>${n}</small></button>`;
   $('#clips-fil').innerHTML = jeux.length > 1
     ? `<div class="onglets-r6" role="tablist">${onglet(null, 'Tous', clipsListe.length)}${jeux.map(([j, n]) => onglet(j, j, n)).join('')}</div>`
@@ -819,7 +820,7 @@ function afficherGalerie() {
   }
   // Rangés par jour, le plus récent en premier
   galerie.unJeu = jeux.length < 2;
-  galerie.reste = parJour(visibles).flatMap((j) => [{ jour: j }, ...j.clips]);
+  galerie.reste = vueClips.tri ? visibles : parJour(visibles).flatMap((j) => [{ jour: j }, ...j.clips]);
   poserTuiles(Math.max(PAQUET_CLIPS, deja));
 }
 
@@ -876,7 +877,7 @@ function tuileClip(c, i) {
   const infos = document.createElement('small');
   const d = new Date(c.date * 1000);
   // Le jour est au-dessus ; le jeu ne compte que s'il y en a plusieurs à l'écran
-  const heure = d.toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' });
+  const heure = vueClips.tri ? d.toLocaleDateString('fr-CH', { day: 'numeric', month: 'short' }) : d.toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' });
   if (details) infos.title = `${c.nom.split(' · ').at(-1)} · ${heure} · ${taillePetite(c.octets)}${court.loin ? ` · kill le plus loin à ${court.loin} m` : ''}`;
   infos.textContent = details ? `${details} · ${heure}` : `${titre ? `${c.nom.split(' · ').at(-1)} · ` : vueClips.jeu || galerie.unJeu ? '' : `${c.jeu} · `}${heure} · ${taillePetite(c.octets)}`;
   textes.append(nom, infos);
@@ -980,7 +981,7 @@ $('#btn-partage-valider').addEventListener('click', async (e) => {
   } catch {}
 });
 
-const vueClips = { jeu: null, filtre: '', recherche: '', carte: '', operateur: '', arme: '', favoris: false };
+const vueClips = { jeu: null, filtre: '', recherche: '', carte: '', operateur: '', arme: '', favoris: false, tri: '' };
 
 /** Cartes de R6 (le reste d'un nom de clip auto est l'opérateur) */
 const CARTES_R6 = new Set(['Bank', 'Bartlett', 'Border', 'Calypso Casino', 'Chalet', 'Clubhouse', 'Coastline', 'Consulate', 'Emerald Plains', 'Favela', 'Fortress', 'Hereford', 'House', 'Kafe', 'Kanal', 'Lair', 'Nighthaven Labs', 'Oregon', 'Outback', 'Presidential Plane', 'Skyscraper', 'Stadium', 'Stadium Bravo', 'Theme Park', 'Tower', 'Villa', 'Yacht', 'Litoral']);
@@ -1028,6 +1029,7 @@ $('#clips-favoris').addEventListener('click', () => {
   vueClips.favoris = !vueClips.favoris;
   afficherGalerie();
 });
+$('#clips-tri').addEventListener('change', (e) => { vueClips.tri = e.target.value; afficherGalerie(); });
 $('#clips-filtres').addEventListener('click', (e) => {
   const b = e.target.closest('[data-filtre]');
   if (!b) return;
@@ -2325,6 +2327,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.97.0': [
+    { icone: 'jouer', titre: 'Tes plus beaux clips d\'abord', texte: 'Page Clips : range-les par plus belle action, kill le plus loin ou nombre de têtes, au lieu de la date.' },
+  ],
   '1.96.0': [
     { icone: 'recherche', titre: 'Quelle équipe est la plus forte ?', texte: 'En partie, le tracker montre le rang moyen et le KD moyen de chaque équipe, à côté de son nom.' },
   ],

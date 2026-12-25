@@ -36,3 +36,10 @@ export function choisirMoments(clips, { depuis = 0, favoris = false, jeu = '', d
   const finale = pris.shift(), ouverture = pris.length > 1 ? [pris.shift()] : [];
   return finale ? [...ouverture, ...pris.reverse(), finale] : [];
 }
+
+const NOTES = { action: (c) => Math.max(0, ...actionsDuClip(c).map((a) => a.score)), loin: (c) => c.court?.loin || 0, tetes: (c) => c.court?.tetes || 0 };
+/** Clips dans l'ordre choisi : '' = date, sinon la note voulue. Ceux qui n'en ont pas (sans kill relevé) passent à la fin ; à égalité, le plus récent d'abord */
+export function trierClips(clips, tri = '') {
+  const note = NOTES[tri] || (() => 0);
+  return clips.map((c) => ({ c, n: note(c) })).sort((a, b) => b.n - a.n || b.c.date - a.c.date).map((x) => x.c);
+}
