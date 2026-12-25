@@ -1385,28 +1385,38 @@ fn marqueurs_voisins(clip: &Path) -> PathBuf {
 /// Repères du clip : ceux du PC ou ceux rangés à côté du clip, les plus récents l'emportent
 /// (des repères corrigés posés à côté du clip remplacent d'anciens repères du PC)
 pub fn marqueurs(stock: &Stockage, clip: &Path) -> Vec<Marqueur> {
-    marqueurs_avec(stock, clip, true)
+    marqueurs_avec(stock, clip, fs::metadata(marqueurs_voisins(clip)).and_then(|m| m.modified()).ok())
 }
 
-/// `voisins` : faux si le dossier du clip n'a pas de « .fps-cagoule » (on évite d'interroger le serveur pour rien)
-fn marqueurs_avec(stock: &Stockage, clip: &Path, voisins: bool) -> Vec<Marqueur> {
-    let lire = |f: &Path| {
-        let date = fs::metadata(f).and_then(|m| m.modified()).ok()?;
-        let liste = fs::read_to_string(f).ok().and_then(|t| serde_json::from_str::<Vec<Marqueur>>(&t).ok())?;
-        Some((date, liste))
-    };
-    match (lire(&fichier_marqueurs(stock, clip)), if voisins { lire(&marqueurs_voisins(clip)) } else { None }) {
-        (Some((dl, l)), Some((dv, v))) => {
-            if dv > dl {
-                v
-            } else {
-                l
-            }
+/// Fichiers de repères d'un dossier de clips (nom en minuscules → date), lus d'un coup
+fn dates_voisins(dossier: &Path) -> std::collections::HashMap<String, SystemTime> {
+    let Ok(l) = fs::read_dir(dossier.join(".fps-cagoule")) else { return Default::default() };
+    l.flatten().filter_map(|e| Some((e.file_name().to_string_lossy().to_lowercase(), e.metadata().ok()?.modified().ok()?))).collect()
+}
+
+/// `voisin` : date des repères rangés à côté du clip, s'il y en a. Le fichier n'est lu que s'il est plus récent que celui
+/// du PC, et une seule fois tant qu'il ne change pas.
+fn marqueurs_avec(stock: &Stockage, clip: &Path, voisin: Option<SystemTime>) -> Vec<Marqueur> {
+    type Lus = std::collections::HashMap<PathBuf, (SystemTime, Vec<Marqueur>)>;
+    static LUS: std::sync::Mutex<Option<Lus>> = std::sync::Mutex::new(None);
+    let lire = |f: &Path| fs::read_to_string(f).ok().and_then(|t| serde_json::from_str::<Vec<Marqueur>>(&t).ok());
+    let local = fichier_marqueurs(stock, clip);
+    let date_locale = fs::metadata(&local).and_then(|m| m.modified()).ok();
+    if let Some(date) = voisin.filter(|v| date_locale.is_none_or(|l| *v > l)) {
+        let f = marqueurs_voisins(clip);
+        if let Some((_, l)) = LUS.lock().unwrap().as_ref().and_then(|l| l.get(&f)).filter(|(d, _)| *d == date) {
+            return l.clone();
         }
-        (Some((_, l)), None) => l,
-        (None, Some((_, v))) => v,
-        (None, None) => reperes_ancien_nom(stock, clip),
+        if let Some(l) = lire(&f) {
+            LUS.lock().unwrap().get_or_insert_with(Default::default).insert(f, (date, l.clone()));
+            return l;
+        }
     }
+    if let Some(l) = date_locale.and_then(|_| lire(&local)) {
+        return l;
+    }
+    // Repères du PC illisibles : ceux d'à côté, même plus anciens
+    voisin.and_then(|_| lire(&marqueurs_voisins(clip))).unwrap_or_else(|| reperes_ancien_nom(stock, clip))
 }
 
 /// Cartes renommées après coup (identifiant de carte mal reconnu) : (nom actuel, ancien nom dans le titre des clips)
@@ -1677,6 +1687,12 @@ pub fn nom_affiche(nom: &str) -> String {
 /// Vidéos .mp4 d'un dossier et de ses sous-dossiers (4 niveaux), avec le jeu :
 /// celui qui contient la vidéo (Clips\R6\…, ou Medal\Clips\R6\… recopié tel quel), « Autres » à la racine
 fn videos(racine: &Path) -> Vec<(PathBuf, String)> {
+    videos_infos(racine).into_iter().map(|(p, jeu, _)| (p, jeu)).collect()
+}
+
+/// Comme `videos`, avec la date et la taille : Windows les donne avec la liste du dossier. Les redemander fichier par
+/// fichier coûte plusieurs allers-retours par clip quand le dossier est sur un serveur.
+fn videos_infos(racine: &Path) -> Vec<(PathBuf, String, Option<fs::Metadata>)> {
     let mut trouves = Vec::new();
     let mut pile = vec![(racine.to_path_buf(), 0u8, None::<String>)];
     let mut vus = 0usize;
@@ -1697,7 +1713,7 @@ fn videos(racine: &Path) -> Vec<(PathBuf, String)> {
                     pile.push((p, profondeur + 1, Some(nom)));
                 }
             } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mp4")) {
-                trouves.push((p, jeu.clone().unwrap_or_else(|| "Autres".into())));
+                trouves.push((p, jeu.clone().unwrap_or_else(|| "Autres".into()), e.metadata().ok()));
             }
         }
     }
@@ -1715,13 +1731,13 @@ pub fn liste(stock: &Stockage, fini: impl FnOnce() + Send + 'static) -> Vec<Clip
     let mut sans_miniature = Vec::new();
     let mut deja = std::collections::HashSet::new();
     let aimes = favoris(stock);
-    let mut voisins_par_dossier: std::collections::HashMap<PathBuf, bool> = std::collections::HashMap::new();
+    let mut voisins_par_dossier: std::collections::HashMap<PathBuf, std::collections::HashMap<String, SystemTime>> = std::collections::HashMap::new();
     for racine in dossiers_clips(stock) {
-        for (p, jeu) in videos(&racine) {
+        for (p, jeu, infos) in videos_infos(&racine) {
             if !deja.insert(chemin_simple(&p).to_lowercase()) {
                 continue;
             }
-            let Ok(m) = fs::metadata(&p) else { continue };
+            let Some(m) = infos else { continue };
             // Chemin de la miniature (l'interface la lit comme une image) plutôt que ses octets en base64
             let fichier_image = miniatures(stock).join(cle_miniature(&p));
             let image = fichier_image.is_file().then(|| fichier_image.to_string_lossy().into_owned());
@@ -1735,11 +1751,12 @@ pub fn liste(stock: &Stockage, fini: impl FnOnce() + Send + 'static) -> Vec<Clip
                 octets: m.len(),
                 miniature: image,
                 marqueurs: {
-                    // Repères rangés à côté du clip : on ne les cherche que si le dossier « .fps-cagoule » existe
-                    // (une seule question au serveur par dossier au lieu d'une par clip)
+                    // Repères rangés à côté du clip : le dossier « .fps-cagoule » est lu une fois, avec ses dates
+                    // (une seule question au serveur par dossier au lieu de plusieurs par clip)
                     let dossier = p.parent().map(Path::to_path_buf).unwrap_or_default();
-                    let voisins = *voisins_par_dossier.entry(dossier.clone()).or_insert_with(|| dossier.join(".fps-cagoule").is_dir());
-                    marqueurs_avec(stock, &p, voisins)
+                    let voisins = voisins_par_dossier.entry(dossier).or_insert_with_key(|d| dates_voisins(d));
+                    let nom = marqueurs_voisins(&p).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+                    marqueurs_avec(stock, &p, voisins.get(&nom).copied())
                 },
                 lien: crate::liens::lien(stock, &p),
                 favori: aimes.contains(&cle_favori(&p)),
@@ -2445,6 +2462,20 @@ mod tests {
         fs::write(&clip, b"x").unwrap();
         fs::write(marqueurs_voisins(&clip), r#"[{"t":4.5,"genre":"kill","detail":"x","headshot":true}]"#).unwrap();
         let stock = Stockage::ouvrir(d.join("donnees"));
+        assert_eq!(marqueurs(&stock, &clip).len(), 1);
+        // La galerie : mêmes repères, date et taille prises dans la liste du dossier
+        let voisins = dates_voisins(clip.parent().unwrap());
+        assert_eq!(marqueurs_avec(&stock, &clip, voisins.get("3k · kaid · oregon.mp4.json").copied()).len(), 1);
+        let (_, _, infos) = videos_infos(&d).remove(0);
+        assert_eq!(infos.map(|m| m.len()), Some(1));
+        // Repères du PC plus récents : ils l'emportent ; puis ceux d'à côté, corrigés après coup
+        let plus_tard = |f: &Path, s: u64| fs::File::options().write(true).open(f).unwrap().set_modified(SystemTime::now() + Duration::from_secs(s)).unwrap();
+        let local = fichier_marqueurs(&stock, &clip);
+        fs::create_dir_all(local.parent().unwrap()).unwrap();
+        fs::write(&local, "[]").unwrap();
+        plus_tard(&local, 60);
+        assert_eq!(marqueurs(&stock, &clip).len(), 0);
+        plus_tard(&marqueurs_voisins(&clip), 120);
         assert_eq!(marqueurs(&stock, &clip).len(), 1);
         // Le dossier caché n'est pas pris pour un jeu
         assert_eq!(videos(&d).len(), 1);

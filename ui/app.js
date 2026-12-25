@@ -610,30 +610,50 @@ let clipsInstallation = false;
 const avecImages = (liste) =>
   liste.map((c) => (c.miniature && !c.miniature.startsWith('data:') ? { ...c, miniature: window.__TAURI__.core.convertFileSrc(c.miniature) } : c));
 
+/** Galerie gardée d'une ouverture de l'app à l'autre : montrée tout de suite, pendant que le dossier (peut-être sur le serveur) est relu */
+const CLIPS_GARDES = 600;
+let clipsLus = false;
+function garderClips() {
+  try { localStorage.setItem('clipsConnus', JSON.stringify(clipsListe.slice(0, CLIPS_GARDES))); } catch {}
+}
+
 async function chargerClips() {
-  // Galerie déjà connue : affichée tout de suite, puis relue (le dossier peut être sur le serveur)
+  if (!clipsLus && !clipsListe.length) {
+    try { clipsListe = JSON.parse(localStorage.getItem('clipsConnus')) || []; } catch {}
+    clipsListe.forEach((c) => courts.set(c.chemin, c.court || null));
+  }
   if (clipsListe.length) afficherClips();
-  [clipsEtat, clipsListe] = await Promise.all([invoke('clips_etat').catch(() => null), invoke('clips_liste').then(avecImages).catch(() => [])]);
+  // L'état essaie d'écrire dans le dossier : la galerie ne l'attend pas
+  const etat = invoke('clips_etat').catch(() => null).then((e) => { clipsEtat = e; afficherReglagesClips(); });
+  const lus = await invoke('clips_liste').then(avecImages).catch(() => null);
+  if (lus) {
+    lus.forEach((c) => (c.court = courts.get(c.chemin) || null));
+    // Rien de neuf : la galerie déjà à l'écran reste telle quelle
+    if (!clipsLus || JSON.stringify(lus) !== JSON.stringify(clipsListe)) clipsListe = lus;
+    clipsLus = true;
+  }
   // Images des jeux pour les dossiers de la galerie
   if (!vignettes.size) await lireVignettes();
+  afficherGalerie();
+  garderClips();
   resumesClips(clipsListe);
-  afficherClips();
+  await etat;
 }
 
 /** Armes, têtes, distance et score de chaque clip : lus à part, la galerie s'affiche sans les attendre */
 const courts = new Map();
 async function resumesClips(liste) {
-  const poser = () => liste.forEach((c) => (c.court = courts.get(c.chemin) || null));
-  poser();
-  const avant = JSON.stringify(liste.map((c) => c.court));
+  const poser = () => { liste.forEach((c) => (c.court = courts.get(c.chemin) || null)); afficherGalerie(); };
   // Par petits paquets : la première fois, chaque manche rangée est relue
   for (let i = 0; i < liste.length; i += 40) {
     const lot = liste.slice(i, i + 40), r = await invoke('clips_resumes', { chemins: lot.map((c) => c.chemin) }).catch(() => []);
     lot.forEach((c, k) => courts.set(c.chemin, r[k] || null));
     if (clipsListe !== liste) return;
+    // Les plus récents d'abord : ils sont à l'écran
+    if (!i) poser();
   }
   poser();
-  if (JSON.stringify(liste.map((c) => c.court)) !== avant) afficherClips();
+  garderClips();
 }
 
 // Clips restés sur le PC (serveur injoignable au moment du clip) : bouton pour les envoyer
@@ -661,6 +681,11 @@ $('#btn-clips-envoyer').addEventListener('click', async (e) => {
 const taillePetite = (o) => (o >= Go ? `${(o / Go).toFixed(1).replace('.', ',')} Go` : `${Math.max(1, Math.round(o / 1024 ** 2))} Mo`);
 
 function afficherClips() {
+  afficherReglagesClips();
+  afficherGalerie();
+}
+
+function afficherReglagesClips() {
   $('#btn-bestof').hidden = !clipsEtat?.installe || !clipsListe.some((c) => c.jeu !== 'Best of' && c.marqueurs?.some((m) => m.genre === 'kill'));
   if (!reglages) return;
   afficherClipsLocaux();
@@ -701,7 +726,50 @@ function afficherClips() {
     $('#btn-clips-defaut').hidden = !clipsEtat.personnalise;
     if (!clipsEtat.accessible) $('#clips-dossier-chemin').title = 'Injoignable pour l\'instant : les clips iront dans Vidéos';
   }
-  const grille = $('#clips-grille');
+}
+
+/** Tuiles posées par paquets, la suite en descendant : une grosse galerie ne bloque plus l'app */
+const PAQUET_CLIPS = 36;
+const galerie = { cle: '', filtres: '', reste: [], posees: 0, guetteur: null };
+function poserTuiles(n) {
+  const bloc = document.createDocumentFragment();
+  for (const x of galerie.reste.splice(0, n)) {
+    if (x.jour) {
+      const titre = document.createElement('h2');
+      titre.className = 'clips-jour';
+      titre.innerHTML = `${esc(x.jour.nom)}<small>${x.jour.resume}</small>`;
+      bloc.append(titre);
+    } else bloc.append(tuileClip(x, galerie.posees));
+    galerie.posees++;
+  }
+  const grille = $('#clips-grille'), fin = grille.querySelector('.clips-fin');
+  if (fin) fin.before(bloc); else grille.append(bloc);
+  if (!galerie.reste.length) return fin?.remove();
+  if (fin) return;
+  const marque = document.createElement('div');
+  marque.className = 'clips-fin';
+  grille.append(marque);
+  galerie.guetteur?.disconnect();
+  galerie.guetteur = new IntersectionObserver(([e]) => {
+    if (!e.isIntersecting) return;
+    poserTuiles(PAQUET_CLIPS);
+    // Toujours à l'écran après un paquet (grande fenêtre) : on redemande
+    galerie.guetteur.unobserve(marque);
+    if (marque.isConnected) galerie.guetteur.observe(marque);
+  }, { root: $('main'), rootMargin: '900px 0px' });
+  galerie.guetteur.observe(marque);
+}
+
+function afficherGalerie() {
+  if (!reglages) return;
+  const touche = reglages.clips_touche?.nom || 'F8', grille = $('#clips-grille'), filtresVus = JSON.stringify(vueClips);
+  const cle = JSON.stringify([filtresVus, clipsListe, reglages.clips, touche, reglages.clips_duree_s, new Date().toDateString()]);
+  if (cle === galerie.cle && grille.firstChild) return;
+  // Même vue, contenu mis à jour : autant de tuiles qu'avant, pour ne pas perdre sa place, et sans les animer de nouveau
+  const deja = galerie.filtres === filtresVus ? galerie.posees : 0;
+  grille.classList.toggle('deja', !!galerie.cle);
+  Object.assign(galerie, { cle, filtres: filtresVus, reste: [], posees: 0 });
+  galerie.guetteur?.disconnect();
   grille.innerHTML = '';
   if (!clipsListe.length) {
     $('#clips-outils').hidden = true;
@@ -739,13 +807,9 @@ function afficherClips() {
     return;
   }
   // Rangés par jour, le plus récent en premier
-  let i = 0;
-  for (const j of parJour(visibles)) {
-    const titre = document.createElement('h2');
-    titre.className = 'clips-jour';
-    titre.innerHTML = `${esc(j.nom)}<small>${j.resume}</small>`;
-    grille.append(titre, ...j.clips.map((c) => tuileClip(c, i++)));
-  }
+  galerie.unJeu = jeux.length < 2;
+  galerie.reste = parJour(visibles).flatMap((j) => [{ jour: j }, ...j.clips]);
+  poserTuiles(Math.max(PAQUET_CLIPS, deja));
 }
 
 const COEUR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.2-9.4C1.6 7.6 3.9 4.5 7.2 4.5c2 0 3.7 1.1 4.8 2.8 1.1-1.7 2.8-2.8 4.8-2.8 3.3 0 5.6 3.1 4.4 6.6-1.7 4.8-9.2 9.4-9.2 9.4z"/></svg>';
@@ -789,7 +853,7 @@ function tuileClip(c, i) {
       majCoeur();
       toast(String(err), 6000);
     }
-    if (vueClips.favoris && !c.favori) afficherClips();
+    if (vueClips.favoris && !c.favori) afficherGalerie();
   });
   tuile.append(coeur);
   const pied = document.createElement('div');
@@ -803,7 +867,7 @@ function tuileClip(c, i) {
   // Le jour est au-dessus ; le jeu ne compte que s'il y en a plusieurs à l'écran
   const heure = d.toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' });
   if (details) infos.title = `${c.nom.split(' · ').at(-1)} · ${heure} · ${taillePetite(c.octets)}${court.loin ? ` · kill le plus loin à ${court.loin} m` : ''}`;
-  infos.textContent = details ? `${details} · ${heure}` : `${titre ? `${c.nom.split(' · ').at(-1)} · ` : vueClips.jeu || clipsListe.every((x) => x.jeu === c.jeu) ? '' : `${c.jeu} · `}${heure} · ${taillePetite(c.octets)}`;
+  infos.textContent = details ? `${details} · ${heure}` : `${titre ? `${c.nom.split(' · ').at(-1)} · ` : vueClips.jeu || galerie.unJeu ? '' : `${c.jeu} · `}${heure} · ${taillePetite(c.octets)}`;
   textes.append(nom, infos);
   if (de.operateur) pied.insertAdjacentHTML('beforeend', icone(de.operateur));
   const suppr = document.createElement('button');
@@ -941,29 +1005,29 @@ function remplirMenus(clips) {
 for (const [cle, id] of [['carte', '#clips-carte'], ['operateur', '#clips-operateur'], ['arme', '#clips-arme']]) {
   $(id).addEventListener('change', (e) => {
     vueClips[cle] = e.target.value;
-    afficherClips();
+    afficherGalerie();
   });
 }
 
 $('#clips-recherche').addEventListener('input', (e) => {
   vueClips.recherche = e.target.value;
-  afficherClips();
+  afficherGalerie();
 });
 $('#clips-favoris').addEventListener('click', () => {
   vueClips.favoris = !vueClips.favoris;
-  afficherClips();
+  afficherGalerie();
 });
 $('#clips-filtres').addEventListener('click', (e) => {
   const b = e.target.closest('[data-filtre]');
   if (!b) return;
   vueClips.filtre = vueClips.filtre === b.dataset.filtre ? '' : b.dataset.filtre;
-  afficherClips();
+  afficherGalerie();
 });
 $('#clips-fil').addEventListener('click', (e) => {
   const b = e.target.closest('[data-jeu]');
   if (!b) return;
   vueClips.jeu = b.dataset.jeu || null;
-  afficherClips();
+  afficherGalerie();
 });
 
 const dureeTexte = (s) => (s >= 60 ? `${s / 60} min` : `${s} s`);
@@ -2236,6 +2300,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.86.0': [
+    { icone: 'jouer', titre: 'Page Clips plus rapide', texte: 'Tes clips s’affichent dès l’ouverture, même s’ils sont sur un serveur. Recherche et filtres répondent sans bloquer l’app.' },
+  ],
   '1.85.0': [
     { icone: 'jouer', titre: 'Un tracker plus rapide', texte: 'Chaque joueur s’affiche dès que ses stats arrivent. Ceux déjà vus cette saison montrent tout de suite leur dernier rang, en pâle, puis il se met à jour.' },
     { icone: 'recherche', titre: 'Pseudos cachés', texte: 'Un « ? » avec une bulle, au lieu d’une attente sans fin.' },

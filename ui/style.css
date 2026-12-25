@@ -650,6 +650,7 @@ main { position: relative; }
 .touche-clavier.ecoute { border-color: var(--accent-clair); color: var(--accent-clair); animation: eclair-pulse 1.4s ease-in-out infinite; font-weight: 500; }
 .clips-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
 .clip { background: var(--carte); border: 1px solid var(--bordure); border-radius: 14px; overflow: hidden; animation: apparition .35s ease both; transition: border-color .25s, box-shadow .25s, transform .25s; }
+.clips-grille.deja .clip { animation: none; } .clips-fin { grid-column: 1 / -1; height: 1px; }
 .clip:hover { border-color: rgba(92, 160, 255, .5); box-shadow: 0 0 24px rgba(47, 111, 237, .25); transform: translateY(-3px); }
 .clip::after { display: none; }
 .clip-visuel {
