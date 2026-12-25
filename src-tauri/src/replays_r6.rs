@@ -196,6 +196,9 @@ pub struct Joueur {
     /// d'une nouvelle saison absent de la liste
     #[serde(skip)]
     role_entete: String,
+    /// Lieu d'apparition choisi (attaquants) : « Valley », « RANDOM » ; vide pour un défenseur
+    #[serde(skip)]
+    pub apparition: String,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -463,7 +466,7 @@ fn lire_interne(fichier: &[u8], limite: usize) -> Result<(Manche, Vec<u8>), Stri
         let v = c.texte_entete().ok_or("En-tête illisible")?;
         if k == "playerid" {
             dans_joueur = true;
-            joueurs.push(Joueur { pseudo: String::new(), equipe: 0, operateur_id: 0, operateur: None, profil: String::new(), id_entete: v.parse().unwrap_or(0), id_dissect: vec![], id_ui: 0, role_entete: String::new() });
+            joueurs.push(Joueur { pseudo: String::new(), equipe: 0, operateur_id: 0, operateur: None, profil: String::new(), id_entete: v.parse().unwrap_or(0), id_dissect: vec![], id_ui: 0, role_entete: String::new(), apparition: String::new() });
         } else if k == "playlistcategory" || k == "id" {
             dans_joueur = false;
         }
@@ -659,11 +662,12 @@ fn lire_joueur(c: &mut Curseur, m: &mut Manche, rang: usize, profils: bool) -> O
             j.operateur_id = op;
             j.id_dissect = id;
             j.id_ui = id_ui;
+            j.apparition = apparition;
             if !profil.is_empty() {
                 j.profil = profil;
             }
         }
-        None if !pseudo.is_empty() => m.joueurs.push(Joueur { pseudo, equipe, operateur_id: op, operateur: None, profil, id_entete: 0, id_dissect: id, id_ui, role_entete: String::new() }),
+        None if !pseudo.is_empty() => m.joueurs.push(Joueur { pseudo, equipe, operateur_id: op, operateur: None, profil, id_entete: 0, id_dissect: id, id_ui, role_entete: String::new(), apparition }),
         None => {}
     }
     Some(())
@@ -870,7 +874,7 @@ mod tests {
 
     #[test]
     fn operateur_reellement_joue() {
-        let j = |nom: &str, equipe: u8| Joueur { pseudo: nom.into(), equipe, operateur_id: 1, operateur: Some(nom.into()), profil: String::new(), id_entete: 0, id_dissect: vec![], id_ui: 0, role_entete: String::new() };
+        let j = |nom: &str, equipe: u8| Joueur { pseudo: nom.into(), equipe, operateur_id: 1, operateur: Some(nom.into()), profil: String::new(), id_entete: 0, id_dissect: vec![], id_ui: 0, role_entete: String::new(), apparition: String::new() };
         let ops = |l: &[Joueur]| l.iter().map(|j| j.operateur.clone().unwrap()).collect::<Vec<_>>();
         // Deux changements ratés : l'ordre de l'équipement l'emporte, les défenseurs ne bougent pas
         let mut l = vec![j("Kaid", 1), j("Mute", 1), j("Twitch", 0), j("Thatcher", 0), j("Nomad", 0)];
@@ -910,7 +914,7 @@ mod tests {
             map: nom_map(407193663917).map(String::from),
             manche: 5,
             moi: Some("Cagoule".into()),
-            joueurs: vec![Joueur { pseudo: "Cagoule".into(), equipe: 0, operateur_id: op, operateur: nom_operateur(op).map(String::from), profil: String::new(), id_entete: 0, id_dissect: vec![], id_ui: 0, role_entete: String::new() }],
+            joueurs: vec![Joueur { pseudo: "Cagoule".into(), equipe: 0, operateur_id: op, operateur: nom_operateur(op).map(String::from), profil: String::new(), id_entete: 0, id_dissect: vec![], id_ui: 0, role_entete: String::new(), apparition: String::new() }],
             kills: kills.iter().enumerate().map(|(i, (t, c))| Kill { tueur: t.to_string(), victime: format!("ennemi{i}"), headshot: false, chrono: *c, ko: None, ecoule: 180 - c, t: (180 - c) as f64, ko_t: None, place: 0 }).collect(),
             chrono_fin,
             ecoule_fin: 180 - chrono_fin,

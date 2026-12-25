@@ -41,6 +41,17 @@ export function leursOperateurs(manches, attaque) {
   return [...o].map(([nom, fois]) => ({ nom, fois })).sort((a, b) => b.fois - a.fois || a.nom.localeCompare(b.nom));
 }
 
+/** Par où l'adversaire arrive quand tu défends : [{ nom, fois }], le lieu le plus choisi d'abord */
+export function leursArrivees(manches) {
+  const o = new Map();
+  for (const m of manches) {
+    const moi = m.joueurs.find((j) => j.pseudo === m.moi);
+    if (!moi || m.attaque !== false) continue;
+    for (const j of m.joueurs) if (j.equipe !== moi.equipe && j.arrivee) o.set(j.arrivee, (o.get(j.arrivee) || 0) + 1);
+  }
+  return [...o].map(([nom, fois]) => ({ nom, fois })).sort((a, b) => b.fois - a.fois || a.nom.localeCompare(b.nom));
+}
+
 /** Parmi leurs opérateurs, celui contre qui tu perds le plus de duels d'habitude (4 duels, 2 morts de plus que de kills au moins), sinon null */
 export function beteNoire(prises, duels) {
   const l = duels.filter((d) => d.n >= 4 && d.morts - d.kills >= 2 && prises.some((o) => o.nom === d.nom));

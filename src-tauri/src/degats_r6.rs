@@ -53,6 +53,8 @@ pub struct JoueurDegats {
     pub soins: u32,
     /// Son arme principale (rempli à la fin de la manche)
     pub arme: Option<&'static str>,
+    /// Lieu d'arrivée, en attaque (rempli à la fin de la manche)
+    pub arrivee: Option<String>,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, Default, PartialEq)]
@@ -1271,6 +1273,7 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
         .map(|a| JoueurDegats {
             soins: if operateur_de(&a.pseudo) == Some("Doc") && soigneurs(a.equipe) == 1 { rendus[a.equipe as usize & 1] } else { 0 },
             arme: None,
+            arrivee: None,
             pseudo: a.pseudo.clone(),
             profil: m.joueurs.iter().find(|j| j.pseudo == a.pseudo).map(|j| j.profil.clone()).unwrap_or_default(),
             lien: a.lien,

@@ -498,6 +498,79 @@ pub fn manche_de_vue(v: &crate::degats_r6::Vue, m: &crate::replays_r6::Manche, b
     })
 }
 
+/// Où arrivent les attaquants (décimètres), relevé sur 224 manches : chaque lieu tient dans 10 m, deux lieux sont à 28 m au moins
+#[rustfmt::skip]
+const ARRIVEES: &[(&str, i32, i32, &str)] = &[
+    ("Bank", -223, 374, "Jewelry Front"),
+    ("Bank", -227, -340, "Alley Access"),
+    ("Bank", -1327, 463, "Parking Front"),
+    ("Border", 791, -1327, "Valley"),
+    ("Border", 1476, -797, "East Vehicle Entrance"),
+    ("Border", 268, -855, "West Vehicle Exit"),
+    ("Chalet", -471, -161, "Lakeside"),
+    ("Chalet", 483, -227, "Cliffside"),
+    ("Chalet", 247, 506, "Campfire"),
+    ("Clubhouse", -128, 680, "Warehouse"),
+    ("Clubhouse", -1457, 763, "Shipping Dock"),
+    ("Clubhouse", -658, 401, "Main Gate"),
+    ("Clubhouse", -439, 1321, "Construction Site"),
+    ("Coastline", 1030, 424, "Main Entrance"),
+    ("Coastline", -9, 180, "Ruins"),
+    ("Coastline", 214, 938, "Pool Side"),
+    ("Consulate", -157, -268, "Police Line"),
+    ("Consulate", 544, -252, "Riot Barricade"),
+    ("Consulate", -348, 548, "Gas Station"),
+    ("Consulate", 315, 593, "Parking"),
+    ("Consulate", 472, 533, "Parking"),
+    ("Fortress", -722, 434, "Garden"),
+    ("Fortress", -441, 452, "Stable"),
+    ("Fortress", -968, 1518, "Main Gate"),
+    ("Kafe", -683, -165, "Christmas Market"),
+    ("Kafe", -90, 464, "River Docks"),
+    ("Kafe", 1, -505, "Park"),
+    ("Kafe", -691, -24, "Christmas Market"),
+    ("Kafe", -133, -501, "Park"),
+    ("Kanal", -758, -1650, "Sailboats"),
+    ("Kanal", 279, -881, "Construction Site"),
+    ("Kanal", 285, -1021, "Construction Site"),
+    ("Kanal", -1148, -875, "Floating Dock"),
+    ("Lair", 596, -530, "Gate"),
+    ("Lair", -64, 33, "Shooting Range"),
+    ("Lair", 1194, -98, "Dock"),
+    ("Lair", 505, 536, "Lift"),
+    ("Nighthaven Labs", 404, -535, "Helipad"),
+    ("Nighthaven Labs", 237, 505, "Park"),
+    ("Nighthaven Labs", 209, -505, "Helipad"),
+    ("Nighthaven Labs", -129, -106, "Generator"),
+    ("Oregon", 402, -22, "Construction Site"),
+    ("Oregon", 157, -726, "Street"),
+    ("Oregon", -815, -523, "Junkyard"),
+    ("Oregon", 322, -670, "Street"),
+    ("Oregon", -775, -658, "Junkyard"),
+    ("Outback", -101, 316, "Camping"),
+    ("Outback", 632, -348, "Fuel Pumps"),
+    ("Villa", 1141, 72, "Fountain"),
+    ("Villa", 646, -758, "Ruins"),
+    ("Villa", 517, -746, "Ruins"),
+    ("Villa", 195, 90, "Main Road"),
+];
+
+/// Lieu d'arrivée d'un attaquant, d'après sa première position. Le nom écrit dans le replay est faux une fois sur dix
+/// (choix changé au dernier moment) : il ne sert que pour une map pas encore relevée.
+pub fn arrivee(map: Option<&str>, trajet: &[i32], ecrit: &str) -> Option<String> {
+    let p = trajet.chunks_exact(5).find(|q| q[1] != 0 || q[2] != 0)?;
+    // Un défenseur est déjà placé pendant la préparation ; un attaquant n'apparaît qu'après
+    if p[0] <= 200 {
+        return None;
+    }
+    let map = map?;
+    if !ARRIVEES.iter().any(|a| a.0 == map) {
+        return (!ecrit.is_empty() && ecrit != "RANDOM").then(|| ecrit.to_string());
+    }
+    let loin = |a: &(&str, i32, i32, &str)| (a.1 - p[1]).pow(2) + (a.2 - p[2]).pow(2);
+    ARRIVEES.iter().filter(|a| a.0 == map).min_by_key(|a| loin(a)).filter(|a| loin(a) < 180 * 180).map(|a| a.3.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -511,6 +584,16 @@ mod tests {
             joueurs: vec![j("moi", 0, &[0, 1, 1, 0, 0, 100, 50, 60, 30, 0, 200, 70, 80, 30, 0]), j("ami", 0, &[0, 5, 5, 5, 0]), j("lui", 1, &[90, 10, 20, 30, 0]), j("loin", 1, &[0, 9, 9, 9, 0])],
             morts: vec![mort(10.0, "moi", "lui"), mort(10.0, "moi", "ami"), mort(12.0, "ami", "loin"), mort(20.0, "loin", "moi")],
         }
+    }
+
+    #[test]
+    fn lieu_d_arrivee() {
+        let border = |t, x, y, ecrit| arrivee(Some("Border"), &[10, 0, 0, 0, 0, t, x, y, 49, 0], ecrit);
+        // La position l'emporte sur le nom écrit ; trop loin de tout, ou déjà placé pendant la préparation : rien
+        assert_eq!(border(432, 792, -1328, "East Vehicle Entrance").as_deref(), Some("Valley"));
+        assert_eq!((border(432, 0, 0, "Valley"), border(10, 792, -1328, "Valley")), (None, None));
+        let neuve = |ecrit| arrivee(Some("Nouvelle map"), &[432, 5, 5, 0, 0], ecrit);
+        assert_eq!((neuve("Quai").as_deref(), neuve("RANDOM"), neuve("")), (Some("Quai"), None, None));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
 // opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (une couleur chacun).
-import { avecPartis, mvp, PARTI, record, niveauEquipe, soiree, MODES, beteNoire, duel, empreinte, favori, forme, groupesDe, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur, sitesAChoisir, sitesExclus } from './tableau-calculs.js';
+import { avecPartis, mvp, PARTI, record, niveauEquipe, soiree, MODES, beteNoire, duel, empreinte, favori, forme, groupesDe, leursArrivees, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur, sitesAChoisir, sitesExclus } from './tableau-calculs.js';
 import { suiviHtml } from './suivi-jeu.js';
 import { conseils } from './coach.js';
 import { bilanDe, nomSite } from './tracker.js';
@@ -266,6 +266,8 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   const prises = suite && suite.attaque != null ? leursOperateurs(manches, suite.attaque).slice(0, 6) : [];
   const noire = beteNoire(prises, histo.duels);
   if (prises.length) infos.push(`<div><small>${suite.attaque ? 'Leurs défenseurs' : 'Leurs attaquants'}</small>${prises.map((o) => `${icone(o.nom)}<small>×${o.fois}</small>`).join('')}</div>`);
+  const arrivees = suite?.attaque === false ? leursArrivees(manches).slice(0, 3) : [];
+  if (arrivees.length) infos.push(`<div title="Où leurs attaquants sont arrivés pendant tes manches en défense"><small>Ils arrivent par</small>${arrivees.map((x) => `<b>${esc(x.nom)}</b><small>×${x.fois}</small>`).join('')}</div>`);
   if (noire) infos.push(`<div title="Tes kills – tes morts contre cet opérateur, toutes parties confondues"><small>Méfie-toi</small>${icone(noire.nom)}<b class="perdu">${noire.kills} – ${noire.morts}</b></div>`);
   if (ouverture && ouverture.nous + ouverture.eux >= 2 && !(fin != null && retenu.points.length)) infos.push(`<div title="Qui prend le premier kill des manches : vous – eux"><small>Premiers kills</small><b>${ouverture.nous} – ${ouverture.eux}</b></div>`);
   // Toi sur cette map ; en début de partie, tes meilleurs opérateurs des deux camps, puis ceux du camp qui arrive

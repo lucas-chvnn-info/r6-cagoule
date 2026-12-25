@@ -2340,6 +2340,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.115.0': [
+    { icone: 'recherche', titre: 'Par où ils arrivent', texte: 'Quand tu défends, le scoreboard en jeu montre les lieux d\'arrivée choisis par les attaquants adverses depuis le début de la partie.' },
+  ],
   '1.114.0': [
     { icone: 'cube', titre: 'Le bon site à défendre', texte: 'Le coach repère le site qui te réussit le plus en défense, ou celui à éviter, dès que l\'écart est net.' },
   ],

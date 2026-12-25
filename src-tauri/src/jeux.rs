@@ -931,7 +931,10 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                             }
                             if let Some(v) = &vue {
                                 for j in &mut b.joueurs {
-                                    j.arme = v.joueurs.iter().find(|x| x.pseudo == j.pseudo).and_then(|x| *x.armes.first()?);
+                                    let Some(x) = v.joueurs.iter().find(|x| x.pseudo == j.pseudo) else { continue };
+                                    j.arme = x.armes.first().copied().flatten();
+                                    let ecrit = manche.joueurs.iter().find(|x| x.pseudo == j.pseudo).map_or("", |x| x.apparition.as_str());
+                                    j.arrivee = crate::lieux_r6::arrivee(v.map.as_deref(), &x.p, ecrit);
                                 }
                                 crate::rounds::ranger(&crate::rounds::racine(&etat.stock), &partie, manche.manche, v, &resume_partie(&manche));
                             }
