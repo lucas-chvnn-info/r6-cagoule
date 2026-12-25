@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const vraies = new Function(`${readFileSync(new URL('../ui/rangs.js', import.meta.url), 'utf8')}; return { logoPlace, placeChampion, texteLegende };`)();
 Object.assign(globalThis, { logoRang: (r) => `[r${r}]`, nomRang: (r) => `Rang ${r}`, icone: (o) => `[${o}]`, logoPlace: vraies.logoPlace, texteLegende: vraies.texteLegende });
-const { historique, suiviHtml, tendance } = await import('../ui/suivi-jeu.js');
+const { agentsHtml, historique, suiviHtml, tendance } = await import('../ui/suivi-jeu.js');
 
 const x = (saison, kills, morts, plus = {}) => ({ saison, rang: 20, points: 2500, pic_saison: 22, kills, morts, victoires: 6, defaites: 4, abandons: 0, classe: true, ...plus });
 
@@ -25,6 +25,13 @@ test('vue complète : 10 joueurs, noms échappés, joueur sans stats', () => {
   const html = suiviHtml({ joueurs, moi: 'J0', monEquipe: 0, mode: 'flex', stats: { J0: x(44, 90, 100), J1: null }, saisons: { p0: [x(43, 80, 100)] }, ubiOk: true, choisi: null });
   assert.equal(html.match(/data-pseudo=/g).length, 10);
   assert.ok(!html.includes('<b>x') && html.includes('0.90') && html.includes('0.80') && html.includes('Toi'));
+});
+
+test('agents préférés : 2 par camp, tout à droite, attente et absence', () => {
+  assert.ok(agentsHtml(undefined, 'att').includes('…') && agentsHtml(null, 'att').includes('–') && agentsHtml({ att: [], def: [] }, 'def').includes('–'));
+  const j = { pseudo: 'J', profil: 'P', equipe: 0, operateur: 'Ash' }, a = (nom, manches) => ({ nom, manches, kd: 1.234 });
+  const html = suiviHtml({ joueurs: [j], moi: 'autre', monEquipe: 0, mode: 'flex', stats: { J: x(44, 90, 100) }, saisons: {}, ubiOk: true, choisi: 'J', agents: { p: { att: [a('Twitch', 47), a('Ash', 12), a('Iana', 3)], def: [a('Doc', 40)] } } });
+  assert.ok(/\[Doc\]<\/span><span class="sj-agents">\[Twitch\]\[Ash\]<\/span><\/div>/.test(html));
 });
 
 test('fiche : toutes les saisons, avec rang et pic', () => {

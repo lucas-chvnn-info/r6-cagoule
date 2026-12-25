@@ -108,13 +108,14 @@
     .barre-haut nav kbd { padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, .09); font: inherit; }
     .sj { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 500px; border-top: 1px solid var(--ligne); }
     .sj-liste { padding: 10px 16px 10px 20px; }
-    .suivi { display: grid; grid-template-columns: 5px 34px minmax(120px, 1fr) 44px 44px repeat(5, 58px) 66px 50px; align-items: center; gap: 8px; height: 53px; padding: 0 10px; border-top: 1px solid var(--ligne); cursor: pointer; }
+    .suivi { display: grid; grid-template-columns: 5px 34px minmax(120px, 1fr) 40px 40px repeat(4, 54px) 60px 48px 60px 60px; align-items: center; gap: 7px; height: 53px; padding: 0 10px; border-top: 1px solid var(--ligne); cursor: pointer; }
     .suivi.entete { height: 30px; border: 0; color: var(--discret); font-size: 11.5px; font-weight: 600; cursor: default; } .suivi.entete span { text-align: center; } .suivi.entete .g { text-align: left; }
-    .suivi.sj-legende { height: 18px; } .suivi.sj-legende span { grid-column: 6 / 11; } .suivi .rang.vieux { opacity: .45; }
+    .suivi.sj-legende { height: 18px; } .suivi.sj-legende span { grid-column: 6 / 10; } .suivi .rang.vieux { opacity: .45; }
     .nous .entete .g { color: #7fa8ff; } .eux .entete .g { color: var(--rouge); } .sj-equipe.eux { margin-top: 14px; }
     .suivi.toi .sj-nom { color: var(--accent); } .suivi.choisi { border-radius: 8px; background: rgba(111, 157, 255, .13); box-shadow: inset 3px 0 0 var(--accent); }
     .sj-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; } .suivi .rang { color: var(--discret); } .suivi > .v { text-align: right; }
     .sj-case { padding: 6px 0; border-radius: 7px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; } .sj-case.vide-case { color: var(--discret); font-weight: 400; }
+    .sj-agents { display: flex; justify-content: center; gap: 4px; color: var(--discret); } .sj-agents .op { width: 28px; height: 28px; }
     .sj-tend { text-align: center; color: var(--discret); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; } .sj-tend.gagne { color: var(--vert); } .sj-tend.perdu { color: var(--rouge); }
     .sj-fiche { min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 16px 20px; border-left: 1px solid var(--ligne); background: rgba(255, 255, 255, .02); } .sj-fiche > * { flex-shrink: 0; } .sj-fiche > .sj-saisons { flex-shrink: 1; } .sj-fiche h4 small { font-weight: 400; }
     .sj-fiche h3 { margin: 0; font-size: 19px; } .sj-fiche h4 { margin: 12px 0 6px; font-size: 12px; font-weight: 600; color: var(--discret); } .sj-fiche .discret { color: var(--discret); }

@@ -52,7 +52,26 @@ const onglet = (v, nom) => `<button data-vue="${v}" class="${vue === v ? 'actif'
 
 // Saisons passées des joueurs et parties déjà jouées avec eux, lues quand le tracker est ouvert
 const suivi = { saisons: {}, parties: new Map(), cle: '', quand: 0, essais: 0 };
+// Agents préférés de la saison : demandés seulement tracker ouvert (un appel compté par joueur). Le serveur renvoie
+// ceux qu'il a et charge les autres derrière : on repasse toutes les 3 s
+const agents = { recus: {}, cle: '', quand: 0 };
+async function chargerAgents(b) {
+  const manquent = () => b.joueurs.filter((j) => j.profil && !(j.profil.toLowerCase() in agents.recus));
+  if (!manquent().length || (agents.cle === b.partie && Date.now() - agents.quand < 120000)) return;
+  Object.assign(agents, { cle: b.partie, quand: Date.now() });
+  for (let i = 0; i < 15 && manquent().length && vue === 'tracker' && agents.cle === b.partie; i++) {
+    if (i) await new Promise((f) => setTimeout(f, 3000));
+    const r = await invoke('r6_agents', { joueurs: manquent().map((j) => [j.profil, j.pseudo]) }).catch(() => null);
+    if (!r) break;
+    if (Object.keys(r).length) { Object.assign(agents.recus, r); if (vue === 'tracker') redessiner(); }
+  }
+  // Pas arrivés : un tiret plutôt qu'une attente sans fin, redemandés plus tard
+  agents.fini = b.partie;
+  if (manquent().length && vue === 'tracker') redessiner();
+}
+
 async function chargerSuivi(b, pseudo) {
+  chargerAgents(b);
   const profils = b.joueurs.map((j) => j.profil).filter(Boolean), manquent = profils.filter((p) => !suivi.saisons[p.toLowerCase()]);
   if (manquent.length && (suivi.cle !== b.partie || Date.now() - suivi.quand > 25000)) {
     if (suivi.cle !== b.partie) suivi.essais = 0;
@@ -111,7 +130,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
     const place = cadre.querySelector('.sj-saisons')?.scrollTop || 0, avant = cadre.querySelector('.suivi.choisi')?.dataset.pseudo;
     const pseudo = b.joueurs.some((j) => j.pseudo === choisi) ? choisi : (moi || b.joueurs[0])?.pseudo, lui = b.joueurs.find((j) => j.pseudo === pseudo);
     cadre.innerHTML = haut(`${MODES[b.mode] ? `<span class="mode">${MODES[b.mode]}</span>` : ''}${esc(b.map || '')}`)
-      + suiviHtml({ joueurs: b.joueurs, moi: b.moi, monEquipe, mode: b.mode, stats: brut, saisons: suivi.saisons, ubiOk, choisi: pseudo, armes: Object.fromEntries(b.joueurs.map((j) => [j.pseudo, sesArmes(manches, j.pseudo)])), rencontres, groupes, passees: pseudo === b.moi ? histo.parties : suivi.parties.get(lui?.profil), partie: b.partie });
+      + suiviHtml({ joueurs: b.joueurs, moi: b.moi, monEquipe, mode: b.mode, stats: brut, saisons: suivi.saisons, ubiOk, choisi: pseudo, armes: Object.fromEntries(b.joueurs.map((j) => [j.pseudo, sesArmes(manches, j.pseudo)])), rencontres, groupes, agents: agents.fini === b.partie ? Object.fromEntries(b.joueurs.map((j) => [j.profil?.toLowerCase(), agents.recus[j.profil?.toLowerCase()] ?? null])) : agents.recus, passees: pseudo === b.moi ? histo.parties : suivi.parties.get(lui?.profil), partie: b.partie });
     // Même joueur : la liste de ses saisons reste où elle était
     if (avant === pseudo && place) cadre.querySelector('.sj-saisons')?.scrollTo(0, place);
     etat = null;

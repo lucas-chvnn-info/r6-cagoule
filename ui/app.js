@@ -2300,6 +2300,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.87.0': [
+    { icone: 'jouer', titre: 'Leurs agents préférés', texte: 'Dans le tracker en jeu, tout à droite : les 2 agents que chaque joueur joue le plus cette saison, en défense et en attaque. Nombre de manches et KD au survol.' },
+  ],
   '1.86.0': [
     { icone: 'jouer', titre: 'Page Clips plus rapide', texte: 'Tes clips s’affichent dès l’ouverture, même s’ils sont sur un serveur. Recherche et filtres répondent sans bloquer l’app.' },
   ],

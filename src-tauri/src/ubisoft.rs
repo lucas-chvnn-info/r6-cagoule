@@ -437,6 +437,39 @@ pub fn saisons_joueurs(base: &str, profils: &[String]) -> HashMap<String, Vec<St
     out
 }
 
+type AgentsVus = HashMap<String, (Instant, Value)>;
+static AGENTS_VUS: Mutex<Option<AgentsVus>> = Mutex::new(None);
+
+/// Agents les plus joués de la saison, par profil : { att: [{ nom, manches, kd }], def }, null s'il n'y en aura pas.
+/// Absent : le serveur le charge encore. Gardés 6 h en mémoire ; les réponses vides sont redemandées plus tôt.
+pub fn agents_joueurs(base: &str, joueurs: &[(String, String)]) -> Result<HashMap<String, Value>, String> {
+    let mut out = HashMap::new();
+    let mut manquants = Vec::new();
+    {
+        let vus = AGENTS_VUS.lock().unwrap();
+        for (p, n) in joueurs.iter().take(10).filter(|(p, n)| p.len() == 36 && !n.is_empty()) {
+            let p = p.to_lowercase();
+            match vus.as_ref().and_then(|v| v.get(&p)).filter(|(quand, v)| quand.elapsed() < Duration::from_secs(if v.is_null() { 600 } else { 6 * 3600 })) {
+                Some((_, v)) => {
+                    out.insert(p, v.clone());
+                }
+                None => manquants.push(format!("{p}:{}", encoder(n))),
+            }
+        }
+    }
+    if manquants.is_empty() {
+        return Ok(out);
+    }
+    if let Value::Object(recus) = serveur(base, &format!("/v1/agents?joueurs={}", manquants.join(",")))? {
+        let mut vus = AGENTS_VUS.lock().unwrap();
+        for (p, v) in recus {
+            vus.get_or_insert_with(HashMap::new).insert(p.clone(), (Instant::now(), v.clone()));
+            out.insert(p, v);
+        }
+    }
+    Ok(out)
+}
+
 /// Comptes Ubisoft (PC) dont le pseudo est exactement `pseudo` : (profil, pseudo)
 pub fn chercher(pseudo: &str) -> Result<Vec<(String, String)>, String> {
     let pseudo = pseudo.trim();

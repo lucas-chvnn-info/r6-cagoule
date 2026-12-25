@@ -213,6 +213,20 @@ fn r6_saisons_joueurs(app: AppHandle, profils: Vec<String>) -> std::collections:
     ubisoft::saisons_joueurs(&base, &profils)
 }
 
+/// Agents les plus joués de la saison des joueurs de la partie (tracker en jeu)
+#[tauri::command(async)]
+fn r6_agents(app: AppHandle, joueurs: Vec<(String, String)>) -> Res<std::collections::HashMap<String, serde_json::Value>> {
+    let e = etat(&app);
+    let base = {
+        let r = &e.stock.donnees.lock().unwrap().reglages;
+        if !r.tracker_r6 {
+            return Err("Le tracker est désactivé.".into());
+        }
+        r.tracker_serveur.clone()
+    };
+    ubisoft::agents_joueurs(&base, &joueurs)
+}
+
 #[derive(Serialize)]
 struct EtatClips {
     installe: bool,
@@ -1046,6 +1060,7 @@ fn main() {
             tableau_regler,
             tableau_vue,
             r6_saisons_joueurs,
+            r6_agents,
             clips_locaux,
             clips_envoyer_locaux,
             clips_liste,
