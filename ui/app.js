@@ -2340,6 +2340,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.115.2': [
+    { icone: 'courbe', titre: 'La bonne arme au bon agent', texte: 'Dans le tracker en jeu, l\'arme affichée est celle de l\'agent de la dernière manche, et les dégâts sont ceux de toute la partie.' },
+  ],
   '1.115.1': [
     { icone: 'recherche', titre: 'De vrais bons agents', texte: '« Tes meilleurs ici » ne propose plus un agent avec lequel tu fais moins bien que d\'habitude.' },
   ],

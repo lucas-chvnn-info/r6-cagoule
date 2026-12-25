@@ -72,3 +72,10 @@ test('Légende : à part, avec ou sans place connue', () => {
   assert.equal(html.match(/class="sj-ligne sous"/g).length, 2);
   assert.ok(html.includes('1.40') && html.includes('5440 points'));
 });
+
+test('l\'arme affichée va avec l\'agent affiché', () => {
+  const html = (j) => suiviHtml({ joueurs: [{ pseudo: 'J', profil: 'P', equipe: 0, operateur: 'Sledge', ...j }], moi: 'autre', monEquipe: 0, mode: 'flex', stats: {}, saisons: {}, ubiOk: true, choisi: null, armes: { J: [{ operateur: 'Flores', arme: 'AR33', fois: 4, kills: 4, degats: 558 }, { operateur: 'Sledge', arme: 'L85A2', fois: 1, kills: 1, degats: 110 }] } });
+  assert.ok(html({ arme: 'M590A1' }).includes('>M590A1</small>'));
+  assert.ok(html({}).includes('>L85A2</small>') && !html({}).includes('>AR33</small>'));
+  assert.ok(!html({ operateur: 'Ash' }).includes('dernière manche'));
+});
