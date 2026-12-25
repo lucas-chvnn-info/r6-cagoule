@@ -1332,7 +1332,7 @@ fn fichier_resume_r6(stock: &Stockage, clip: &Path) -> PathBuf {
 /// L'essentiel du clip pour sa tuile. La manche rangée est lourde : le résumé est gardé, et refait si la fiche ou la manche change.
 pub fn resume_r6(stock: &Stockage, clip: &Path) -> Option<serde_json::Value> {
     let etat = |f: PathBuf| fs::metadata(f).ok().map(|m| (m.len(), m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64)));
-    let source = serde_json::json!([1, etat(fichier_fiche_r6(stock, clip))?, etat(fichier_vue_r6(stock, clip))]);
+    let source = serde_json::json!([2, etat(fichier_fiche_r6(stock, clip))?, etat(fichier_vue_r6(stock, clip))]);
     let garde = fichier_resume_r6(stock, clip);
     if let Some(r) = fs::read_to_string(&garde).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).filter(|r| r["source"] == source) {
         return Some(r);

@@ -196,17 +196,20 @@ fn position(j: &Value, t: f64) -> Option<[f64; 3]> {
     Some([mix(1)?, mix(2)?, mix(3)?])
 }
 
-/// L'essentiel d'un clip, pour sa tuile : score, têtes, armes, kill le plus loin (m), et contre combien le clutch a été gagné.
+/// L'essentiel d'un clip, pour sa tuile : score, têtes, armes, kill le plus loin (m), contre combien le clutch a été gagné,
+/// et si le premier kill de la manche y est (null sans la manche).
 /// Seulement tes kills visibles dans le clip.
 pub fn resume(fiche: &Value, vue: Option<&Value>) -> Value {
     let moi = &fiche["moi"];
     let allie = |p: &Value| fiche["joueurs"].as_array().is_some_and(|l| l.iter().any(|j| j["pseudo"] == *p && j["camp"] == "allie"));
     let kills: Vec<&Value> = fiche["kills"].as_array().into_iter().flatten().filter(|k| k["tueur"] == *moi && (k["t"].is_f64() || k["t_ko"].is_f64()) && !allie(&k["victime"])).collect();
     let mut armes: Vec<&str> = Vec::new();
-    let (mut loin, mut clutch) = (None, None);
+    let (mut loin, mut clutch, mut ouverture) = (None, None, None);
     if let (Some(joueurs), Some(morts)) = (vue.and_then(|v| v["joueurs"].as_array()), vue.and_then(|v| v["morts"].as_array())) {
         let joueur = |p: &Value| joueurs.iter().find(|j| j["pseudo"] == *p);
         let miens: Vec<&Value> = morts.iter().filter(|m| m["tueur"] == *moi && kills.iter().any(|k| k["victime"] == m["victime"])).collect();
+        let premiere = morts.iter().filter(|m| m["t"].is_number()).min_by(|a, b| a["t"].as_f64().unwrap().total_cmp(&b["t"].as_f64().unwrap()));
+        ouverture = Some(premiere.is_some_and(|p| miens.iter().any(|m| std::ptr::eq(*m, p))));
         for m in &miens {
             if let Some(a) = m["arme"].as_str().filter(|a| !armes.contains(a)) {
                 armes.push(a);
@@ -231,7 +234,7 @@ pub fn resume(fiche: &Value, vue: Option<&Value>) -> Value {
         }
     }
     let tetes = kills.iter().filter(|k| k["headshot"] == true).count();
-    json!({ "gagnee": fiche["gagnee"], "nous": fiche["nous"], "eux": fiche["eux"], "kills": kills.len(), "tetes": tetes, "armes": armes, "loin": loin, "clutch": clutch })
+    json!({ "gagnee": fiche["gagnee"], "nous": fiche["nous"], "eux": fiche["eux"], "kills": kills.len(), "tetes": tetes, "armes": armes, "loin": loin, "clutch": clutch, "ouverture": ouverture })
 }
 
 #[cfg(test)]
@@ -319,7 +322,7 @@ mod tests {
         let mut f = json!({ "moi": "Moi", "gagnee": true, "nous": 3, "eux": 2, "joueurs": [{ "pseudo": "Ami1", "camp": "allie" }],
             "kills": [k("Moi", "E1", None, true), k("E3", "Ami4", Some(1.0), false), k("Moi", "E2", Some(5.0), true), k("Moi", "E3", Some(9.0), false)] });
         // Sans la manche : seulement ce que dit la fiche
-        assert_eq!(resume(&f, None), json!({ "gagnee": true, "nous": 3, "eux": 2, "kills": 2, "tetes": 1, "armes": [], "loin": null, "clutch": null }));
+        assert_eq!(resume(&f, None), json!({ "gagnee": true, "nous": 3, "eux": 2, "kills": 2, "tetes": 1, "armes": [], "loin": null, "clutch": null, "ouverture": null }));
         let j = |p: &str, e: u8, x: i32| json!({ "pseudo": p, "equipe": e, "p": [0, x, 0, 0, 0, 10, x, 0, 0, 0, 1000, x, 0, 0, 0] });
         let m = |t: f64, a: &str, b: &str, arme: &str| json!({ "t": t, "tueur": a, "victime": b, "arme": arme });
         let mut morts: Vec<Value> = (1..=3).map(|i| m(i as f64, "E1", &format!("Ami{i}"), "MP7")).collect();
@@ -334,7 +337,13 @@ mod tests {
             let a = x["p"][1].clone();
             x["p"] = json!([0, a, 0, 0, 0, 40, a, 0, 0, 0, 55, a, 0, 0, 0]);
         }
-        assert_eq!(resume(&f, Some(&v))["loin"].as_u64(), Some(28));
+        assert_eq!((resume(&f, Some(&v))["loin"].as_u64(), &r["ouverture"]), (Some(28), &json!(false)));
+        // Son kill de 4,5 s devient la première mort de la manche ; celui de 0,5 s, avant le clip, ne compte pas
+        v["morts"][5]["t"] = json!(0.8);
+        assert_eq!(resume(&f, Some(&v))["ouverture"], json!(true));
+        v["morts"][3]["t"] = json!(0.5);
+        assert_eq!(resume(&f, Some(&v))["ouverture"], json!(false));
+        (v["morts"][3]["t"], v["morts"][5]["t"]) = (json!(3.5), json!(4.5));
         f["gagnee"] = json!(false);
         assert!(resume(&f, Some(&v))["clutch"].is_null());
     }

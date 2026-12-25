@@ -630,7 +630,7 @@ main { position: relative; }
 .clips-aide:empty { display: none; }
 .clips-grise { transition: opacity .25s; }
 .clips-grise.inactif { opacity: .45; }
-.clips-filtres-ligne { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%; }
+.clips-filtres-ligne { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; } #clips-tri { width: 152px; }
 .clips-interrupteur { align-items: center; }
 .clips-interrupteur strong { display: block; font-size: 16px; }
 .clips-interrupteur small { color: var(--discret); font-size: 13px; }

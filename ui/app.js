@@ -793,14 +793,14 @@ function afficherGalerie() {
     const d = detailsClip(c);
     return (
       (!vueClips.favoris || c.favori) &&
-      (!vueClips.filtre || (vueClips.filtre === 'clutch' ? !!c.court?.clutch : genreClip(c) === vueClips.filtre)) &&
+      (!vueClips.filtre || (vueClips.filtre === 'clutch' ? !!c.court?.clutch : vueClips.filtre === 'ouverture' ? !!c.court?.ouverture : genreClip(c) === vueClips.filtre)) &&
       (!vueClips.arme || !!c.court?.armes.includes(vueClips.arme)) &&
       (!vueClips.carte || d.carte === vueClips.carte) &&
       (!vueClips.operateur || d.operateur === vueClips.operateur) &&
       (!recherche || texteClip(c).includes(recherche))
     );
   };
-  $('#clips-filtres [data-filtre="clutch"]').hidden = vueClips.filtre !== 'clutch' && !clipsListe.some((c) => c.court?.clutch);
+  for (const f of ['clutch', 'ouverture']) $(`#clips-filtres [data-filtre="${f}"]`).hidden = vueClips.filtre !== f && !clipsListe.some((c) => c.court?.[f]);
   document.querySelectorAll('#clips-filtres button').forEach((b) => b.classList.toggle('actif', b.dataset.filtre === vueClips.filtre));
   $('#clips-favoris').classList.toggle('actif', vueClips.favoris);
   $('#clips-favoris').setAttribute('aria-pressed', String(vueClips.favoris));
@@ -2327,6 +2327,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.106.0': [
+    { icone: 'jouer', titre: 'Tes ouvertures en clip', texte: 'Un clip qui contient le premier kill de la manche l\'indique sous son titre, et un filtre les rassemble.' },
+  ],
   '1.105.1': [
     { icone: 'recherche', titre: 'Carte plus propre', texte: 'Dans Tracker → Maps, les bords de la photo se fondent dans la page.' },
   ],

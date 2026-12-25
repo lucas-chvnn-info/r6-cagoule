@@ -28,6 +28,8 @@ test('tuile et recherche d’un clip', () => {
   const c = { nom: '3K · Ash · Bank · Moi', jeu: 'R6', court: { armes: ['R4-C', 'M45 MEUSOC'], tetes: 2, loin: 28, clutch: 2 }, marqueurs: [{ genre: 'kill', detail: 'Rival_1' }] };
   assert.equal(detailsCourts(c.court), 'R4-C + M45 MEUSOC · 2 têtes · 28 m');
   assert.equal(detailsCourts({ armes: [], tetes: 1, loin: null }), '1 tête');
+  assert.equal(detailsCourts({ armes: ['MP7'], ouverture: true }), '1er kill · MP7');
+  assert.ok(texteClip({ ...c, court: { ouverture: true } }).includes('premier kill'));
   assert.equal(detailsCourts(null), '');
   for (const q of ['r4-c', 'rival_1', 'clutch', 'bank']) assert.ok(texteClip(c).includes(q), q);
   assert.ok(!texteClip({ nom: 'x', jeu: 'R6' }).includes('clutch'));
