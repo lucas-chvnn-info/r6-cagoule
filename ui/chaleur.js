@@ -54,6 +54,11 @@ export function etageDe(plan, [x, y, z]) {
 }
 
 const image = (fichier, [x, y, l, h], plus) => `<image href="cartes/${fichier}" x="${x}" y="${-(y + h)}" width="${l}" height="${h}" preserveAspectRatio="none" ${plus}/>`;
+/** Les bords gauche et droit de la photo se fondent dans le fond de la page (m) */
+const FONDU = 8;
+// Seulement pour la vraie carte : celle de l'accueil a son propre fondu, et un dégradé du même nom dans une page cachée ne se dessine pas
+const bords = ([x, y, l, h]) => `<defs><linearGradient id="ch-fondu"><stop stop-color="#131418"/><stop offset="1" stop-color="#131418" stop-opacity="0"/></linearGradient></defs>`
+  + [`translate(${x - 0.2} ${-(y + h)})`, `translate(${x + l + 0.2} ${-(y + h)}) scale(-1 1)`].map((t) => `<rect width="${FONDU}" height="${h}" fill="url(#ch-fondu)" transform="${t}"/>`).join('');
 const n1 = (v) => (v / 10).toFixed(2);
 
 /** Dessine le plan dans `boite` (en mètres, le nord en haut). surChoix(groupe | null) quand un endroit est choisi. `decor` : vue d'accueil, sans rien à cliquer. */
@@ -71,7 +76,7 @@ export function creerChaleur(boite, { map, points, surChoix, decor = false }) {
 
   function dessiner() {
     const n = etages[etage], u = Math.max(c - a, d - b) / 60; // la taille des ronds suit celle du cadre
-    const fond = plan ? image(plan.dehors, plan.zone, `class="ch-dehors${n.rdc ? '' : ' loin'}"`) + image(n.img, n.zone, `style="filter:brightness(${(n.lumiere * 1.15).toFixed(2)})"`) : '';
+    const fond = plan ? image(plan.dehors, plan.zone, `class="ch-dehors${n.rdc ? '' : ' loin'}"`) + image(n.img, n.zone, `style="filter:brightness(${(n.lumiere * 1.15).toFixed(2)})"`) + (decor ? '' : bords(plan.zone)) : '';
     const rond = (p) => `<circle class="ch-point" cx="${n1(p.moi[0])}" cy="${n1(-p.moi[1])}" r="${(0.55 * u).toFixed(2)}"/>`;
     const traits = (g) => g.points.filter((p) => p.lui).map((p) => `<path class="ch-trait" d="M${n1(p.moi[0])} ${n1(-p.moi[1])}L${n1(p.lui[0])} ${n1(-p.lui[1])}" stroke-width="${(0.2 * u).toFixed(2)}"/><circle class="ch-lui" cx="${n1(p.lui[0])}" cy="${n1(-p.lui[1])}" r="${(0.42 * u).toFixed(2)}"/>`).join('');
     const dessin = groupes[etage].map((g, i) => {

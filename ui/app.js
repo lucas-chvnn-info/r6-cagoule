@@ -2327,6 +2327,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.105.1': [
+    { icone: 'recherche', titre: 'Carte plus propre', texte: 'Dans Tracker → Maps, les bords de la photo se fondent dans la page.' },
+  ],
   '1.105.0': [
     { icone: 'jouer', titre: 'Ce que vaut ton premier kill', texte: 'Sous « Premier sang » : la part de manches gagnées quand tu ouvres, et quand tu tombes en premier.' },
   ],
