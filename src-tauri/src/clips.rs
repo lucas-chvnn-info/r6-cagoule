@@ -336,6 +336,11 @@ impl Enregistreur {
             self.depuis = Instant::now();
             return false;
         }
+        // FFmpeg dit lui-même qu'il a perdu l'écran (Alt+Tab, changement de mode…) : inutile d'attendre 8 s sans image
+        if self.derniere_erreur.lock().unwrap().as_deref().is_some_and(ecran_perdu) {
+            self.fige = true;
+            return true;
+        }
         let limite = if recent.is_none() { 15 } else { 4 * MORCEAU_S as u64 };
         self.fige = self.depuis.elapsed() > Duration::from_secs(limite);
         self.fige
@@ -356,8 +361,16 @@ impl Enregistreur {
         self.fige = false;
         self.dernier_morceau = None;
         self.depuis = Instant::now();
+        // Une vieille erreur ferait croire que la nouvelle capture est déjà perdue
+        self.derniere_erreur.lock().unwrap().take();
         let mut derniere = String::new();
-        for fenetre in sources(self.exe.is_some()) {
+        // L'écran peut encore être en train de changer de mode : trois essais avant de se rabattre sur la fenêtre du jeu
+        let mut essais = sources(self.exe.is_some());
+        essais.splice(0..0, [false, false]);
+        for (i, fenetre) in essais.into_iter().enumerate() {
+            if i > 0 && !fenetre {
+                std::thread::sleep(Duration::from_secs(1));
+            }
             let source = source_de(fenetre, self.exe.as_deref(), self.qualite.ips);
             match lancer_ffmpeg(stock, &source, &self.sons, self.encodeur, self.qualite, &self.dossier, self.base_us, &self.derniere_erreur) {
                 Ok((enfant, son)) => {
@@ -380,6 +393,11 @@ impl Drop for Enregistreur {
         let _ = self.enfant.wait();
         let _ = fs::remove_dir_all(&self.dossier);
     }
+}
+
+/// Message de FFmpeg quand Windows lui retire la copie de l'écran : l'image ne reviendra pas sans le relancer
+fn ecran_perdu(erreur: &str) -> bool {
+    erreur.contains("Error during demuxing")
 }
 
 /// Sources essayées dans l'ordre : écran entier, puis fenêtre du jeu (si connue) en secours.
@@ -716,7 +734,8 @@ pub fn noter_dans(dossier: &Path, message: &str) {
         let _ = fs::rename(&f, dossier.join("journal-clips.ancien.txt"));
     }
     if let Ok(mut fichier) = fs::OpenOptions::new().create(true).append(true).open(&f) {
-        let _ = writeln!(fichier, "{} {message}", date_texte());
+        // En une seule écriture : deux fils qui notent en même temps mélangeaient leurs lignes
+        let _ = fichier.write_all(format!("{} {message}\n", date_texte()).as_bytes());
     }
 }
 

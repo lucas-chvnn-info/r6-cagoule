@@ -127,8 +127,10 @@ pub fn stats_ubisoft(etat: &Etat, joueurs: &[(String, String)]) -> Result<std::c
 
 /// Joueurs dont les stats sont demandées en même temps (limite de la source)
 const EN_PARALLELE: usize = 4;
-/// Joueurs que la source n'a pas pu donner : redemandés tous ensemble, ce nombre de fois
-const RELANCES: u32 = 4;
+/// Joueurs que la source n'a pas pu donner : redemandés tous ensemble, ce nombre de fois (5 min environ). Le serveur les
+/// charge derrière : redemander ne lui coûte rien. Avec son propre compte Ubisoft, chaque demande compte : 4 seulement.
+const RELANCES: u32 = 40;
+const RELANCES_PERSO: u32 = 4;
 
 /// Stats Ubisoft des profils pas encore en cache, en arrière-plan, joueur par joueur : chacun s'affiche dès qu'il arrive
 /// (« degats » prévient les fenêtres), sans attendre le plus lent. Ceux déjà vus cette saison montrent d'abord leur
@@ -154,13 +156,17 @@ pub fn rafraichir_ubisoft(app: &AppHandle, joueurs: Vec<(String, String)>) {
         let _fin = Apres(Some(|| EN_COURS.store(false, Ordering::SeqCst)));
         let etat = app.state::<Arc<Etat>>();
         let (mut liste, mut relances, mut premier) = (Vec::new(), 0, true);
+        let (mut depart, mut derniere_erreur) = (Instant::now(), String::new());
         loop {
             let voulus = VOULUS.lock().unwrap().clone();
             if voulus != liste {
-                (liste, relances, premier) = (voulus, 0, true);
+                (liste, relances, premier, depart) = (voulus, 0, true, Instant::now());
             }
             let manquants = stats_manquantes(&etat, &liste);
             if manquants.is_empty() {
+                if relances > 0 {
+                    crate::clips::noter(&etat.stock, &format!("Stats : tous les joueurs sont là, {:.0} s après la première demande", depart.elapsed().as_secs_f32()));
+                }
                 break;
             }
             if premier {
@@ -187,7 +193,9 @@ pub fn rafraichir_ubisoft(app: &AppHandle, joueurs: Vec<(String, String)>) {
                 prelire_saisons(&etat, &liste);
                 continue;
             }
-            if relances == RELANCES {
+            let perso = etat.stock.donnees.lock().unwrap().reglages.ubisoft_pseudo.is_some();
+            if relances >= if perso { RELANCES_PERSO } else { RELANCES } {
+                crate::clips::noter(&etat.stock, &format!("Stats : {} joueurs jamais arrivés en {:.0} s", manquants.len(), depart.elapsed().as_secs_f32()));
                 break;
             }
             relances += 1;
@@ -199,8 +207,14 @@ pub fn rafraichir_ubisoft(app: &AppHandle, joueurs: Vec<(String, String)>) {
                 }
                 Ok(_) => {}
                 Err(e) => {
-                    crate::clips::noter(&etat.stock, &format!("Stats Ubisoft : {e}"));
-                    break;
+                    // Une panne passagère n'arrête pas les essais ; la même erreur n'est notée qu'une fois
+                    if e != derniere_erreur {
+                        crate::clips::noter(&etat.stock, &format!("Stats Ubisoft : {e}"));
+                        derniere_erreur = e;
+                    }
+                    if perso {
+                        break;
+                    }
                 }
             }
         }
@@ -655,8 +669,8 @@ fn demarrer_clips(app: &AppHandle, pid: u32, jeu: &str, exe: &str) {
 }
 
 /// L'enregistrement s'est arrêté, ou l'image ne vient plus (le jeu a changé la résolution ou passé en plein écran) :
-/// on le relance en arrière-plan, 30 fois au plus par partie
-const RELANCES_MAX: u32 = 30;
+/// on le relance en arrière-plan. Chaque passage du jeu à un autre écran compte : une soirée en fait plusieurs dizaines
+const RELANCES_MAX: u32 = 150;
 
 fn surveiller_clips(app: &AppHandle, etat: &Etat, pid: u32) {
     let mort = {
@@ -694,11 +708,12 @@ fn surveiller_clips(app: &AppHandle, etat: &Etat, pid: u32) {
     let app = app.clone();
     let _ = thread::Builder::new().name("clips".into()).spawn(move || {
         let etat = app.state::<Arc<Etat>>();
-        let r = enregistreur.relancer(&etat.stock);
+        let devant = if crate::raccourci::premier_plan() == pid { "jeu devant" } else { "jeu pas devant" };
         let derniere = enregistreur.derniere_erreur.lock().unwrap().clone().unwrap_or_default();
+        let r = enregistreur.relancer(&etat.stock);
         crate::clips::noter(
             &etat.stock,
-            &format!("Capture relancée ({}e fois, {}{}){}", enregistreur.relances, enregistreur.raison, if derniere.is_empty() { String::new() } else { format!(" : {derniere}") }, r.as_ref().err().map(|e| format!(" — relance ratée : {e}")).unwrap_or_default()),
+            &format!("Capture relancée ({}e fois, {}, {devant}{}){}", enregistreur.relances, enregistreur.raison, if derniere.is_empty() { String::new() } else { format!(" : {derniere}") }, r.as_ref().err().map(|e| format!(" — relance ratée : {e}")).unwrap_or_default()),
         );
         let mut session = etat.session.lock().unwrap();
         if let Some(s) = session.as_mut().filter(|s| s.pid == pid) {
@@ -1190,18 +1205,20 @@ fn relire_anciennes_parties(app: &AppHandle, etat: &Etat, pid: u32, dossiers: &[
         let etat = app.state::<Arc<Etat>>();
         let mut lues = 0;
         for (partie, premier, dernier, date, connue) in &a_relire {
+            let mut nouvelle = false;
             // Joueurs : début du premier replay ; score final : en-tête du dernier (quelques ms chacun)
             if !connue {
                 let Ok(octets) = std::fs::read(premier) else { continue };
                 if let Ok(m) = crate::replays_r6::lire_debut(&octets) {
-                    lues += usize::from(etat.rencontres.lock().unwrap().noter(partie, *date, &m));
+                    nouvelle |= etat.rencontres.lock().unwrap().noter(partie, *date, &m);
                 }
             }
             if let Ok(octets) = std::fs::read(dernier) {
                 if let Ok(m) = crate::replays_r6::lire_debut(&octets) {
-                    lues += usize::from(etat.rencontres.lock().unwrap().noter_score_final(partie, &m));
+                    nouvelle |= etat.rencontres.lock().unwrap().noter_score_final(partie, &m);
                 }
             }
+            lues += usize::from(nouvelle);
             thread::sleep(Duration::from_millis(150));
         }
         etat.rencontres.lock().unwrap().sauver();

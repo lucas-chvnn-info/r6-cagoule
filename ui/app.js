@@ -2341,6 +2341,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.121.0': [
+    { icone: 'recherche', titre: 'Les stats de tous les joueurs arrivent', texte: 'Quand la source est surchargée, l\'app insiste jusqu\'à ce que tout le monde soit là, au lieu d\'abandonner après quatre essais.' },
+    { icone: 'jouer', titre: 'Moins de trous dans les clips', texte: 'Quand Windows coupe la capture (Alt+Tab, changement d\'écran), elle repart tout de suite au lieu d\'attendre 8 secondes.' },
+  ],
   '1.120.0': [
     { icone: 'courbe', titre: 'Le tableau s\'affiche vraiment par-dessus R6', texte: 'En plein écran, l\'image ne se coupe plus quand il s\'ouvre. Rien à régler, ni dans R6 ni dans Windows.' },
     { icone: 'recherche', titre: 'En plein écran, il se parcourt au clavier', texte: '↑ ↓ et Entrée pour voir un joueur. La souris reste au jeu : la lui prendre couperait l\'image.' },
