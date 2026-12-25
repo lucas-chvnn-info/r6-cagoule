@@ -214,16 +214,16 @@ export function bilanDe(parties) {
   const prendre = (m, nom) => { if (!m.has(nom)) m.set(nom, ligne(nom)); return m.get(nom); };
   const l = parties.filter((p) => p.resultat).sort((a, b) => a.date_ms - b.date_ms);
   for (const p of l) {
-    const r = p.resultat, sue = connue(r);
+    const r = p.resultat, sue = connue(r), joues = r.operateurs || [];
     if (sue) forme.push(gagnee(r));
     if (p.map) {
       const m = prendre(maps, p.map);
       m.jouees++;
       if (sue) { m.connues++; m.gagnees += gagnee(r) ? 1 : 0; }
-      if (!r.partiel) { m.kills += r.kills; m.morts += r.morts; m.manches += r.operateurs.length; }
+      if (!r.partiel) { m.kills += r.kills; m.morts += r.morts; m.manches += joues.length; }
     }
-    const complet = r.detail?.length === r.operateurs.length;
-    r.operateurs.forEach((op, i) => {
+    const complet = r.detail?.length === joues.length;
+    joues.forEach((op, i) => {
       const d = complet && r.detail[i].op === op ? r.detail[i] : null;
       const compter = (x) => {
         x.jouees++;

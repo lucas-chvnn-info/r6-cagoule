@@ -4,6 +4,7 @@ import { avecPartis, mvp, PARTI, record, niveauEquipe, soiree, MODES, beteNoire,
 import { suiviHtml } from './suivi-jeu.js';
 import { conseils } from './coach.js';
 import { bilanDe } from './tracker.js';
+import { retenir } from './impact.js';
 
 const { invoke } = window.__TAURI__.core;
 const esc = escOp;
@@ -31,6 +32,17 @@ async function chargerHistorique(b) {
   }
   const [parties, duels] = await enChemin.fini;
   histo = { cle, parties, duels: Object.entries(duels || {}).map(([nom, [kills, morts]]) => ({ nom, kills, morts, n: kills + morts, taux: kills / (kills + morts) })) };
+}
+
+// Partie finie : ce qu'il faut en retenir (tes manches, lues une seule fois). true si c'est nouveau
+let retenu = { cle: '', points: [] };
+async function chargerRetenu(b) {
+  const cle = b && resultat(b) != null ? `${b.partie}|${b.manche}` : '';
+  if (!cle || retenu.cle === cle) return false;
+  retenu = { cle, points: [] };
+  const points = retenir(await invoke('r6_lieux_partie', { partie: b.partie }).catch(() => []));
+  if (retenu.cle === cle) retenu.points = points;
+  return points.length > 0;
 }
 
 // Deux vues dans la même fenêtre, une touche chacune (réglages) : le scoreboard et le tracker des joueurs
@@ -236,12 +248,13 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   if (soir) infos.push(`<div title="Tes parties de la session : gagnées – perdues"><small>Ta soirée</small><b>${soir.gagnees} – ${soir.perdues}</b></div>`);
   const ban = fin == null ? null : conseils(bilanDe(histo.parties)).find((c) => c.genre === 'ban');
   if (ban) infos.push(`<div title="Ta pire map : ${esc(ban.detail)}"><small>À bannir</small><b class="perdu">${esc(ban.map)}</b></div>`);
+  if (fin != null && retenu.points.length && retenu.cle.startsWith(`${b.partie}|`)) infos.push(`<div class="retenir"><small>À retenir</small>${retenu.points.slice(0, 6).map((x) => `<em class="marque ${x.bien ? 'verte' : 'rouge'}">${esc(x.texte)}</em>`).join('')}</div>`);
   if (suite) infos.push(`<div><small>Manche ${suite.manche}</small><b>${suite.attaque == null ? 'prolongation' : suite.attaque ? 'tu attaques' : 'tu défends'}</b></div>`);
   const prises = suite && suite.attaque != null ? leursOperateurs(manches, suite.attaque).slice(0, 6) : [];
   const noire = beteNoire(prises, histo.duels);
   if (prises.length) infos.push(`<div><small>${suite.attaque ? 'Leurs défenseurs' : 'Leurs attaquants'}</small>${prises.map((o) => `${icone(o.nom)}<small>×${o.fois}</small>`).join('')}</div>`);
   if (noire) infos.push(`<div title="Tes kills – tes morts contre cet opérateur, toutes parties confondues"><small>Méfie-toi</small>${icone(noire.nom)}<b class="perdu">${noire.kills} – ${noire.morts}</b></div>`);
-  if (ouverture && ouverture.nous + ouverture.eux >= 2) infos.push(`<div title="Qui prend le premier kill des manches : vous – eux"><small>Premiers kills</small><b>${ouverture.nous} – ${ouverture.eux}</b></div>`);
+  if (ouverture && ouverture.nous + ouverture.eux >= 2 && !(fin != null && retenu.points.length)) infos.push(`<div title="Qui prend le premier kill des manches : vous – eux"><small>Premiers kills</small><b>${ouverture.nous} – ${ouverture.eux}</b></div>`);
   // Toi sur cette map ; en début de partie, tes meilleurs opérateurs des deux camps, puis ceux du camp qui arrive
   const bilanMap = toiSur(histo.parties, b.map, b.partie), camps = b.debut ? [true, false] : suite && suite.attaque != null ? [suite.attaque] : [];
   if (bilanMap && b.debut) infos.push(`<div><small>Toi ici</small><b>${bilanMap.gagnees} – ${bilanMap.perdues}</b></div>`);
@@ -399,7 +412,8 @@ async function afficher() {
   const lu = chargerHistorique(r.manches?.at(-1) || r.lobby).then(() => true);
   if (!(await Promise.race([lu, new Promise((f) => setTimeout(f, 150))]))) lu.then(afficher);
   // Rien de neuf : on ne redessine pas (la fiche ouverte clignoterait)
-  const cle = empreinte([r, histo.cle]);
+  chargerRetenu(r.manches?.at(-1)).then((neuf) => neuf && afficher());
+  const cle = empreinte([r, histo.cle, retenu.points]);
   if (cle === dernier) return;
   dernier = cle;
   rendre(recu = { manches: r.manches || [], rencontres: r.rencontres || {}, ubisoft: r.ubisoft || {}, ubisoft_connecte: !!r.ubisoft_connecte, lobby: r.lobby || null });

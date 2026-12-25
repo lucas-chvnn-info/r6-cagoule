@@ -2327,6 +2327,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.108.0': [
+    { icone: 'jouer', titre: 'Le bilan de la partie, en jeu', texte: 'À la fin, le scoreboard résume ta partie : clutch, premiers kills, meilleure arme, et ce qui t\'a coûté des manches.' },
+  ],
   '1.107.0': [
     { icone: 'recherche', titre: 'Ce qu\'il faut retenir', texte: 'Ouvre une partie dans l\'Historique : ses points forts en vert, ce qui t\'a coûté des manches en rouge.' },
   ],

@@ -424,6 +424,12 @@ fn r6_lieux(app: AppHandle, profil: String) -> Vec<lieux_r6::MancheLieux> {
     etat(&app).lieux.lock().unwrap().manches.iter().filter(|m| m.profil == profil && (!m.lieux.is_empty() || m.faits.is_some())).cloned().collect()
 }
 
+/// Les mêmes, pour une seule partie : le tableau en jeu n'a pas à charger tout l'historique
+#[tauri::command(async)]
+fn r6_lieux_partie(app: AppHandle, partie: String) -> Vec<lieux_r6::MancheLieux> {
+    etat(&app).lieux.lock().unwrap().manches.iter().filter(|m| m.partie == partie).cloned().collect()
+}
+
 /// Lit les replays encore sur le PC pour compléter la carte de chaleur ; renvoie le nombre de manches ajoutées
 #[tauri::command(async)]
 fn r6_lieux_relire(app: AppHandle) -> usize {
@@ -1078,6 +1084,7 @@ fn main() {
             r6_points,
             r6_bilan,
             r6_lieux,
+            r6_lieux_partie,
             r6_duels,
             r6_lieux_relire,
             r6_session,
