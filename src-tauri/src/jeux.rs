@@ -400,10 +400,6 @@ fn verifier(app: &AppHandle) -> bool {
                 let r6 = etat.session.lock().unwrap().as_ref().is_some_and(|s| est_exe_r6(&s.exe));
                 terminer(app, &etat);
                 if r6 {
-                    if crate::plein_ecran::demande() {
-                        let ok = crate::r6_regler_affichage();
-                        crate::clips::noter(&etat.stock, &format!("Affichage de R6 : {}", ok.map_or_else(|e| e, |_| "passé en sans bordure".into())));
-                    }
                     relever_points(app);
                 }
                 return false;
@@ -1026,7 +1022,7 @@ fn noter_suivi(etat: &Etat, pid: u32, suivi: [bool; 3]) {
         return;
     }
     let mot = |a: bool| if a { "activé" } else { "coupé" };
-    crate::clips::noter(&etat.stock, &format!("Suivi de la partie : tableau {}, tracker {}, dégâts de fin de manche {}", mot(suivi[0]), mot(suivi[1]), mot(suivi[2])));
+    crate::clips::noter(&etat.stock, &format!("Suivi de la partie : tableau {}, tracker {}, dégâts de fin de manche {}. Optimisations du plein écran de Windows : {}", mot(suivi[0]), mot(suivi[1]), mot(suivi[2]), if crate::plein_ecran::coupees() { "coupées" } else { "en place" }));
 }
 
 /// Range une manche dans le tableau de la partie, à la place de sa première version si elle y est déjà

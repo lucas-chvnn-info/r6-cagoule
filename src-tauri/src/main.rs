@@ -620,25 +620,18 @@ struct DegatsPartie {
     exclusif: bool,
 }
 
-fn r6_regler_affichage() -> Res<()> {
-    let documents = dossiers::dossier_connu(&windows_sys::Win32::UI::Shell::FOLDERID_Documents).ok_or("Dossier Documents introuvable.")?;
-    plein_ecran::regler(&documents)
+/// Windows laisse R6 posséder l'écran : le tableau en jeu y coupe l'image
+#[tauri::command(async)]
+fn plein_ecran_coupe() -> bool {
+    plein_ecran::coupees()
 }
 
-/// R6 est réglé en plein écran exclusif (le tableau en jeu y coupe l'image)
+/// Remet le réglage de Windows (pris en compte au prochain lancement du jeu)
 #[tauri::command(async)]
-fn r6_plein_ecran() -> bool {
-    dossiers::dossier_connu(&windows_sys::Win32::UI::Shell::FOLDERID_Documents).is_some_and(|d| plein_ecran::en_plein_ecran(&d))
-}
-
-/// Passe R6 en « sans bordure ». Faux : le jeu est ouvert, ce sera fait à sa fermeture
-#[tauri::command(async)]
-fn r6_sans_bordure(app: AppHandle) -> Res<bool> {
-    if etat(&app).session.lock().unwrap().as_ref().is_some_and(|s| config::est_exe_r6(&s.exe)) {
-        plein_ecran::demander();
-        return Ok(false);
-    }
-    r6_regler_affichage().map(|_| true)
+fn plein_ecran_corriger(app: AppHandle) -> Res<()> {
+    let avant = plein_ecran::remettre()?;
+    clips::noter(&etat(&app).stock, &format!("Optimisations du plein écran de Windows remises (avant : {avant})"));
+    Ok(())
 }
 
 /// La fenêtre des dégâts reste ouverte plus longtemps (clic sur une de ses pages)
@@ -1137,8 +1130,8 @@ fn main() {
             sauvegarde_envoyer,
             sauvegarde_lire,
             r6_duos,
-            r6_plein_ecran,
-            r6_sans_bordure,
+            plein_ecran_coupe,
+            plein_ecran_corriger,
             r6_stats,
             r6_saisons,
             r6_chercher,

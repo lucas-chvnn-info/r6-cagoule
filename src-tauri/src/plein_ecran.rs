@@ -1,127 +1,103 @@
-// Affichage de Rainbow Six : en plein écran exclusif, le jeu possède l'écran et aucune fenêtre ne passe devant sans
-// couper l'image. En « sans bordure », le tableau s'affiche par-dessus. R6 Cagoule ne touche jamais au jeu lui-même :
-// il lit ce réglage dans GameSettings.ini, et le change seulement si on le demande.
+// Tableau par-dessus Rainbow Six en plein écran. Windows sait poser une fenêtre sur un jeu en plein écran sans couper
+// l'image (« optimisations du plein écran »), sauf si ce réglage de Windows est désactivé : le jeu possède alors l'écran,
+// et ouvrir le tableau coupe l'image comme Alt+Tab. On le détecte, et on le remet si on le demande. Rien n'est changé dans le jeu.
 
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+/// Réglage de compatibilité d'un programme : « Désactiver les optimisations de plein écran »
+const DESACTIVEES: &str = "DISABLEDXMAXIMIZEDWINDOWEDMODE";
 
-/// Valeurs de `WindowMode`
-const PLEIN_ECRAN: &str = "0";
-const SANS_BORDURE: &str = "2";
-
-/// Sans bordure demandé pendant une partie : le jeu réécrit son fichier, on attend donc qu'il soit fermé
-static A_REGLER: AtomicBool = AtomicBool::new(false);
-
-/// Valeur de `WindowMode` : sa position dans le texte et ce qu'elle contient
-fn valeur(ini: &str) -> Option<(std::ops::Range<usize>, &str)> {
-    let mut debut = 0;
-    for ligne in ini.split_inclusive('\n') {
-        if let Some((cle, reste)) = ligne.split_once('=') {
-            if cle.trim().eq_ignore_ascii_case("WindowMode") {
-                let v = reste.split(';').next().unwrap_or("");
-                let (avant, net) = (v.len() - v.trim_start().len(), v.trim());
-                let i = debut + cle.len() + 1 + avant;
-                return Some((i..i + net.len(), net));
-            }
-        }
-        debut += ligne.len();
+/// Options de compatibilité sans la désactivation ; None si elle n'y est pas. Vide = plus aucune option.
+fn options_sans(options: &str) -> Option<String> {
+    let mots: Vec<&str> = options.split_whitespace().collect();
+    let reste: Vec<&str> = mots.iter().copied().filter(|m| !m.eq_ignore_ascii_case(DESACTIVEES)).collect();
+    if reste.len() == mots.len() {
+        return None;
     }
-    None
+    // « ~ » seul n'est qu'un début de liste
+    Some(if reste == ["~"] { String::new() } else { reste.join(" ") })
 }
 
-/// Le même fichier en « sans bordure » ; None si le réglage n'y est pas ou n'a pas la forme connue
-pub fn sans_bordure(ini: &str) -> Option<String> {
-    let (ou, v) = valeur(ini)?;
-    matches!(v, "0" | "1" | "2").then(|| format!("{}{SANS_BORDURE}{}", &ini[..ou.start], &ini[ou.end..]))
+/// Un des programmes de R6, d'après son chemin complet
+fn est_r6(chemin: &str) -> bool {
+    chemin.rsplit(['\\', '/']).next().is_some_and(|n| n.to_lowercase().starts_with("rainbowsix"))
 }
 
-/// Fichiers de réglages de R6, un par compte Ubisoft, le dernier utilisé d'abord
-pub fn fichiers(documents: &Path) -> Vec<PathBuf> {
-    let racine = documents.join("My Games").join("Rainbow Six - Siege");
-    let mut l: Vec<_> = std::fs::read_dir(racine)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path().join("GameSettings.ini"))
-        .filter_map(|f| Some((std::fs::metadata(&f).ok()?.modified().ok()?, f)))
-        .collect();
-    l.sort_by(|a, b| b.0.cmp(&a.0));
-    l.into_iter().map(|x| x.1).collect()
-}
-
-/// Le compte utilisé en dernier joue en plein écran exclusif
-pub fn en_plein_ecran(documents: &Path) -> bool {
-    fichiers(documents).first().and_then(|f| std::fs::read_to_string(f).ok()).is_some_and(|t| valeur(&t).is_some_and(|(_, v)| v == PLEIN_ECRAN))
-}
-
-/// Passe tous les comptes en « sans bordure ». Le premier fichier d'origine est gardé à côté.
-pub fn regler(documents: &Path) -> Result<(), String> {
-    const A_LA_MAIN: &str = "Réglage introuvable. Change-le dans R6 : Options → Affichage → Mode d'affichage → Sans bordure.";
-    let mut faits = 0;
-    for f in fichiers(documents) {
-        let Some((texte, neuf)) = std::fs::read_to_string(&f).ok().and_then(|t| sans_bordure(&t).map(|n| (t, n))) else { continue };
-        if texte != neuf {
-            let copie = f.with_file_name("GameSettings.avant-r6-cagoule.ini");
-            if !copie.exists() {
-                std::fs::copy(&f, &copie).map_err(|e| format!("Copie de secours impossible : {e}"))?;
-            }
-            std::fs::write(&f, &neuf).map_err(|e| format!("Fichier de réglages de R6 protégé ({e}). Change-le dans le jeu : Options → Affichage."))?;
-        }
-        faits += 1;
-    }
-    if faits == 0 { Err(A_LA_MAIN.into()) } else { Ok(()) }
-}
-
-pub fn demander() {
-    A_REGLER.store(true, Ordering::SeqCst);
-}
-
-/// À la fermeture du jeu : vrai si le changement avait été demandé
-pub fn demande() -> bool {
-    A_REGLER.swap(false, Ordering::SeqCst)
-}
-
-/// Un jeu possède l'écran en ce moment (plein écran exclusif Direct3D)
 #[cfg(windows)]
-pub fn exclusif() -> bool {
-    use windows_sys::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
-    let mut etat = 0;
-    unsafe { SHQueryUserNotificationState(&mut etat) == 0 && etat == QUNS_RUNNING_D3D_FULL_SCREEN }
+mod windows {
+    use super::*;
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE};
+    use winreg::RegKey;
+
+    const JEUX: &str = r"System\GameConfigStore";
+    const OPTIONS: &str = r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
+    /// Valeurs mises ensemble pour couper les optimisations dans tous les jeux
+    const GENERAL: [&str; 4] = ["GameDVR_FSEBehaviorMode", "GameDVR_HonorUserFSEBehaviorMode", "GameDVR_FSEBehavior", "GameDVR_DXGIHonorFSEWindowsCompatible"];
+
+    /// Un jeu possède l'écran en ce moment (plein écran exclusif Direct3D)
+    pub fn exclusif() -> bool {
+        use windows_sys::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
+        let mut etat = 0;
+        unsafe { SHQueryUserNotificationState(&mut etat) == 0 && etat == QUNS_RUNNING_D3D_FULL_SCREEN }
+    }
+
+    fn cle(chemin: &str, droits: u32) -> Option<RegKey> {
+        RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(chemin, droits).ok()
+    }
+
+    fn general() -> bool {
+        let Some(c) = cle(JEUX, KEY_READ) else { return false };
+        let v = |n: &str| c.get_value::<u32, _>(n).unwrap_or(0);
+        v(GENERAL[0]) == 2 && v(GENERAL[1]) == 1
+    }
+
+    /// Programmes de R6 où elles sont coupées un par un, et leurs options sans cette coupure
+    fn programmes() -> Vec<(String, String)> {
+        let Some(c) = cle(OPTIONS, KEY_READ) else { return vec![] };
+        c.enum_values().flatten().map(|(n, _)| n).filter(|n| est_r6(n)).filter_map(|n| Some((options_sans(&c.get_value::<String, _>(&n).ok()?)?, n))).map(|(o, n)| (n, o)).collect()
+    }
+
+    /// Windows laisse R6 posséder l'écran : le tableau coupe l'image
+    pub fn coupees() -> bool {
+        general() || !programmes().is_empty()
+    }
+
+    /// Remet les optimisations du plein écran pour R6. Renvoie ce qui était réglé avant, pour le journal.
+    pub fn remettre() -> Result<String, String> {
+        let mut avant = vec![];
+        if general() {
+            let c = cle(JEUX, KEY_READ | KEY_WRITE).ok_or("Réglage de Windows protégé.")?;
+            for n in GENERAL {
+                let Ok(v) = c.get_value::<u32, _>(n) else { continue };
+                avant.push(format!("{n}={v}"));
+                c.set_value(n, &0u32).map_err(|e| format!("Réglage de Windows non changé : {e}"))?;
+            }
+        }
+        for (programme, options) in programmes() {
+            let c = cle(OPTIONS, KEY_READ | KEY_WRITE).ok_or("Réglage de Windows protégé.")?;
+            let r = if options.is_empty() { c.delete_value(&programme) } else { c.set_value(&programme, &options) };
+            r.map_err(|e| format!("Réglage de Windows non changé : {e}"))?;
+            avant.push(format!("{} sans optimisations", programme.rsplit('\\').next().unwrap_or("R6")));
+        }
+        Ok(avant.join(", "))
+    }
 }
+#[cfg(windows)]
+pub use windows::{coupees, exclusif, remettre};
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const INI: &str = "[DISPLAY_SETTINGS]\r\n;WindowMode => 0 fullscreen / 1 windowed / 2 borderless\r\nResolutionWidth=1920\r\nWindowMode=0\r\nVSync=0\r\n";
-
     #[test]
-    fn seul_le_mode_change() {
-        assert_eq!(sans_bordure(INI).unwrap(), INI.replace("WindowMode=0", "WindowMode=2"));
-        assert_eq!(sans_bordure("WindowMode = 1 ; note\n").unwrap(), "WindowMode = 2 ; note\n");
-        assert_eq!(sans_bordure("WindowMode=2").unwrap(), "WindowMode=2");
-        assert!(sans_bordure("InitialWindowMode=0\nVSync=0\n").is_none());
-        assert!(sans_bordure("WindowMode=\nVSync=0\n").is_none());
-        assert!(sans_bordure("WindowMode=plein\n").is_none());
+    fn seule_la_coupure_est_retiree() {
+        assert_eq!(options_sans("~ DISABLEDXMAXIMIZEDWINDOWEDMODE").as_deref(), Some(""));
+        assert_eq!(options_sans("~ RUNASADMIN DISABLEDXMAXIMIZEDWINDOWEDMODE HIGHDPIAWARE").as_deref(), Some("~ RUNASADMIN HIGHDPIAWARE"));
+        assert_eq!(options_sans("~ RUNASADMIN"), None);
+        assert_eq!(options_sans(""), None);
     }
 
     #[test]
-    fn tous_les_comptes_avec_copie() {
-        let d = std::env::temp_dir().join(format!("r6-plein-ecran-{}", std::process::id()));
-        let compte = |n: &str| d.join("My Games").join("Rainbow Six - Siege").join(n);
-        for n in ["a", "b"] {
-            std::fs::create_dir_all(compte(n)).unwrap();
-            std::fs::write(compte(n).join("GameSettings.ini"), INI).unwrap();
-        }
-        assert!(en_plein_ecran(&d));
-        regler(&d).unwrap();
-        regler(&d).unwrap();
-        assert!(!en_plein_ecran(&d));
-        for n in ["a", "b"] {
-            assert!(std::fs::read_to_string(compte(n).join("GameSettings.ini")).unwrap().contains("WindowMode=2\r\n"));
-            assert_eq!(std::fs::read_to_string(compte(n).join("GameSettings.avant-r6-cagoule.ini")).unwrap(), INI);
-        }
-        std::fs::remove_dir_all(&d).unwrap();
-        assert!(!en_plein_ecran(&d) && regler(&d).is_err());
+    fn programmes_de_r6() {
+        assert!(est_r6(r"C:\Jeux\Tom Clancy's Rainbow Six Siege\RainbowSix_DX12.exe"));
+        assert!(!est_r6(r"C:\RainbowSix\autre.exe"));
     }
 }

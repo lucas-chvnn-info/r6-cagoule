@@ -423,8 +423,7 @@ $('#ac-session').addEventListener('click', (e) => {
 });
 listen('jeu', (e) => {
   accueil.jeu = e.payload || null;
-  // Le jeu vient de se fermer : son réglage peut être en train de changer
-  if (!accueil.jeu) setTimeout(verifierPleinEcran, 2000);
+  if (!accueil.jeu) verifierPleinEcran();
   if ($('#page-accueil').classList.contains('actif')) chargerTableau();
 });
 
@@ -533,7 +532,7 @@ function afficherConflit() {
   $('#alertes').innerHTML = etat.conflit
     ? `<div class="carte banniere"><p><strong>R6 Cagoule est en pause.</strong> FPS Cagoule ${esc(etat.conflit.version || '')} enregistre encore tes parties : mets-le à jour, ou ferme-le.</p></div>`
     : rappelCle(accueil.cle) ? `<div class="carte banniere"><p>${rappelCle(accueil.cle)}</p></div>`
-      : accueil.pleinEcran ? `<div class="carte banniere" title="En plein écran, R6 possède l'écran : ouvrir le tableau coupe l'image ou réduit le jeu. En sans bordure, il s'affiche par-dessus."><p><strong>R6 est en plein écran :</strong> le tableau y coupe l'image.</p><div class="boutons"><button class="petit principal" id="btn-sans-bordure">Passer en sans bordure</button><button class="petit" id="btn-plein-ecran-garder">Garder</button></div></div>` : '';
+      : accueil.pleinEcran ? `<div class="carte banniere" title="« Désactiver les optimisations plein écran » est activé (dans FPS Cagoule ou dans Windows) : une fenêtre par-dessus un jeu y coupe l'image. Le corriger ne change rien dans R6, qui reste en plein écran."><p><strong>L'image de R6 se coupe avec le tableau ?</strong> Un réglage de Windows peut en être la cause.</p><div class="boutons"><button class="petit principal" id="btn-plein-ecran">Corriger</button><button class="petit" id="btn-plein-ecran-garder">Garder</button></div></div>` : '';
   if (reglages) afficherEnregistreur();
 }
 listen('conflit', (e) => {
@@ -541,19 +540,19 @@ listen('conflit', (e) => {
   afficherConflit();
 });
 
-// R6 en plein écran exclusif : aucune fenêtre ne passe devant sans couper l'image
+// Optimisations du plein écran de Windows coupées : aucune fenêtre ne passe devant R6 sans couper l'image
 async function verifierPleinEcran() {
   const suivi = reglages?.tableau_r6 || reglages?.degats_fin_manche;
-  accueil.pleinEcran = !!suivi && !lireLocal('pleinEcranGarde') && await invoke('r6_plein_ecran').catch(() => false);
+  accueil.pleinEcran = !!suivi && !lireLocal('pleinEcranGarde') && await invoke('plein_ecran_coupe').catch(() => false);
   afficherConflit();
 }
 $('#alertes').addEventListener('click', async (e) => {
   if (e.target.id === 'btn-plein-ecran-garder') memoriserLocal('pleinEcranGarde', true);
-  else if (e.target.id !== 'btn-sans-bordure') return;
+  else if (e.target.id !== 'btn-plein-ecran') return;
   else {
     try {
-      const fait = await invoke('r6_sans_bordure');
-      toast(fait ? 'R6 s\'ouvrira en sans bordure.' : 'R6 est ouvert : ce sera fait quand tu le fermeras.', 5000);
+      await invoke('plein_ecran_corriger');
+      toast(accueil.jeu ? 'Corrigé. Relance R6 pour que ça compte.' : 'Corrigé. R6 reste en plein écran.', 5000);
     } catch (err) {
       return toast(String(err), 8000);
     }
@@ -2366,7 +2365,7 @@ const ICONES_NOUVEAUTES = {
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
   '1.119.0': [
-    { icone: 'recherche', titre: 'L\'image de R6 se coupe ? Un bouton pour ça', texte: 'Un bouton sur l\'accueil passe R6 en « sans bordure » : le tableau s\'affiche alors par-dessus le jeu.' },
+    { icone: 'recherche', titre: 'L\'image de R6 se coupe ? Un bouton pour ça', texte: 'Si un réglage de Windows empêche le tableau de s\'afficher par-dessus le jeu, l\'accueil le dit et le corrige. R6 reste en plein écran.' },
     { icone: 'courbe', titre: 'Le jeu garde la main', texte: 'Le tableau ne peut plus prendre la place de R6 en s\'ouvrant.' },
   ],
   '1.118.2': [

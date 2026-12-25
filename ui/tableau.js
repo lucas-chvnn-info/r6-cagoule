@@ -110,7 +110,7 @@ async function chargerSuivi(b, pseudo) {
 let recu = null, souris = false;
 // R6 en plein écran exclusif : l'image du jeu se coupe quand le tableau s'ouvre
 let exclusif = false;
-const aideSouris = () => (exclusif ? 'L\'image se coupe ? Passe R6 en « sans bordure »' : souris ? 'Clic molette : retour au jeu' : 'Clic molette : souris');
+const aideSouris = () => (exclusif ? 'L\'image se coupe ? Regarde l\'accueil de R6 Cagoule' : souris ? 'Clic molette : retour au jeu' : 'Clic molette : souris');
 const redessiner = () => { if (recu) rendre(recu); };
 function changerVue(v) {
   if (v === vue) return;
