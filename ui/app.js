@@ -2340,6 +2340,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.116.1': [
+    { icone: 'recherche', titre: 'Début de partie plus propre', texte: 'Le scoreboard n\'affiche plus de case de manche vide avant la première manche.' },
+  ],
   '1.116.0': [
     { icone: 'recherche', titre: 'Le site probable', texte: 'Quand tu attaques, le scoreboard en jeu devine le site que les adversaires vont défendre. Sur tes parties, c\'est juste 8 fois sur 10.' },
   ],

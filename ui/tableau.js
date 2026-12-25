@@ -284,7 +284,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
 
   cadre.innerHTML = `${haut(`${mode}${esc(b.map || '')} · ${b.debut ? 'Début de partie' : `Manche ${b.manche}`}`)}
     ${equipe(monEquipe, 'nous', b.nous)}
-    ${b.debut && !niveaux ? '' : `<div class="milieu"><div class="manches">${chips}</div>${totaux}</div>`}
+    ${b.debut && !niveaux ? '' : `<div class="milieu"><div class="manches">${b.debut ? '' : chips}</div>${totaux}</div>`}
     ${infos.length ? `<div class="infos">${infos.join('')}</div>` : ''}
     ${equipe(1 - monEquipe, 'eux', b.eux)}
     <div class="pied">D'après les replays de la partie : mis à jour à chaque fin de manche.${ubiOk
