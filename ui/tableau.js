@@ -1,6 +1,6 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
 // opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (une couleur chacun).
-import { mvp, niveauEquipe, soiree, MODES, beteNoire, duel, empreinte, favori, forme, groupesDe, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
+import { avecPartis, mvp, PARTI, niveauEquipe, soiree, MODES, beteNoire, duel, empreinte, favori, forme, groupesDe, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
 import { suiviHtml } from './suivi-jeu.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -107,7 +107,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
     cadre.innerHTML = `${haut('')}<div class="vide">Le tableau se remplit à la fin de la première manche.</div>`;
     return;
   }
-  const b = lobby || manches[manches.length - 1];
+  const b = lobby || avecPartis(manches);
   // Rangs du classement joué : flex ou solo/duo. En solo/duo sans ce rang-là, celui de la flex est montré, et c'est dit
   const brut = ubisoft;
   const enFlex = b.mode === 'solo_duo' && !Object.values(ubisoft).some((s) => s?.solo_duo);
@@ -152,6 +152,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   const marques = (j) => {
     const f = forme(brut[j.pseudo]);
     return [
+      j.parti && PARTI,
       petit(j) && '<em class="marque jaune" title="Petit niveau et gros KD : peut-être un second compte">Smurf ?</em>',
       tueur(j) >= 2 && `<em class="marque rouge" title="${tueur(j)} fois dans cette partie">T'a tué ×${tueur(j)}</em>`,
       danger?.pseudo === j.pseudo && '<em class="marque rouge">À surveiller</em>',
@@ -185,7 +186,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
       <div class="nom"><b class="ligne-nom"><span>${esc(j.pseudo)}</span>${marques(j)}</b>${sousLigne(j)}</div>
       ${v(c.score)}
       <div class="v kda">${c.k}<span>/</span>${c.d}<span>/</span>${c.a}</div>
-      <div class="v${c.k ? '' : ' zero'}">${c.k ? Math.round((100 * c.hs) / c.k) + ' %' : '–'}</div>
+      <div class="v${c.k ? '' : ' zero'}">${c.k ? Math.min(100, Math.round((100 * c.hs) / c.k)) + ' %' : '–'}</div>
       <div class="v${c.donnes ? '' : ' zero'}">${c.donnes}${c.soins ? `<em class="soin" title="PV rendus à son équipe avec Doc">+${c.soins} PV</em>` : ''}</div>${ubiOk ? colonnesUbi(j) : v(c.recus, 'recu')}
       <div class="ops">${ops}</div></div>`;
   };

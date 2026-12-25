@@ -2327,6 +2327,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.100.0': [
+    { icone: 'recherche', titre: 'Un joueur quitte ?', texte: 'Il est marqué « Parti » dans le tableau en jeu, et le tracker garde son rang et ses saisons.' },
+  ],
   '1.99.0': [
     { icone: 'recherche', titre: 'Tes anciennes parties complétées', texte: 'Les parties dont les replays sont encore sur ton PC reçoivent leur scoreboard, et tes kills et dégâts s\'ils manquaient. Ça se fait seul quand tu ouvres le Tracker, hors partie.' },
   ],

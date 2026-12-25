@@ -1,5 +1,5 @@
 // Tracker en jeu : KD des 10 joueurs saison par saison, et la fiche du joueur choisi. Reçoit des données, rend du HTML.
-import { aBannir, forme, niveauEquipe, petitCompte, sonScore } from './tableau-calculs.js';
+import { aBannir, forme, niveauEquipe, PARTI, petitCompte, sonScore } from './tableau-calculs.js';
 import { codeSaison, nomSaison, saisonEnCours, saisonsDe } from './profil.js';
 
 const { logoRang, logoPlace, texteLegende, icone } = globalThis;
@@ -78,6 +78,7 @@ export function suiviHtml({ joueurs, moi, monEquipe, mode, stats, saisons, ubiOk
   const enCours = Math.max(0, ...Object.values(h).flat().map((x) => x.saison)) || saisonEnCours(), cols = Array.from({ length: COLONNES }, (_, i) => enCours - COLONNES + 1 + i);
   const actuel = (j) => h[j.pseudo][0]?.kd ?? -1, rangGroupe = (j) => groupes[j.pseudo]?.id ?? 99;
   const marque = (j) => {
+    if (j.parti) return PARTI;
     if (j.equipe !== monEquipe && petitCompte(stats[j.pseudo])) return '<em class="marque jaune" title="Petit niveau et gros KD : peut-être un second compte">Smurf ?</em>';
     const f = forme(stats[j.pseudo]);
     return f ? `<em class="marque ${f.bien ? 'orange' : 'grise'}" title="${f.detail}">${f.texte}</em>` : '';

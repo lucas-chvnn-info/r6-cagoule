@@ -189,3 +189,13 @@ test('niveau moyen, MVP et soirée', async () => {
   assert.deepEqual(soiree([p('m3', 10, 1, 1), p('m2', 9, 4, 1), p('m1', 2, 4, 0)], 'm3', false, 10.5 * H), { gagnees: 1, perdues: 1 });
   assert.equal(soiree([p('m1', 2, 4, 0)], 'm3', true, 10 * H), null);
 });
+
+test('joueur parti : son profil et son agent viennent des manches d’avant', async () => {
+  const { avecPartis } = await import('../ui/tableau-calculs.js');
+  const m = (...joueurs) => ({ joueurs }), a = { pseudo: 'A', profil: 'p1', operateur: 'Ash' }, c = { pseudo: 'C', profil: '', operateur: null };
+  const parti = { pseudo: 'A', profil: '', operateur: null, kills: 0 };
+  assert.deepEqual(avecPartis([m(a), m({ ...a, operateur: 'Zofia' }), m(parti, c)]).joueurs, [{ ...parti, profil: 'p1', operateur: 'Zofia', parti: true }, c]);
+  const entier = m(a);
+  assert.equal(avecPartis([entier]), entier, 'rien à changer : la même manche');
+  assert.equal(avecPartis([]), undefined);
+});

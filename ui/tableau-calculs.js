@@ -225,6 +225,18 @@ export function sonScore(partie, profil) {
   return s ? `${s.kills} / ${s.morts} / ${s.assists}` : null;
 }
 
+export const PARTI = '<em class="marque grise" title="A quitté la partie">Parti</em>';
+/** Dernière manche, avec les joueurs partis : le jeu garde leur pseudo mais plus leur profil ni leur agent.
+ *  Leur profil et leur dernier agent viennent des manches d'avant, et `parti` les marque. */
+export function avecPartis(manches) {
+  const b = manches.at(-1);
+  if (!b?.joueurs.some((j) => !j.profil)) return b;
+  return { ...b, joueurs: b.joueurs.map((j) => {
+    const avant = j.profil ? null : manches.findLast((m) => m.joueurs.some((x) => x.pseudo === j.pseudo && x.profil))?.joueurs.find((x) => x.pseudo === j.pseudo);
+    return avant ? { ...j, profil: avant.profil, operateur: j.operateur || avant.operateur, parti: !j.operateur } : j;
+  }) };
+}
+
 /** Niveau moyen d'une équipe : { rang, saison, kd, joueurs }, d'après les chiffres de ses joueurs (`l` : { rang, saison, kills, morts } ou rien).
  *  Rang et KD sont null sous 3 joueurs connus ; un KD ne compte qu'à partir de 50 kills et morts. */
 export function niveauEquipe(l) {
