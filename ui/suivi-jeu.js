@@ -54,7 +54,7 @@ function fiche({ j, stats, h, ubiOk, moi, rencontre, passees, partie, armes, gro
     ${c ? `<div class="tuiles trois">${t('Points', c.rang && c.points ? c.points : '–', c.details?.pic_points ? `pic ${c.details.pic_points}` : '')}${t('KD', x.kd == null ? '–' : x.kd.toFixed(2), `${c.kills} kills, ${c.morts} morts`)}${t('Vict.', pct(c.victoires, n), `${n} partie${s(n)}`)}
       ${d ? `${t('HS', pct(d.headshots, c.kills))}${t('1er sang', pct(d.premiers_sangs, d.premiers_sangs + d.premieres_morts))}${t('Clutchs', d.clutchs, `${pct(d.clutchs, d.clutchs + d.clutchs_perdus)} réussis`)}` : ''}</div>
       ${ici}${saisonsFiche(h)}`
-      : `<p class="discret">${!ubiOk ? 'Tracker désactivé : à activer dans les réglages.' : stats === undefined ? 'Stats en chemin…' : 'Aucune stat pour ce joueur.'}</p>${ici}`}
+      : `<p class="discret">${!ubiOk ? 'Tracker désactivé : à activer dans les réglages.' : stats === undefined ? 'Stats en chemin…' : 'Pseudo caché ou compte introuvable.'}</p>${ici}`}
     ${matchs ? `<h4>${moi ? 'Tes dernières parties' : 'Vos parties'}</h4>${matchs}` : ''}`;
 }
 
@@ -70,7 +70,7 @@ export function suiviHtml({ joueurs, moi, monEquipe, mode, stats, saisons, ubiOk
     return f ? `<em class="marque ${f.bien ? 'orange' : 'grise'}" title="${f.detail}">${f.texte}</em>` : '';
   };
   const ligne = (j) => {
-    const l = h[j.pseudo], x = l[0], c = x?.c, attente = stats[j.pseudo] === undefined && ubiOk ? '…' : '–', pic = Math.max(0, ...l.filter((y) => y.saison >= 28 && y.saison < 42).map((y) => y.c.pic_saison)), recent = l.find((y) => y.saison >= 42 && y.c.pic_saison);
+    const l = h[j.pseudo], x = l[0], c = x?.c, attente = !ubiOk ? '–' : stats[j.pseudo] === undefined ? '…' : stats[j.pseudo] === null ? '<span title="Pseudo caché ou compte introuvable">?</span>' : '–', pic = Math.max(0, ...l.filter((y) => y.saison >= 28 && y.saison < 42).map((y) => y.c.pic_saison)), recent = l.find((y) => y.saison >= 42 && y.c.pic_saison);
     return `<div class="suivi${j.pseudo === moi ? ' toi' : ''}${j.pseudo === choisi ? ' choisi' : ''}" data-pseudo="${esc(j.pseudo)}">${groupes[j.pseudo] ? `<i class="groupe" style="background:${groupes[j.pseudo].couleur}"></i>` : '<i></i>'}${icone(j.operateur)}<b class="sj-nom"><span class="ligne-nom"><span>${esc(j.pseudo)}</span>${marque(j)}</span>${armes[j.pseudo]?.[0]?.arme ? `<small title="Son arme dans cette partie">${esc(armes[j.pseudo][0].arme)}</small>` : ''}</b>
       <span class="rang${x && x.saison < enCours ? ' vieux' : ''}"${x ? ` title="${esc(nomSaison(x.saison, x.nom))}"` : ''}>${c?.rang ? logoPlace(c, x.saison, 32) + texteLegende(x.legende) : attente}</span><span class="rang">${recent ? logoRang(recent.c.pic_saison, recent.saison, 32) : pic ? logoRang(pic, 28, 32) : attente}</span>
       ${cols.map((n) => { const y = l.find((z) => z.saison === n); return y?.kd == null ? '<span class="sj-case vide-case">–</span>' : `<span class="sj-case" style="background:rgba(63,130,255,${(0.06 + 0.5 * teinte(y.kd)).toFixed(2)})" title="${esc(nomSaison(n, y.nom))} : ${parties(y.c)} parties">${y.kd.toFixed(2)}</span>`; }).join('')}

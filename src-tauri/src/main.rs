@@ -16,6 +16,7 @@ mod fenetres;
 mod fiche_clip;
 mod gadgets_r6;
 mod gpu;
+mod http;
 mod images;
 mod jeux;
 

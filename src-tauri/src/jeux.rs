@@ -95,7 +95,7 @@ pub fn stats_ubisoft(etat: &Etat, joueurs: &[(String, String)]) -> Result<std::c
         let vieille = |s: &Option<crate::ubisoft::StatsUbi>| {
             s.as_ref().is_some_and(|s| crate::ubisoft::vieille_saison(s, cache.values().filter_map(|(_, s)| s.as_ref().map(|s| s.saison))))
         };
-        let perime = |p: &str, t: &Instant, s: &Option<crate::ubisoft::StatsUbi>| stats_perimees(&miens, p, t.elapsed()) || (t.elapsed() > Duration::from_secs(50) && vieille(s));
+        let perime = |p: &str, t: &Instant, s: &Option<crate::ubisoft::StatsUbi>| s.as_ref().is_some_and(|s| s.ancien) || stats_perimees(&miens, p, t.elapsed()) || (t.elapsed() > Duration::from_secs(50) && vieille(s));
         joueurs.iter().filter(|(p, _)| cache.get(p).is_none_or(|(t, s)| perime(p, t, s))).cloned().collect()
     };
     if !manquants.is_empty() {
@@ -109,6 +109,9 @@ pub fn stats_ubisoft(etat: &Etat, joueurs: &[(String, String)]) -> Result<std::c
             let repondus = r.keys().cloned().collect();
             (r.into_iter().filter_map(|(p, s)| s.map(|s| (p, s))).collect(), repondus)
         };
+        // Plusieurs joueurs arrivent en même temps : un seul à la fois écrit les fichiers
+        static ECRITURE: Mutex<()> = Mutex::new(());
+        let _une = ECRITURE.lock().unwrap();
         crate::ubisoft::pics_generaux(etat.stock.dossier(), &mut recues);
         let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
         crate::ubisoft::noter_points(etat.stock.dossier(), &miens, &recues, ms);
@@ -122,33 +125,122 @@ pub fn stats_ubisoft(etat: &Etat, joueurs: &[(String, String)]) -> Result<std::c
     Ok(profils.iter().filter_map(|p| cache.get(p).map(|(_, s)| (p.clone(), s.clone()))).collect())
 }
 
-/// Stats Ubisoft des profils pas encore en cache, en arrière-plan ; « degats » prévient les fenêtres à l'arrivée
+/// Joueurs dont les stats sont demandées en même temps (limite de la source)
+const EN_PARALLELE: usize = 4;
+/// Joueurs que la source n'a pas pu donner : redemandés tous ensemble, ce nombre de fois
+const RELANCES: u32 = 4;
+
+/// Stats Ubisoft des profils pas encore en cache, en arrière-plan, joueur par joueur : chacun s'affiche dès qu'il arrive
+/// (« degats » prévient les fenêtres), sans attendre le plus lent. Ceux déjà vus cette saison montrent d'abord leur
+/// dernière photo. Leurs saisons passées suivent, pour que le tracker soit prêt avant d'être ouvert.
 pub fn rafraichir_ubisoft(app: &AppHandle, joueurs: Vec<(String, String)>) {
     use std::sync::atomic::{AtomicBool, Ordering};
     static EN_COURS: AtomicBool = AtomicBool::new(false);
+    // Dernière liste demandée : une nouvelle partie pendant un chargement n'attend pas la suivante
+    static VOULUS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
     let etat = app.state::<Arc<Etat>>();
     if !etat.stock.donnees.lock().unwrap().reglages.tracker_r6 {
         return;
     }
-    let miens = mes_profils(&etat);
-    let manquants = {
-        let cache = etat.ubisoft.lock().unwrap();
-        joueurs.iter().any(|(p, _)| !p.is_empty() && !p.starts_with("pseudo:") && cache.get(&p.to_lowercase()).is_none_or(|(t, _)| stats_perimees(&miens, &p.to_lowercase(), t.elapsed())))
-    };
-    if !manquants || EN_COURS.swap(true, Ordering::SeqCst) {
+    if stats_manquantes(&etat, &joueurs).is_empty() {
+        return;
+    }
+    *VOULUS.lock().unwrap() = joueurs;
+    if EN_COURS.swap(true, Ordering::SeqCst) {
         return;
     }
     let app = app.clone();
     let _ = thread::Builder::new().name("ubisoft".into()).spawn(move || {
+        let _fin = Apres(Some(|| EN_COURS.store(false, Ordering::SeqCst)));
         let etat = app.state::<Arc<Etat>>();
-        match stats_ubisoft(&etat, &joueurs) {
-            Ok(_) => {
-                let _ = app.emit("degats", ());
+        let (mut liste, mut relances, mut premier) = (Vec::new(), 0, true);
+        loop {
+            let voulus = VOULUS.lock().unwrap().clone();
+            if voulus != liste {
+                (liste, relances, premier) = (voulus, 0, true);
             }
-            Err(e) => crate::clips::noter(&etat.stock, &format!("Stats Ubisoft : {e}")),
+            let manquants = stats_manquantes(&etat, &liste);
+            if manquants.is_empty() {
+                break;
+            }
+            if premier {
+                premier = false;
+                if montrer_photos(&etat, &manquants) {
+                    let _ = app.emit("degats", ());
+                }
+                let (debut, suivant) = (Instant::now(), std::sync::atomic::AtomicUsize::new(0));
+                thread::scope(|s| {
+                    for _ in 0..EN_PARALLELE.min(manquants.len()) {
+                        s.spawn(|| {
+                            while let Some(j) = manquants.get(suivant.fetch_add(1, Ordering::SeqCst)) {
+                                if stats_ubisoft(&etat, std::slice::from_ref(j)).is_ok_and(|r| !r.is_empty()) {
+                                    let _ = app.emit("degats", ());
+                                }
+                            }
+                        });
+                    }
+                });
+                let restent = stats_manquantes(&etat, &liste).len();
+                if manquants.len() > 1 {
+                    crate::clips::noter(&etat.stock, &format!("Stats : {} joueurs sur {} en {:.1} s", manquants.len().saturating_sub(restent), manquants.len(), debut.elapsed().as_secs_f32()));
+                }
+                prelire_saisons(&etat, &liste);
+                continue;
+            }
+            if relances == RELANCES {
+                break;
+            }
+            relances += 1;
+            thread::sleep(Duration::from_secs(8));
+            match stats_ubisoft(&etat, &manquants) {
+                Ok(_) if stats_manquantes(&etat, &manquants).len() < manquants.len() => {
+                    let _ = app.emit("degats", ());
+                    prelire_saisons(&etat, &liste);
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    crate::clips::noter(&etat.stock, &format!("Stats Ubisoft : {e}"));
+                    break;
+                }
+            }
         }
-        EN_COURS.store(false, Ordering::SeqCst);
     });
+}
+
+/// Joueurs de la liste dont les stats sont absentes ou trop vieilles
+fn stats_manquantes(etat: &Etat, joueurs: &[(String, String)]) -> Vec<(String, String)> {
+    let miens = mes_profils(etat);
+    let cache = etat.ubisoft.lock().unwrap();
+    joueurs
+        .iter()
+        .filter(|(p, _)| !p.is_empty() && !p.starts_with("pseudo:"))
+        .map(|(p, n)| (p.to_lowercase(), n.clone()))
+        .filter(|(p, _)| cache.get(p).is_none_or(|(t, s)| s.as_ref().is_some_and(|s| s.ancien) || stats_perimees(&miens, p, t.elapsed())))
+        .collect()
+}
+
+/// Joueurs déjà vus cette saison : leur dernière photo, remplacée dès que leurs stats arrivent
+fn montrer_photos(etat: &Etat, manquants: &[(String, String)]) -> bool {
+    let profils: Vec<String> = manquants.iter().map(|(p, _)| p.clone()).collect();
+    let photos = crate::ubisoft::dernieres_photos(etat.stock.dossier(), &profils);
+    let mut cache = etat.ubisoft.lock().unwrap();
+    let mut change = false;
+    for (p, s) in photos {
+        cache.entry(p).or_insert_with(|| {
+            change = true;
+            (Instant::now(), Some(s))
+        });
+    }
+    change
+}
+
+/// Saisons passées des joueurs, gardées en mémoire (30 min) pour l'ouverture du tracker
+fn prelire_saisons(etat: &Etat, joueurs: &[(String, String)]) {
+    let base = etat.stock.donnees.lock().unwrap().reglages.tracker_serveur.clone();
+    let profils: Vec<String> = joueurs.iter().map(|(p, _)| p.clone()).collect();
+    if profils.len() > 1 {
+        crate::ubisoft::saisons_joueurs(&base, &profils);
+    }
 }
 
 /// Une manche classée a été jouée depuis le dernier relevé des points
@@ -220,8 +312,21 @@ pub fn lancer(app: AppHandle) {
     thread::Builder::new()
         .name("surveillance-jeux".into())
         .spawn(move || loop {
-            let en_jeu = verifier(&app);
-            thread::sleep(Duration::from_secs(if en_jeu { 3 } else { 4 }));
+            if !verifier(&app) {
+                thread::sleep(Duration::from_secs(4));
+                continue;
+            }
+            // En jeu : les replays sont regardés chaque seconde (juste des dates de fichiers), le reste toutes les 3 s
+            for _ in 0..2 {
+                thread::sleep(Duration::from_secs(1));
+                let etat = app.state::<Arc<Etat>>();
+                // Seulement une fois le dossier des replays trouvé : le chercher coûte plus cher
+                let pid = etat.session.lock().unwrap().as_ref().filter(|s| !s.dossiers_replays.is_empty()).map(|s| s.pid);
+                if let Some(pid) = pid {
+                    surveiller_replays(&app, &etat, pid);
+                }
+            }
+            thread::sleep(Duration::from_secs(1));
         })
         .expect("fil de surveillance");
 }
@@ -919,7 +1024,7 @@ impl<F: FnOnce()> Drop for Apres<F> {
     }
 }
 
-/// Lobby de la partie en cours : début du replay de la manche pendant qu'il s'écrit (10 essais par fichier).
+/// Lobby de la partie en cours : début du replay de la manche pendant qu'il s'écrit (30 essais par fichier, un par seconde).
 /// Si R6 ne l'écrit qu'à la fin de la manche, rien ne se passe (le tableau se remplit alors à la fin de la manche).
 fn lire_lobby(app: &AppHandle, etat: &Etat, pid: u32, fichier: &std::path::Path) {
     {
@@ -962,7 +1067,7 @@ fn lire_lobby(app: &AppHandle, etat: &Etat, pid: u32, fichier: &std::path::Path)
     });
 }
 
-const ESSAIS_LOBBY: u8 = 10;
+const ESSAIS_LOBBY: u8 = 30;
 
 /// Historique des rencontres : les parties déjà présentes dans les dossiers de replays (juste le début de leur
 /// premier replay, quelques ms chacune), une fois par session, en arrière-plan et sans se presser

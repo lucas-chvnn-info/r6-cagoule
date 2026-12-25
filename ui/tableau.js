@@ -180,18 +180,20 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
       <div class="v${c.donnes ? '' : ' zero'}">${c.donnes}${c.soins ? `<em class="soin" title="PV rendus à son équipe avec Doc">+${c.soins} PV</em>` : ''}</div>${ubiOk ? colonnesUbi(j) : v(c.recus, 'recu')}
       <div class="ops">${ops}</div></div>`;
   };
-  // Stats Ubisoft : « … » en attente, « ? » sans réponse (nom caché…)
+  // Stats Ubisoft : « … » en attente, « ? » sans réponse (pseudo caché…), pâles tant que c'est la dernière photo connue
   const colonnesUbi = (j) => {
     const s = ubisoft[j.pseudo];
     if (s === undefined || s === null) {
       const t = s === undefined ? '…' : '?';
-      return `<span class="rang v zero">${t}</span><span class="rang v zero">${t}</span><span class="rang v zero">${t}</span><div class="v zero">${t}</div><div class="v zero">${t}</div><div class="v zero">${t}</div>`;
+      const bulle = s === null ? ' title="Pseudo caché ou compte introuvable"' : '', r = `<span class="rang v zero"${bulle}>${t}</span>`, v = `<div class="v zero"${bulle}>${t}</div>`;
+      return r + r + r + v + v + v;
     }
     const parties = s.victoires + s.defaites + s.abandons;
     const kd = s.morts ? (s.kills / s.morts).toFixed(2) : s.kills ? s.kills.toFixed(2) : '–';
     const wr = parties ? Math.round((100 * s.victoires) / parties) + ' %' : '–';
-    return `${badge(s.rang, s.saison, s)}${badge(s.pic_saison, s.saison)}${badge(Math.max(s.pic_general, s.pic_saison), s.saison)}
+    const html = `${badge(s.rang, s.saison, s)}${badge(s.pic_saison, s.saison)}${badge(Math.max(s.pic_general, s.pic_saison), s.saison)}
       <div class="v${s.niveau ? '' : ' zero'}">${s.niveau ?? '–'}</div><div class="v">${kd}</div><div class="v">${wr}</div>`;
+    return s.ancien ? html.replace(/class="(rang|v)\b/g, 'title="Dernières stats connues, mise à jour en cours" class="$1 pale') : html;
   };
   // Membres d'un groupe côte à côte, puis par score
   const ordre = (x, y) => (groupes[x.pseudo]?.id ?? 99) - (groupes[y.pseudo]?.id ?? 99) || (cumul[y.pseudo].score ?? cumul[y.pseudo].k) - (cumul[x.pseudo].score ?? cumul[x.pseudo].k);
@@ -302,7 +304,7 @@ async function ouvrirFiche(pseudo) {
     ${s ? `<div class="tuiles">${tuile('Rang', `<span class="fiche-rang">${logoPlace(s, s.saison, 30)}</span>`, s.rang ? `${s.points} points` : '')}${tuile('Pic saison', rang(s.pic_saison))}${s.flex ? tuile('En flex', rang(s.flex.rang), s.flex.rang ? `${s.flex.points} points` : '') : s.solo_duo ? tuile('En solo/duo', rang(s.solo_duo.rang), s.solo_duo.rang ? `${s.solo_duo.points} points` : '') : ''}
       ${tuile('Pic', rang(Math.max(s.pic_general, s.pic_saison)))}${tuile('KD saison', s.morts ? (s.kills / s.morts).toFixed(2) : '–')}
       ${tuile('Victoires', parts ? Math.round((100 * s.victoires) / parts) + ' %' : '–', `${parts} parties`)}</div>`
-      : `<p class="discret">${etat.ubiOk ? 'Stats Ubisoft en chemin…' : 'Tracker désactivé dans R6 Cagoule.'}</p>`}
+      : `<p class="discret">${etat.ubiOk ? (s === null ? 'Pseudo caché ou compte introuvable.' : 'Stats Ubisoft en chemin…') : 'Tracker désactivé dans R6 Cagoule.'}</p>`}
     ${detailMatch(j)}
     ${pseudo === etat.b.moi ? '' : '<h4>Vos parties</h4><div id="fiche-parties" class="discret">…</div>'}
     <button class="vers-tracker" data-vue="tracker">Voir son tracker</button>

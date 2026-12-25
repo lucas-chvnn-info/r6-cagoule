@@ -60,6 +60,9 @@ pub struct StatsUbi {
     /// Dernières parties classées : heure de fin (ms, la même pour tous ses joueurs), 1 gagnée ou -1 perdue. Jamais gardé sur le disque
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub matchs: Vec<(u64, i8)>,
+    /// Dernière photo connue, montrée le temps que les stats du jour arrivent
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ancien: bool,
 }
 
 impl StatsUbi {
@@ -304,6 +307,12 @@ pub fn serveur(base: &str, chemin: &str) -> Result<Value, String> {
     if !url.starts_with("https://") {
         return Err("Adresse du serveur des stats invalide.".into());
     }
+    match crate::http::lire(&url, "X-FPS-Cagoule: 1\r\n", 180) {
+        Ok((200, texte)) => return lire_reponse(&texte),
+        Ok((code, _)) => return lire_reponse(&format!("{{\"erreur_serveur\":{code}}}")),
+        // Réseau particulier (proxy d'entreprise…) : l'ancien chemin, plus lent
+        Err(_) => {}
+    }
     // Texte JSON brut (Invoke-WebRequest) : Invoke-RestMethod | ConvertTo-Json emballe les listes de Windows
     // PowerShell 5.1 dans {"value": […], "Count": n}
     let script = format!(
@@ -396,7 +405,7 @@ pub fn saisons_serveur(base: &str, profil: &str) -> Vec<StatsUbi> {
 type SaisonsVues = HashMap<String, (Instant, Vec<StatsUbi>)>;
 static SAISONS_VUES: Mutex<Option<SaisonsVues>> = Mutex::new(None);
 
-/// Saisons des joueurs d'une partie, en un seul processus (on est en plein jeu) ; gardées une demi-heure en mémoire
+/// Saisons des joueurs d'une partie ; gardées une demi-heure en mémoire
 pub fn saisons_joueurs(base: &str, profils: &[String]) -> HashMap<String, Vec<StatsUbi>> {
     let mut out = HashMap::new();
     let mut manquants = Vec::new();
@@ -414,23 +423,14 @@ pub fn saisons_joueurs(base: &str, profils: &[String]) -> HashMap<String, Vec<St
     if manquants.is_empty() || !base.starts_with("https://") {
         return out;
     }
-    let script = format!(
-        r#"[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-$morceaux = foreach ($p in {}) {{
-  try {{ (Invoke-WebRequest -UseBasicParsing -TimeoutSec 15 -Uri ({} + $p) -Headers @{{ 'X-FPS-Cagoule' = '1' }}).Content }} catch {{ 'null' }}
-}}
-'[' + ($morceaux -join ',') + ']'"#,
-        manquants.iter().map(|p| crate::ps::chaine(p)).collect::<Vec<_>>().join(","),
-        crate::ps::chaine(&format!("{}/v1/saisons?profil=", base.trim_end_matches('/')))
-    );
-    let Ok(Value::Array(l)) = crate::ps::executer(&script).and_then(|t| lire_reponse(&t)) else { return out };
-    let mut vues = SAISONS_VUES.lock().unwrap();
-    for (p, v) in manquants.into_iter().zip(l) {
+    for p in manquants {
+        // Serveur injoignable ou trop sollicité : inutile d'insister pour les suivants
+        let Ok(v) = serveur(base, &format!("/v1/saisons?profil={p}")) else { break };
         let Value::Array(a) = v else { continue };
         let saisons: Vec<StatsUbi> = a.into_iter().filter_map(|x| serde_json::from_value(x).ok()).collect();
         // Joueur que le serveur n'a pas encore chargé : redemandé la prochaine fois
         if !saisons.is_empty() {
-            vues.get_or_insert_with(HashMap::new).insert(p.clone(), (Instant::now(), saisons.clone()));
+            SAISONS_VUES.lock().unwrap().get_or_insert_with(HashMap::new).insert(p.clone(), (Instant::now(), saisons.clone()));
             out.insert(p, saisons);
         }
     }
@@ -493,6 +493,7 @@ pub fn lire_rangs(v: &Value, out: &mut HashMap<String, StatsUbi>) {
                 nom: None,
                 details: None,
                 matchs: vec![],
+                ancien: false,
             };
             if tableau == "ranked" {
                 out.insert(id, s);
@@ -526,7 +527,7 @@ fn noter_saisons(dossier: &Path, stats: &HashMap<String, StatsUbi>) {
         let l = toutes.entry(id.clone()).or_default();
         // Une réponse en retard n'écrase pas la fin de saison déjà vue
         if l.get(&s.saison).is_none_or(|a| s.parties() >= a.parties()) {
-            l.insert(s.saison, StatsUbi { matchs: vec![], ..s.clone() });
+            l.insert(s.saison, StatsUbi { matchs: vec![], ancien: false, ..s.clone() });
         }
     }
     crate::secours::ecrire_serre(&chemin, &toutes);
@@ -537,6 +538,17 @@ pub fn saisons(dossier: &Path, profil: &str) -> Vec<StatsUbi> {
     let toutes: HashMap<String, std::collections::BTreeMap<u32, StatsUbi>> =
         crate::secours::lire_json(&dossier.join("ubisoft-saisons.json"));
     toutes.get(&profil.to_lowercase()).map(|m| m.values().rev().cloned().collect()).unwrap_or_default()
+}
+
+/// Dernière photo de joueurs déjà vus cette saison, à montrer tout de suite en attendant leurs stats du jour
+pub fn dernieres_photos(dossier: &Path, profils: &[String]) -> HashMap<String, StatsUbi> {
+    let toutes: HashMap<String, std::collections::BTreeMap<u32, StatsUbi>> = crate::secours::lire_json(&dossier.join("ubisoft-saisons.json"));
+    let derniere = toutes.values().filter_map(|m| m.keys().next_back().copied()).max().unwrap_or(0);
+    profils
+        .iter()
+        .filter_map(|p| Some((p.clone(), toutes.get(p)?.get(&derniere)?.clone())))
+        .map(|(p, s)| (p, StatsUbi { ancien: true, ..s }))
+        .collect()
 }
 
 /// Pic général : meilleur rang jamais vu par l'app pour chaque joueur (ubisoft-pics.json), mis à jour ici,
@@ -630,6 +642,10 @@ mod tests {
         assert_eq!(x.matchs, [(1797461144266, -1), (1797459785336, 1)]);
         noter_saisons(&d, &HashMap::from([("p".to_string(), x)]));
         assert!(saisons(&d, "p")[0].victoires == 300 && saisons(&d, "p")[0].matchs.is_empty());
+        // Déjà vu cette saison : sa dernière photo tout de suite ; pas vu depuis la saison d'avant : rien
+        noter_saisons(&d, &HashMap::from([("q".to_string(), StatsUbi { saison: 43, points: 3000, victoires: 5, ..Default::default() })]));
+        let photos = dernieres_photos(&d, &["p".to_string(), "q".to_string(), "r".to_string()]);
+        assert!(photos.len() == 1 && photos["p"].ancien && photos["p"].victoires == 300);
         let _ = std::fs::remove_dir_all(&d);
         assert!(vieille_saison(&s(43, 1, 1)["p"], std::iter::empty()) && !vieille_saison(&s(44, 1, 1)["p"], std::iter::empty()));
         assert!(vieille_saison(&s(44, 1, 1)["p"], [45].into_iter()));

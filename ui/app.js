@@ -2236,6 +2236,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.85.0': [
+    { icone: 'jouer', titre: 'Un tracker plus rapide', texte: 'Chaque joueur s’affiche dès que ses stats arrivent. Ceux déjà vus cette saison montrent tout de suite leur dernier rang, en pâle, puis il se met à jour.' },
+    { icone: 'recherche', titre: 'Pseudos cachés', texte: 'Un « ? » avec une bulle, au lieu d’une attente sans fin.' },
+  ],
   '1.84.1': [
     { icone: 'recherche', titre: 'Deux duos, deux couleurs', texte: 'Deux duos d’une même équipe ne sont plus confondus avec un groupe de 4 s’ils se sont déjà croisés.' },
   ],
