@@ -530,6 +530,26 @@ impl Rencontres {
         l
     }
 
+    /// Tes maps, la pire d'abord, et le profil du compte concerné (celui de la dernière partie). Même calcul que le coach (ui/coach.js).
+    pub fn maps_a_bannir(&self) -> (String, Bans) {
+        let Some(derniere) = self.parties.iter().max_by_key(|p| p.date_ms) else { return Default::default() };
+        let mut maps = HashMap::<&str, (u32, u32)>::new();
+        for p in self.parties.iter().filter(|p| p.moi == derniere.moi) {
+            if let (Some(map), Some(r)) = (p.map.as_deref(), p.resultat.as_ref().filter(|r| r.nous != r.eux)) {
+                let x = maps.entry(map).or_default();
+                (x.0, x.1) = (x.0 + u32::from(r.nous > r.eux), x.1 + 1);
+            }
+        }
+        let (g, n) = maps.values().fold((0, 0), |t, x| (t.0 + x.0, t.1 + x.1));
+        let moyenne = f64::from(g) / f64::from(n.max(1));
+        let mut maps: Vec<MapBan> = maps.into_iter().map(|(nom, (gagnees, jouees))| {
+            let note = (100.0 * (f64::from(gagnees) + 4.0 * moyenne) / f64::from(jouees + 4)).round() as u32;
+            MapBan { nom: nom.into(), gagnees, jouees, note }
+        }).collect();
+        maps.sort_by(|a, b| a.note.cmp(&b.note).then(b.jouees.cmp(&a.jouees)).then(a.nom.cmp(&b.nom)));
+        (derniere.moi.clone(), Bans { compte: derniere.moi_pseudo.clone(), maps, agents: vec![] })
+    }
+
     /// Dernière session (moins de 3 h entre deux débuts de partie), la plus récente d'abord, tous comptes confondus.
     /// Même découpage que l'accueil (derniereSession, ui/accueil.js) et mêmes totaux : une partie relue après coup ne compte pas dans le KD.
     pub fn derniere_session(&self) -> Session {
@@ -552,6 +572,23 @@ impl Rencontres {
         }
         s
     }
+}
+
+/// Pour la phase de bans, sur le téléphone : tes maps, la pire d'abord, et les agents adverses qui gagnent leurs duels contre toi
+#[derive(Serialize, Default, Debug, PartialEq)]
+pub struct Bans {
+    /// Compte de ta dernière partie : le bilan ne porte que sur lui
+    pub compte: String,
+    pub maps: Vec<MapBan>,
+    pub agents: Vec<crate::lieux_r6::AgentBan>,
+}
+#[derive(Serialize, Debug, PartialEq)]
+pub struct MapBan {
+    pub nom: String,
+    pub gagnees: u32,
+    pub jouees: u32,
+    /// Part de victoires en %, ramenée vers ta moyenne quand il y a peu de parties : 0 sur 1 ne passe pas devant 1 sur 6
+    pub note: u32,
 }
 
 /// Bilan de la dernière session, pour le téléphone
@@ -667,6 +704,26 @@ mod tests {
         assert_eq!(s.parties[0], PartieSession { date_ms: 18 * H, compte: "MOI".into(), map: None, mode: None, nous: 3, eux: 3, score: Some((5, 2, 1)), mvp: true });
         assert_eq!((s.parties[1].score, s.parties[1].mvp), (None, false));
         assert_eq!(Rencontres { chemin: PathBuf::new(), parties: vec![] }.derniere_session(), Session::default());
+    }
+
+    #[test]
+    fn maps_a_bannir() {
+        let mut parties = vec![];
+        for (i, (map, nous, eux)) in [("Bank", 4, 1), ("Bank", 4, 2), ("Villa", 1, 4), ("Oregon", 0, 4), ("Oregon", 2, 4), ("Oregon", 4, 3), ("Oregon", 1, 4), ("Oregon", 3, 4), ("Bank", 3, 3)].into_iter().enumerate() {
+            let mut p = partie(&format!("m{i}"), "moi", &[]);
+            (p.date_ms, p.map) = (10 + i as u64, Some(map.into()));
+            p.resultat = Some(Resultat { nous, eux, ..Default::default() });
+            parties.push(p);
+        }
+        // Un autre compte, plus ancien : pas mélangé
+        let mut autre = partie("a", "autre", &[]);
+        (autre.date_ms, autre.map, autre.resultat) = (1, Some("Kanal".into()), Some(Resultat { nous: 0, eux: 4, ..Default::default() }));
+        parties.push(autre);
+        let (profil, b) = Rencontres { chemin: PathBuf::new(), parties }.maps_a_bannir();
+        assert_eq!((profil.as_str(), b.compte.as_str()), ("moi", "MOI"));
+        // 1 sur 5 passe devant 0 sur 1 ; la partie sans vainqueur ne compte pas
+        assert_eq!(b.maps.iter().map(|m| (m.nom.as_str(), m.gagnees, m.jouees, m.note)).collect::<Vec<_>>(), [("Oregon", 1, 5, 28), ("Villa", 0, 1, 30), ("Bank", 2, 2, 58)]);
+        assert_eq!(Rencontres { chemin: PathBuf::new(), parties: vec![] }.maps_a_bannir(), Default::default());
     }
 
     #[test]

@@ -96,7 +96,8 @@
     .soin { display: block; font-size: 11px; line-height: 1; font-style: normal; color: var(--vert); }
     .marque.orange { background: rgba(255, 138, 61, .18); color: #ff9a55; } .marque.grise { background: rgba(255, 255, 255, .07); color: var(--discret); }
     .joue-avec { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 13px; } .joue-avec i { flex: none; width: 5px; height: 16px; border-radius: 3px; } .sj-nom .ligne-nom { display: flex; align-items: center; }
-    .nom .ligne-nom { display: flex; align-items: center; } .ligne-nom span { overflow: hidden; text-overflow: ellipsis; }
+    /* Une étiquette qui ne tient pas passe à la ligne, cachée : le pseudo reste entier */
+    .nom .ligne-nom { display: flex; flex-wrap: wrap; align-items: center; height: 21px; } .ligne-nom span { max-width: 100%; line-height: 21px; overflow: hidden; text-overflow: ellipsis; }
     .marque.jaune { background: rgba(255, 196, 84, .16); color: #ffc454; }
     .marque { flex: none; margin-left: 8px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-style: normal; font-weight: 600; vertical-align: 1px; } .marque.rouge { background: rgba(224, 72, 94, .2); color: var(--rouge); } .marque.verte { background: rgba(80, 200, 130, .16); color: var(--vert); }
     .infos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; padding: 8px 20px 8px 106px; border-bottom: 1px solid var(--ligne); font-size: 13px; }

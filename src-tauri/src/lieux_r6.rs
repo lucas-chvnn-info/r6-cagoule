@@ -357,6 +357,28 @@ pub fn mon_exploit(v: &crate::degats_r6::Vue) -> Option<String> {
     l.iter().filter_map(|x| x.flick).max().map(|a| format!("Flick {a}°")).or_else(|| l.iter().any(|x| x.seule).then(|| "Tir parfait".into()))
 }
 
+/// Agent adverse contre qui tu perds plus de duels que tu n'en gagnes
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct AgentBan {
+    pub nom: String,
+    /// C'est un attaquant : à bannir quand tu défends
+    pub attaquant: bool,
+    pub kills: u32,
+    pub morts: u32,
+}
+/// Les agents à bannir pour ce compte, le pire d'abord, 5 par camp au plus. Rien sous 4 duels.
+pub fn agents_a_bannir(manches: &[MancheLieux], profil: &str) -> Vec<AgentBan> {
+    let mut out: Vec<AgentBan> = [true, false].into_iter().flat_map(|attaquant| {
+        let mut l: Vec<AgentBan> = duels(manches.iter().filter(|m| m.profil == profil && m.attaque == Some(!attaquant))).into_iter()
+            .filter(|(_, (k, m))| k + m >= 4 && m > k).map(|(nom, (kills, morts))| AgentBan { nom, attaquant, kills, morts }).collect();
+        l.sort_by_key(|a| std::cmp::Reverse((a.morts - a.kills, a.morts)));
+        l.truncate(5);
+        l
+    }).collect();
+    out.sort_by_key(|a| std::cmp::Reverse((a.morts - a.kills, a.morts)));
+    out
+}
+
 /// Duels contre chaque opérateur adverse : nom → (tes kills, tes morts)
 pub fn duels<'a>(manches: impl Iterator<Item = &'a MancheLieux>) -> std::collections::BTreeMap<String, (u32, u32)> {
     let mut out = std::collections::BTreeMap::<String, (u32, u32)>::new();

@@ -58,6 +58,12 @@ fn traiter(app: &AppHandle, revision: &Revision, d: &Demande) -> (u16, Value) {
         }
         ("GET", "/v1/tableau") => rendre(Ok(crate::degats_manches(app.clone()))),
         ("GET", "/v1/session") => rendre(Ok(app.state::<Arc<crate::jeux::Etat>>().rencontres.lock().unwrap().derniere_session())),
+        ("GET", "/v1/bans") => {
+            let e = app.state::<Arc<crate::jeux::Etat>>();
+            let (profil, mut b) = e.rencontres.lock().unwrap().maps_a_bannir();
+            b.agents = crate::lieux_r6::agents_a_bannir(&e.lieux.lock().unwrap().manches, &profil);
+            rendre(Ok(b))
+        }
         ("POST", "/v1/saisons") => match serde_json::from_value::<Vec<String>>(d.corps["profils"].clone()) {
             Ok(p) if p.len() <= 10 => rendre(Ok(crate::r6_saisons_joueurs(app.clone(), p))),
             _ => (400, Value::Null),

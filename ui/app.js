@@ -2327,6 +2327,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.103.0': [
+    { icone: 'cube', titre: 'La map à bannir', texte: 'Quand une partie se termine, le scoreboard en jeu rappelle ta pire map, juste à temps pour les bans de la suivante.' },
+  ],
   '1.102.2': [
     { icone: 'jouer', titre: 'Fiche joueur en jeu', texte: 'Ses trois rangs tiennent sur une ligne, et le bouton vers le tracker reste toujours visible.' },
   ],
