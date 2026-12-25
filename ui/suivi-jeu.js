@@ -24,6 +24,16 @@ export function tendance(h) {
   return l[0].kd - avant.reduce((t, x) => t + x.kd, 0) / avant.length;
 }
 
+/**
+ * Niveau moyen d'une équipe : { rang, kd, joueurs } d'après la dernière saison jouée de chacun ; null avec moins de 3 joueurs connus.
+ * Un KD ne compte qu'à partir de 5 parties. Le rang manque si moins de 3 joueurs sont classés. `l` : une liste historique() par joueur.
+ */
+export function niveau(l) {
+  const kds = l.map((h) => h[0]).filter((x) => x?.kd != null && parties(x.c) >= 5).map((x) => x.kd), rangs = l.map((h) => h[0]).filter((x) => x?.saison >= 28 && x.c.rang).map((x) => x.c.rang);
+  const moyenne = (t) => t.reduce((a, b) => a + b, 0) / t.length;
+  return kds.length < 3 ? null : { kd: moyenne(kds), joueurs: kds.length, rang: rangs.length < 3 ? 0 : Math.round(moyenne(rangs)) };
+}
+
 const bans = (l) => {
   const b = aBannir(l);
   return b.length ? `<span class="sj-bans">À bannir ${b.map((o) => `<span title="${o.camp === 'def' ? 'En défense' : 'En attaque'} : joué par ${o.joueurs} adversaire${s(o.joueurs)}, ${o.manches} manches cette saison, KD ${o.kd.toFixed(2)}">${icone(o.nom).replace(/ title="[^"]*"/, '')}<b>${esc(o.nom)}</b></span>`).join('')}</span>` : '';
@@ -89,7 +99,8 @@ export function suiviHtml({ joueurs, moi, monEquipe, mode, stats, saisons, ubiOk
       ${cols.map((n) => { const y = l.find((z) => z.saison === n); return y?.kd == null ? '<span class="sj-case vide-case">–</span>' : `<span class="sj-case" style="background:rgba(63,130,255,${(0.06 + 0.5 * teinte(y.kd)).toFixed(2)})" title="${esc(nomSaison(n, y.nom))} : ${parties(y.c)} parties">${y.kd.toFixed(2)}</span>`; }).join('')}
       ${fleche(tendance(l))}<span class="v">${c ? pct(c.victoires, parties(c)) : attente}</span>${['def', 'att'].map((x) => agentsHtml(!ubiOk || stats[j.pseudo] === null ? null : agents[j.profil?.toLowerCase()], x)).join('')}</div>`;
   };
-  const equipe = (e, classe, titre) => `<div class="sj-equipe ${classe}"><div class="suivi entete"><i></i><i></i><span class="g">${titre}</span><span>Rang</span><span>Pic</span>${cols.map((n) => `<span title="${esc(nomSaison(n))}">${codeSaison(n)}</span>`).join('')}<span>Évol.</span><span>Vict.</span><span title="Ses 2 agents les plus joués cette saison en défense">Déf.</span><span title="Ses 2 agents les plus joués cette saison en attaque">Att.</span></div>
+  const moyen = (e) => { const m = niveau(joueurs.filter((j) => j.equipe === e).map((j) => h[j.pseudo])); return m ? `<span class="sj-niveau" title="Moyenne de l'équipe, sur ${m.joueurs} joueurs connus">${m.rang ? logoRang(m.rang, enCours, 20) : ''}KD <b>${m.kd.toFixed(2)}</b></span>` : ''; };
+  const equipe = (e, classe, titre) => `<div class="sj-equipe ${classe}"><div class="suivi entete"><i></i><i></i><span class="g">${titre}${moyen(e)}</span><span>Rang</span><span>Pic</span>${cols.map((n) => `<span title="${esc(nomSaison(n))}">${codeSaison(n)}</span>`).join('')}<span>Évol.</span><span>Vict.</span><span title="Ses 2 agents les plus joués cette saison en défense">Déf.</span><span title="Ses 2 agents les plus joués cette saison en attaque">Att.</span></div>
     ${joueurs.filter((j) => j.equipe === e).sort((a, b) => rangGroupe(a) - rangGroupe(b) || actuel(b) - actuel(a)).map(ligne).join('')}</div>`;
   const j = joueurs.find((y) => y.pseudo === choisi) || joueurs.find((y) => y.pseudo === moi) || joueurs[0];
   return `<div class="sj"><div class="sj-liste"><div class="suivi entete sj-legende"><span>KD par saison</span></div>${equipe(monEquipe, 'nous', 'Ton équipe')}${equipe(1 - monEquipe, 'eux', 'Adversaires')}</div>

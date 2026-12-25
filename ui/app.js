@@ -2325,6 +2325,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.96.0': [
+    { icone: 'recherche', titre: 'Quelle équipe est la plus forte ?', texte: 'En partie, le tracker montre le rang moyen et le KD moyen de chaque équipe, à côté de son nom.' },
+  ],
   '1.95.0': [
     { icone: 'recherche', titre: 'Tes parties en MVP', texte: 'Un badge doré marque les parties où tu as fait le plus de kills des dix joueurs, à l\'accueil et dans l\'historique.' },
     { icone: 'jouer', titre: 'Ta session pour le téléphone', texte: 'R6 Cagoule peut donner à Deck Cagoule le bilan de ta soirée : victoires, KD et parties.' },

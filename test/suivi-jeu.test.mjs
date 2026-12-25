@@ -72,3 +72,13 @@ test('Légende : à part, avec ou sans place connue', () => {
   assert.equal(html.match(/class="sj-ligne sous"/g).length, 2);
   assert.ok(html.includes('1.40') && html.includes('5440 points'));
 });
+
+test('niveau moyen d’une équipe : 3 joueurs connus au moins, petites saisons ignorées', async () => {
+  const { niveau } = await import('../ui/suivi-jeu.js');
+  const h = (kd, rang, n = 20, saison = 44) => [{ saison, kd, c: { rang, victoires: n, defaites: 0, abandons: 0 } }];
+  assert.equal(niveau([h(1, 20), h(2, 22), []]), null);
+  assert.deepEqual(niveau([h(1, 20), h(2, 22), h(1.5, 24), []]), { kd: 1.5, joueurs: 3, rang: 22 });
+  assert.deepEqual(niveau([h(1, 20), h(2, 0), h(1.5, 0), h(9, 0, 2)]), { kd: 1.5, joueurs: 3, rang: 0 });
+  // Rang d'avant la saison 28 : une autre échelle, jamais mélangée
+  assert.equal(niveau([h(1, 20), h(1, 20), h(1, 20, 20, 25)]).rang, 0);
+});
