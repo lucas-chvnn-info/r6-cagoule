@@ -16,8 +16,13 @@ test('impact : calculs et camps', () => {
   assert.equal(i.utiles, 0.4);
   assert.ok(Math.abs(i.survie - 0.15) < 1e-9);
   assert.deepEqual(i.clutchs, { gagnes: 2, total: 4, record: 3 });
-  assert.deepEqual(i.premier, { faits: 2, subis: 2 });
+  assert.deepEqual(i.premier, { faits: 2, subis: 2, gagnees: [null, null] });
   assert.equal(impact([...l(12, {}), ...l(12, {}, false)], 'defense').manches, 12);
+});
+test('impact : manches gagnées selon le premier sang', () => {
+  const g = (n, premier, gagnee) => l(n, { premier, gagnee });
+  assert.deepEqual(impact([...g(6, true, true), ...g(2, true, false), ...g(3, false, true), ...g(9, false, false), ...g(5, null, true)]).premier.gagnees, [0.75, 0.25]);
+  assert.deepEqual(impact([...g(7, true, true), ...g(5, true, null), ...g(9, false, false)]).premier.gagnees, [null, 0]);
 });
 test('impact : un conseil seulement si un chiffre se détache', () => {
   assert.equal(conseilImpact(null), null);

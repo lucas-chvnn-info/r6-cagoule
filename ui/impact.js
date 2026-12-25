@@ -5,12 +5,14 @@ export function impact(manches, camp = '') {
   const l = manches.filter((m) => m.faits && (!camp || m.attaque === (camp === 'attaque'))).map((m) => m.faits), n = l.length;
   if (n < 10) return null;
   const compte = (f) => l.filter(f).length, morts = compte((f) => f.mort), clutchs = l.filter((f) => f.clutch), gagnes = clutchs.filter((f) => f.gagnee);
+  // Part de manches gagnées quand tu fais le premier kill, et quand tu tombes en premier ; null sous 8 manches
+  const gagnees = (v) => { const x = l.filter((f) => f.premier === v && f.gagnee != null); return x.length >= 8 ? x.filter((f) => f.gagnee).length / x.length : null; };
   return {
     manches: n,
     utiles: compte((f) => f.kills || !f.mort || f.vengee) / n,
     survie: 1 - morts / n,
     kills: l.reduce((t, f) => t + f.kills, 0) / n,
-    premier: { faits: compte((f) => f.premier === true), subis: compte((f) => f.premier === false) },
+    premier: { faits: compte((f) => f.premier === true), subis: compte((f) => f.premier === false), gagnees: [gagnees(true), gagnees(false)] },
     vengees: { n: compte((f) => f.vengee), morts }, venges: l.reduce((t, f) => t + f.venges, 0),
     clutchs: { gagnes: gagnes.length, total: clutchs.length, record: Math.max(0, ...gagnes.map((f) => f.clutch)) },
   };
