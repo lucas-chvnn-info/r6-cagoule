@@ -1,6 +1,6 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
 // opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (une couleur chacun).
-import { MODES, beteNoire, duel, empreinte, favori, forme, groupesDe, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
+import { mvp, niveauEquipe, soiree, MODES, beteNoire, duel, empreinte, favori, forme, groupesDe, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
 import { suiviHtml } from './suivi-jeu.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -12,16 +12,6 @@ ajuster();
 addEventListener('resize', ajuster);
 
 const nomme = (l) => l.map((x) => `${esc(x.pseudo)}${x.n ? ` (${x.n} partie${x.n > 1 ? 's' : ''})` : ''}`).join(', ');
-
-// Niveau d'une équipe : rang et KD moyens des joueurs dont Ubisoft donne les stats. Rien sous 3 joueurs connus.
-function niveauEquipe(joueurs, ubisoft) {
-  const l = joueurs.map((j) => ubisoft[j.pseudo]).filter(Boolean), classes = l.filter((s) => s.rang), duels = l.filter((s) => s.kills + s.morts >= 50);
-  const moyenne = (x) => x.reduce((t, v) => t + v, 0) / x.length;
-  return {
-    rang: classes.length >= 3 ? Math.round(moyenne(classes.map((s) => s.rang))) : null, saison: classes[0]?.saison ?? 0,
-    kd: duels.length >= 3 ? moyenne(duels.map((s) => s.kills / Math.max(1, s.morts))) : null,
-  };
-}
 
 // Rang : son logo seul (rangs.js), le nom au survol
 function badge(id, saison, r = null) {
@@ -225,7 +215,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   // Bande du milieu : chaque manche (ton côté, gagnée ou perdue) et les totaux des deux équipes
   const chips = manches.map((m) => `<div class="m ${m.gagnee === true ? 'g' : m.gagnee === false ? 'p' : ''}">${m.attaque === true ? 'ATK' : m.attaque === false ? 'DEF' : '·'}<b>${m.gagnee === true ? 'G' : m.gagnee === false ? 'P' : '–'}</b>${m.manche}</div>`).join('');
   const total = (e, cle) => b.joueurs.filter((j) => j.equipe === e).reduce((s, j) => s + (cumul[j.pseudo][cle] || 0), 0);
-  const [nous, eux] = [monEquipe, 1 - monEquipe].map((e) => niveauEquipe(b.joueurs.filter((j) => j.equipe === e), ubiOk ? ubisoft : {}));
+  const [nous, eux] = [monEquipe, 1 - monEquipe].map((e) => niveauEquipe(b.joueurs.filter((j) => j.equipe === e).map((j) => (ubiOk ? ubisoft[j.pseudo] : null))));
   const paire = (nom, f) => `<div class="a">${nom}<b>${f(nous)}</b></div><div class="b">${nom}<b>${f(eux)}</b></div>`;
   const niveaux = (nous.rang && eux.rang ? paire('Rang moyen', (n) => logoRang(n.rang, n.saison, 24)) : '') + (nous.kd != null && eux.kd != null ? paire('KD moyen', (n) => n.kd.toFixed(2)) : '');
   const totaux = `<div class="totaux">${b.debut ? '' : `
@@ -236,6 +226,9 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   const suite = b.debut ? null : prochaine(manches), infos = [];
   const fin = b.debut ? null : resultat(b);
   if (fin != null) infos.push(`<div><small>Partie finie</small><b class="${fin ? 'gagne' : 'perdu'}">${fin ? 'Victoire' : 'Défaite'} ${b.nous} – ${b.eux}</b></div>`);
+  const premier = fin == null ? null : mvp(cumul), soir = fin == null ? null : soiree(histo.parties, b.partie, fin);
+  if (premier) infos.push(`<div title="Le plus de kills de la partie"><small>MVP</small><b${premier === b.moi ? ' class="gagne"' : ''}>${premier === b.moi ? 'Toi' : esc(premier)}</b></div>`);
+  if (soir) infos.push(`<div title="Tes parties de la session : gagnées – perdues"><small>Ta soirée</small><b>${soir.gagnees} – ${soir.perdues}</b></div>`);
   if (suite) infos.push(`<div><small>Manche ${suite.manche}</small><b>${suite.attaque == null ? 'prolongation' : suite.attaque ? 'tu attaques' : 'tu défends'}</b></div>`);
   const prises = suite && suite.attaque != null ? leursOperateurs(manches, suite.attaque).slice(0, 6) : [];
   const noire = beteNoire(prises, histo.duels);

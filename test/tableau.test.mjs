@@ -175,3 +175,17 @@ test('qui bannir : l’agent le plus joué et le plus dangereux des adversaires,
   // Chacun son agent, sans rien d'exceptionnel : pas de conseil
   assert.deepEqual(aBannir(['A', 'B', 'C'].map((n) => ({ def: [a(n, 40)], att: [] }))), []);
 });
+
+test('niveau moyen, MVP et soirée', async () => {
+  const { mvp, niveauEquipe, soiree } = await import('../ui/tableau-calculs.js');
+  const j = (rang, kills, morts = 100) => ({ rang, saison: 44, kills, morts });
+  assert.deepEqual(niveauEquipe([j(20, 100), j(22, 200), j(24, 150), null, undefined]), { rang: 22, saison: 44, kd: 1.5, joueurs: 3 });
+  // Deux joueurs connus, ou trop peu de duels : rien
+  assert.equal(niveauEquipe([j(20, 100), j(22, 200), j(0, 10, 10)]).kd, null);
+  assert.equal(niveauEquipe([j(20, 100), j(22, 200), j(0, 100)]).rang, null);
+  assert.equal(mvp({ a: { k: 4, d: 2, donnes: 300 }, b: { k: 4, d: 1, donnes: 500 }, c: { k: 1, d: 0, donnes: 900 } }), 'b');
+  assert.equal(mvp({ a: { k: 0, d: 0, donnes: 0 } }), null);
+  const H = 36e5, p = (partie, h, nous, eux) => ({ partie, date_ms: h * H, resultat: { nous, eux } });
+  assert.deepEqual(soiree([p('m3', 10, 1, 1), p('m2', 9, 4, 1), p('m1', 2, 4, 0)], 'm3', false, 10.5 * H), { gagnees: 1, perdues: 1 });
+  assert.equal(soiree([p('m1', 2, 4, 0)], 'm3', true, 10 * H), null);
+});

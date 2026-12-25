@@ -2327,6 +2327,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.98.0': [
+    { icone: 'recherche', titre: 'La fin de partie en jeu', texte: 'Quand la partie est finie, le scoreboard affiche le MVP et le bilan de ta soirée.' },
+  ],
   '1.97.0': [
     { icone: 'jouer', titre: 'Tes plus beaux clips d\'abord', texte: 'Page Clips : range-les par plus belle action, kill le plus loin ou nombre de têtes, au lieu de la date.' },
   ],

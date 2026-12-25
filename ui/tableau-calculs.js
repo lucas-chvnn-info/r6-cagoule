@@ -1,5 +1,6 @@
 // Calculs du tableau en jeu (Ctrl+X). Rien d'affiché ici.
 import { grouper, manchesJouees, ratio } from './tracker.js';
+import { bilan, derniereSession } from './accueil.js';
 
 export const MODES = { flex: 'Classée flex', solo_duo: 'Classée solo/duo', classee: 'Classée', rapide: 'Partie rapide', normale: 'Non classée', perso: 'Partie perso' };
 
@@ -222,6 +223,29 @@ export function aBannir(liste) {
 export function sonScore(partie, profil) {
   const s = partie.resultat?.scores?.find((x) => x.profil === profil?.toLowerCase());
   return s ? `${s.kills} / ${s.morts} / ${s.assists}` : null;
+}
+
+/** Niveau moyen d'une équipe : { rang, saison, kd, joueurs }, d'après les chiffres de ses joueurs (`l` : { rang, saison, kills, morts } ou rien).
+ *  Rang et KD sont null sous 3 joueurs connus ; un KD ne compte qu'à partir de 50 kills et morts. */
+export function niveauEquipe(l) {
+  const classes = l.filter((s) => s?.rang), duels = l.filter((s) => s && s.kills + s.morts >= 50), moyenne = (x) => x.reduce((t, v) => t + v, 0) / x.length;
+  return {
+    rang: classes.length >= 3 ? Math.round(moyenne(classes.map((s) => s.rang))) : null, saison: classes[0]?.saison ?? 0,
+    kd: duels.length >= 3 ? moyenne(duels.map((s) => s.kills / Math.max(1, s.morts))) : null, joueurs: duels.length,
+  };
+}
+
+/** Le plus de kills de la partie, puis de dégâts, puis le moins de morts ; null si personne n'a tué. `cumul` : pseudo → { k, d, donnes } */
+export function mvp(cumul) {
+  const [nom, c] = Object.entries(cumul).sort(([, a], [, b]) => b.k - a.k || b.donnes - a.donnes || a.d - b.d)[0] || [];
+  return c?.k ? nom : null;
+}
+
+/** Ta soirée, partie finie comprise : { gagnees, perdues } ; null si c'est la première. `gagnee` : issue de la partie `partie` */
+export function soiree(parties, partie, gagnee, maintenant = Date.now()) {
+  const l = derniereSession([{ partie, date_ms: maintenant, resultat: { nous: gagnee ? 1 : 0, eux: gagnee ? 0 : 1 } }, ...parties.filter((p) => p.partie !== partie)]);
+  const { gagnees, perdues } = bilan(l);
+  return l.length > 1 ? { gagnees, perdues } : null;
 }
 
 /** Empreinte d'une réponse du moteur : la même si seul l'ordre des clés change (il varie d'un appel à l'autre) */
