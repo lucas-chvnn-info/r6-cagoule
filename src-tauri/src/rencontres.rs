@@ -201,7 +201,14 @@ impl Rencontres {
             degats: Some(moi.inflige), soins: (moi.soins > 0).then_some(moi.soins) });
         for j in b.joueurs.iter().filter(|j| !j.pseudo.is_empty()) {
             let profil = cle(&j.profil, &j.pseudo);
-            let i = r.scores.iter().position(|s| s.profil == profil).unwrap_or_else(|| {
+            // Un joueur qui quitte la partie garde son pseudo dans les replays suivants, mais plus son profil : c'est toujours lui
+            let sans = |p: &str| p.starts_with("pseudo:");
+            let connu = r.scores.iter().position(|s| s.profil == profil)
+                .or_else(|| r.scores.iter().position(|s| (sans(&s.profil) || sans(&profil)) && s.pseudo.eq_ignore_ascii_case(&j.pseudo)));
+            if let Some(s) = connu.map(|i| &mut r.scores[i]).filter(|s| sans(&s.profil)) {
+                s.profil = profil.clone();
+            }
+            let i = connu.unwrap_or_else(|| {
                 r.scores.push(ScoreJoueur { profil, pseudo: j.pseudo.clone(), avec: j.equipe == moi.equipe, ..Default::default() });
                 r.scores.len() - 1
             });
@@ -702,6 +709,20 @@ mod tests {
         r.oublier_vieux_scores();
         assert!(r.parties[0].resultat.as_ref().unwrap().scores.is_empty() && r.parties.len() == MAX_SCORES + 1);
         assert!(!r.parties[1].resultat.as_ref().unwrap().scores.is_empty());
+    }
+
+    #[test]
+    fn joueur_parti_reste_une_seule_ligne() {
+        use crate::degats_r6::{Bilan, JoueurDegats};
+        let j = |pseudo: &str, profil: &str, equipe, mort| JoueurDegats { pseudo: pseudo.into(), profil: profil.into(), equipe, mort, ..Default::default() };
+        let b = |manche, autres: Vec<JoueurDegats>| Bilan { partie: "m1".into(), manche, moi: Some("Moi".into()), nous: manche, joueurs: [vec![j("Moi", "ID", 0, false)], autres].concat(), ..Default::default() };
+        let mut r = Rencontres { chemin: PathBuf::new(), parties: vec![partie("m1", "id", &[])] };
+        // « Parti » quitte après la manche 1 et revient à la 3 ; « Tard » n'a son profil qu'à la 2
+        r.noter_manche("m1", &b(1, vec![j("Parti", "P1", 1, true), j("Tard", "", 1, false)]));
+        r.noter_manche("m1", &b(2, vec![j("parti", "", 1, false), j("Tard", "T1", 1, true)]));
+        r.noter_manche("m1", &b(3, vec![j("Parti", "P1", 1, true), j("Tard", "", 1, true)]));
+        let l: Vec<_> = r.parties[0].resultat.as_ref().unwrap().scores.iter().map(|s| (s.profil.as_str(), s.morts)).collect();
+        assert_eq!(l, [("id", 0), ("p1", 2), ("t1", 2)]);
     }
 
     #[test]

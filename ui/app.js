@@ -2327,6 +2327,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.98.1': [
+    { icone: 'recherche', titre: 'Scoreboards sans doublon', texte: 'Un joueur qui quitte la partie n\'apparaît plus deux fois dans le scoreboard gardé.' },
+  ],
   '1.98.0': [
     { icone: 'recherche', titre: 'La fin de partie en jeu', texte: 'Quand la partie est finie, le scoreboard affiche le MVP et le bilan de ta soirée.' },
   ],
