@@ -2324,6 +2324,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.90.0': [
+    { icone: 'recherche', titre: 'Qui bannir ?', texte: 'Dans le tracker en jeu, en bas à droite : l\'agent le plus dangereux de l\'équipe d\'en face, en défense et en attaque, d\'après ce qu\'ils jouent cette saison.' },
+  ],
   '1.89.0': [
     { icone: 'jouer', titre: 'Prêt pour ton téléphone', texte: 'R6 Cagoule sait donner le tracker et le bouton Clip à Deck Cagoule, l\'app en préparation qui fera de ton iPhone un deuxième écran de jeu.' },
   ],

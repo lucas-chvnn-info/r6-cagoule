@@ -1,5 +1,5 @@
 // Tracker en jeu : KD des 10 joueurs saison par saison, et la fiche du joueur choisi. Reçoit des données, rend du HTML.
-import { forme, petitCompte } from './tableau-calculs.js';
+import { aBannir, forme, petitCompte } from './tableau-calculs.js';
 import { codeSaison, nomSaison, saisonEnCours, saisonsDe } from './profil.js';
 
 const { logoRang, logoPlace, texteLegende, icone } = globalThis;
@@ -23,6 +23,11 @@ export function tendance(h) {
   const avant = l.slice(1, 4);
   return l[0].kd - avant.reduce((t, x) => t + x.kd, 0) / avant.length;
 }
+
+const bans = (l) => {
+  const b = aBannir(l);
+  return b.length ? `<span class="sj-bans">À bannir ${b.map((o) => `<span title="${o.camp === 'def' ? 'En défense' : 'En attaque'} : joué par ${o.joueurs} adversaire${s(o.joueurs)}, ${o.manches} manches cette saison, KD ${o.kd.toFixed(2)}">${icone(o.nom).replace(/ title="[^"]*"/, '')}<b>${esc(o.nom)}</b></span>`).join('')}</span>` : '';
+};
 
 const COLONNES = 4;
 
@@ -89,5 +94,5 @@ export function suiviHtml({ joueurs, moi, monEquipe, mode, stats, saisons, ubiOk
   const j = joueurs.find((y) => y.pseudo === choisi) || joueurs.find((y) => y.pseudo === moi) || joueurs[0];
   return `<div class="sj"><div class="sj-liste"><div class="suivi entete sj-legende"><span>KD par saison</span></div>${equipe(monEquipe, 'nous', 'Ton équipe')}${equipe(1 - monEquipe, 'eux', 'Adversaires')}</div>
     <div class="sj-fiche">${j ? fiche({ j, stats: stats[j.pseudo], h: h[j.pseudo], ubiOk, moi: j.pseudo === moi, rencontre: rencontres[j.pseudo], passees, partie, armes: armes[j.pseudo] || [], groupe: groupes[j.pseudo] }) : ''}</div></div>
-    <div class="pied">↑ ↓ ou clic sur un joueur pour voir son tracker</div>`;
+    <div class="pied">↑ ↓ ou clic sur un joueur pour voir son tracker${bans(joueurs.filter((y) => y.equipe !== monEquipe).map((y) => agents[y.profil?.toLowerCase()]))}</div>`;
 }

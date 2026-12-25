@@ -195,5 +195,28 @@ export function sesArmes(manches, pseudo) {
   return [...o.values()].sort((a, b) => b.fois - a.fois || b.kills - a.kills || b.degats - a.degats);
 }
 
+/**
+ * Qui bannir face à ces joueurs : dans chaque camp, l'agent qui pèse le plus parmi leurs préférés de la saison.
+ * `liste` : leurs agents ({ att, def } ou rien). Un agent compte s'il est joué par 2 adversaires, ou par un seul qui
+ * domine avec (KD de 1,3 ou plus sur 30 manches). Rien tant que moins de 3 adversaires sont connus.
+ */
+export function aBannir(liste) {
+  const connus = liste.filter((a) => a?.att?.length || a?.def?.length);
+  if (connus.length < 3) return [];
+  return ['def', 'att'].flatMap((camp) => {
+    const m = new Map();
+    for (const a of connus) for (const { nom, manches, kd } of a[camp] || []) {
+      if (manches < 10) continue;
+      const x = m.get(nom) || { nom, camp, joueurs: 0, manches: 0, somme: 0, poids: 0, fort: false };
+      x.joueurs++; x.manches += manches; x.somme += kd * manches;
+      x.poids += (Math.min(manches, 60) / 60) * Math.max(0.1, kd - 0.4);
+      x.fort ||= kd >= 1.3 && manches >= 30;
+      m.set(nom, x);
+    }
+    const x = [...m.values()].filter((o) => o.joueurs >= 2 || o.fort).sort((a, b) => b.poids - a.poids)[0];
+    return x ? [{ nom: x.nom, camp, joueurs: x.joueurs, manches: x.manches, kd: x.somme / x.manches }] : [];
+  });
+}
+
 /** Empreinte d'une réponse du moteur : la même si seul l'ordre des clés change (il varie d'un appel à l'autre) */
 export const empreinte = (x) => JSON.stringify(x, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));

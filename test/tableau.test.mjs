@@ -163,3 +163,15 @@ test('forme d’un joueur', () => {
   assert.equal(forme(l('DVDDVDDVDD'), t).bien, false);
   for (const x of [l('VDVDVDVDVD'), l('VVV'), l('VVVVV', 4 * 864e5), {}, null]) assert.equal(forme(x, t), null);
 });
+
+test('qui bannir : l’agent le plus joué et le plus dangereux des adversaires, par camp', async () => {
+  const { aBannir } = await import('../ui/tableau-calculs.js');
+  const a = (nom, manches, kd = 1) => ({ nom, manches, kd });
+  const l = [{ def: [a('Doc', 60, 1.4), a('Mute', 30)], att: [a('Ash', 50, 1.1)] }, { def: [a('Doc', 40, 1.2)], att: [a('Twitch', 60, 1.5)] }, { def: [a('Mute', 50, 0.8)], att: [a('Ash', 5, 3)] }];
+  const b = aBannir(l);
+  assert.deepEqual(b.map((x) => [x.camp, x.nom, x.joueurs]), [['def', 'Doc', 2], ['att', 'Twitch', 1]]);
+  assert.ok(Math.abs(b[0].kd - 1.32) < 1e-9);
+  assert.deepEqual(aBannir([...l.slice(0, 2), null, undefined, { att: [], def: [] }]), []);
+  // Chacun son agent, sans rien d'exceptionnel : pas de conseil
+  assert.deepEqual(aBannir(['A', 'B', 'C'].map((n) => ({ def: [a(n, 40)], att: [] }))), []);
+});
