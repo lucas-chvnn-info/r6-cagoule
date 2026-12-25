@@ -157,3 +157,21 @@ export function conseilArmes(a) {
   if (l.length < 2 || l[0].t - l.at(-1).t < 0.15) return null;
   return `Tu gagnes bien plus de duels avec ${l[0].x.nom} qu'avec ${l.at(-1).x.nom}.`;
 }
+
+/** Ce qu'il faut retenir d'une partie : [{ texte, bien }], 4 bons points et 3 mauvais au plus. `manches` : r6_lieux de cette partie. */
+export function retenir(manches) {
+  const f = manches.map((m) => m.faits).filter(Boolean), l = manches.flatMap((m) => m.lieux || []), kills = l.filter((x) => x.kill), morts = l.filter((x) => !x.kill);
+  const s = (n, un, des = `${un}s`) => `${n} ${n > 1 ? des : un}`, fois = (n) => (n > 1 ? ` ${n} fois` : '');
+  const clutch = Math.max(0, ...f.filter((x) => x.clutch && x.gagnee).map((x) => x.clutch)), gros = Math.max(0, ...f.map((x) => x.kills));
+  const premiers = f.filter((x) => x.premier === true).length, tombe = f.filter((x) => x.premier === false).length, venges = f.reduce((t, x) => t + x.venges, 0);
+  const loin = Math.round(Math.max(0, ...kills.filter((x) => x.lui && !x.par).map((x) => Math.hypot(...[0, 1, 2].map((k) => x.moi[k] - x.lui[k])) / 10)));
+  const armes = {};
+  for (const x of kills) if (x.arme && !x.par) armes[x.arme] = (armes[x.arme] || 0) + 1;
+  const [arme, avec] = Object.entries(armes).sort((a, b) => b[1] - a[1])[0] || [];
+  const recharge = morts.filter((x) => x.recharge).length, muet = morts.filter((x) => x.balles === 0 && !x.par).length, flicks = kills.filter((x) => x.flick).length, seules = kills.filter((x) => x.seule).length;
+  const bien = [clutch && `Clutch 1 contre ${clutch}`, gros >= 5 ? 'Ace' : gros >= 3 && `${gros} kills en une manche`, premiers && s(premiers, 'premier kill', 'premiers kills'), avec >= 3 && `${avec} kills au ${arme}`,
+    venges >= 2 && `${venges} coéquipiers vengés`, flicks && s(flicks, 'flick'), seules && s(seules, 'tir parfait', 'tirs parfaits'), loin >= 20 && `Kill à ${loin} m`];
+  // Une manche sur dix chacun, et une mort sur deux sans riposte : en dessous, c'est normal
+  const mal = [tombe >= 2 && `Tombé en premier${fois(tombe)}`, recharge && `Mort en rechargeant${fois(recharge)}`, muet >= 3 && muet >= morts.length * 0.6 && `${muet} morts sans riposter`];
+  return [...bien.filter(Boolean).slice(0, 4).map((texte) => ({ texte, bien: true })), ...mal.filter(Boolean).map((texte) => ({ texte, bien: false }))];
+}

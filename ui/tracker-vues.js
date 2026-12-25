@@ -1,7 +1,7 @@
 // Morceaux d'interface du tracker : reçoivent des chiffres (tracker.js), rendent du HTML. icone() et logoRang() viennent d'operateurs.js et rangs.js.
 import { fondMap } from './maps.js';
 import { classer, estMvp, ratio } from './tracker.js';
-import { nomTranche } from './impact.js';
+import { nomTranche, retenir } from './impact.js';
 
 const { icone, logoRang, nomRang } = globalThis;
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -141,7 +141,8 @@ function scoresHtml(p) {
 }
 
 /** Détail d'une partie : manches une par une, puis joueurs des deux camps */
-export function detailPartie(p) {
+export function detailPartie(p, lieux = []) {
+  const points = retenir(lieux);
   const d = p.resultat?.detail || [];
   const manches = d.map((m, i) => `<div class="tk-manche ${m.gagnee == null ? '' : m.gagnee ? 'gagnee' : 'perdue'}" title="Manche ${i + 1}${m.attaque == null ? '' : m.attaque ? ' · attaque' : ' · défense'}${m.op ? ` · ${esc(m.op)}` : ''}${m.degats == null ? '' : ` · ${m.degats} dégâts`}${m.soins ? ` · ${m.soins} PV rendus` : ''}">
     <small>${i + 1}${m.attaque == null ? '' : m.attaque ? ' · Att' : ' · Déf'}</small>${m.op ? icone(m.op) : '<span class="op"></span>'}<b>${pluriel(m.kills, 'kill')}</b><small>${m.mort ? 'mort' : 'en vie'}</small></div>`).join('');
@@ -150,7 +151,7 @@ export function detailPartie(p) {
     return l.length ? `<div><h3>${nom}</h3>${l.map((j) => (j.profil.startsWith('pseudo:') ? `<span>${esc(j.pseudo)}</span>` : `<button data-joueur="${esc(j.profil)}" data-nom="${esc(j.pseudo)}" title="Voir ses stats">${esc(j.pseudo)}</button>`)).join('')}</div>` : '';
   };
   const scores = p.resultat?.scores?.length, joueurs = scores ? '' : camp('Avec toi', true) + camp('Contre toi', false);
-  return `${manches ? `<div class="tk-manches-liste">${manches}</div>` : '<p class="discret">Le détail des manches n\'a pas été suivi pour cette partie.</p>'}${scores ? scoresHtml(p) : ''}${joueurs ? `<div class="tk-joueurs">${joueurs}</div>` : ''}`;
+  return `${points.length ? `<div class="tk-retenir">${points.map((x) => `<span class="${x.bien ? 'bien' : 'mal'}">${esc(x.texte)}</span>`).join('')}</div>` : ''}${manches ? `<div class="tk-manches-liste">${manches}</div>` : '<p class="discret">Le détail des manches n\'a pas été suivi pour cette partie.</p>'}${scores ? scoresHtml(p) : ''}${joueurs ? `<div class="tk-joueurs">${joueurs}</div>` : ''}`;
 }
 
 /** Points par courbe de progression */

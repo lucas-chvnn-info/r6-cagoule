@@ -2327,6 +2327,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.107.0': [
+    { icone: 'recherche', titre: 'Ce qu\'il faut retenir', texte: 'Ouvre une partie dans l\'Historique : ses points forts en vert, ce qui t\'a coûté des manches en rouge.' },
+  ],
   '1.106.0': [
     { icone: 'jouer', titre: 'Tes ouvertures en clip', texte: 'Un clip qui contient le premier kill de la manche l\'indique sous son titre, et un filtre les rassemble.' },
   ],
@@ -3122,14 +3125,14 @@ async function afficherHistorique(c, demande) {
       const ouverte = p.partie === tk.ouverte;
       return `<div class="r6-partie ${issue}" data-detail="${esc(p.partie)}" title="Voir le détail"><button class="tk-ouvrir" aria-expanded="${ouverte}" aria-label="Détail de la partie">${date}</button>${carte}
         <b>${r ? `${r.nous} – ${r.eux}` : ''}${points(p)}</b><span>${complet ? `${r.kills} / ${r.morts} / ${r.assists}${mvpHtml(p)}` : ''}</span>
-        <span>${complet ? r.degats + ' dégâts' : ''}</span><span class="r6-ops">${ops}</span>${boutonVideo(p)}</div>${ouverte ? `<div class="tk-detail">${detailPartie(p)}${clipsHtml(p)}</div>` : ''}`;
+        <span>${complet ? r.degats + ' dégâts' : ''}</span><span class="r6-ops">${ops}</span>${boutonVideo(p)}</div>${ouverte ? `<div class="tk-detail">${detailPartie(p, tk.lieux.filter((m) => m.partie === p.partie))}${clipsHtml(p)}</div>` : ''}`;
     }
     const lui = p.joueurs.find((j) => j.profil === c.profil.toLowerCase());
     const issue = !p.resultat ? '' : p.resultat.nous > p.resultat.eux ? 'gagnee' : p.resultat.nous < p.resultat.eux ? 'perdue' : '';
     // Son score a été gardé : la partie s'ouvre comme les tiennes
     const sien = p.resultat?.scores?.find((s) => s.profil === c.profil.toLowerCase()), ouverte = !!sien && p.partie === tk.ouverte;
     return `<div class="r6-partie ${issue}"${sien ? ` data-detail="${esc(p.partie)}" title="Voir le détail"` : ''}>${sien ? `<button class="tk-ouvrir" aria-expanded="${ouverte}" aria-label="Détail de la partie">${date}</button>` : date}${carte}<b>${lui?.avec ? 'Avec toi' : 'Contre toi'}</b>
-      <span>${p.resultat ? `${p.resultat.nous} – ${p.resultat.eux}` : ''}</span>${sien ? `<span title="Ses kills / morts / assists">${sonScore(p, c.profil)}</span><span class="r6-ops">${sien.ops.slice(-3).map((o) => icone(o)).join('')}</span>` : `<span class="discret">sur ${esc(p.moi_pseudo)}</span><span></span>`}${boutonVideo(p)}</div>${ouverte ? `<div class="tk-detail">${detailPartie(p)}${clipsHtml(p)}</div>` : ''}`;
+      <span>${p.resultat ? `${p.resultat.nous} – ${p.resultat.eux}` : ''}</span>${sien ? `<span title="Ses kills / morts / assists">${sonScore(p, c.profil)}</span><span class="r6-ops">${sien.ops.slice(-3).map((o) => icone(o)).join('')}</span>` : `<span class="discret">sur ${esc(p.moi_pseudo)}</span><span></span>`}${boutonVideo(p)}</div>${ouverte ? `<div class="tk-detail">${detailPartie(p, tk.lieux.filter((m) => m.partie === p.partie))}${clipsHtml(p)}</div>` : ''}`;
   };
   // Le bilan d'un jour compte toutes ses parties, même celles sous « Voir plus »
   const vues = new Set(parties), jours = partiesParJour(toutes, ecarts).filter((j) => j.parties.some((p) => vues.has(p)));

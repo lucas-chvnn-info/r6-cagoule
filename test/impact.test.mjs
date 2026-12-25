@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mesArmes, armesParAgent, conseilArmes, conseilVisee, visee, conseilDuels, duels, impact, conseilImpact, conseilTemps, nomTranche, parTemps } from '../ui/impact.js';
+import { retenir, mesArmes, armesParAgent, conseilArmes, conseilVisee, visee, conseilDuels, duels, impact, conseilImpact, conseilTemps, nomTranche, parTemps } from '../ui/impact.js';
 import { viseeHtml } from '../ui/tracker-vues.js';
 
 const m = (f, attaque = true) => ({ attaque, lieux: [], faits: { gagnee: false, kills: 0, mort: true, premier: null, vengee: false, venges: 0, clutch: null, ...f } });
@@ -115,4 +115,17 @@ test('quelle arme prendre : seulement de vrais choix, et un avis avec assez de m
   const r = armesParAgent(l);
   assert.deepEqual(r.map((x) => [x.operateur, x.armes.map((a) => a.nom), x.mieux]), [['Ash', ['R4-C', 'G36C'], 'R4-C'], ['Ace', ['AK-12', 'M1014'], null]]);
   assert.deepEqual(armesParAgent(l, 'defense'), []);
+});
+
+test('à retenir : les vrais faits de la partie, sans reprocher ce qui arrive à tous', () => {
+  const k = (plus) => ({ kill: true, moi: [0, 0, 0], lui: [0, 100, 0], arme: 'F2', ...plus }), mort = (plus) => ({ kill: false, moi: [0, 0, 0], lui: null, balles: 3, ...plus });
+  const manche = (f, ...lieux) => ({ ...m(f), lieux });
+  assert.deepEqual(retenir([]), []);
+  assert.deepEqual(retenir([manche({ premier: false }, mort({ balles: 0 })), manche({ kills: 1, mort: false }, k())]), []);
+  const l = retenir([
+    manche({ kills: 3, premier: true, clutch: 2, gagnee: true, mort: false }, k(), k({ lui: [0, 310, 0] }), k({ arme: 'C4', par: 'C4' })),
+    manche({ premier: false, venges: 2 }, mort({ recharge: true, balles: 0 })), manche({ premier: false, kills: 1 }, k(), mort({ balles: 0 })), manche({}, mort({ balles: 0 })),
+  ]);
+  assert.deepEqual(l.filter((x) => x.bien).map((x) => x.texte), ['Clutch 1 contre 2', '3 kills en une manche', '1 premier kill', '3 kills au F2']);
+  assert.deepEqual(l.filter((x) => !x.bien).map((x) => x.texte), ['Tombé en premier 2 fois', 'Mort en rechargeant', '3 morts sans riposter']);
 });
