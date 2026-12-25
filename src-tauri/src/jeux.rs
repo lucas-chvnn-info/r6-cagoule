@@ -829,14 +829,12 @@ fn garder_video(etat: &Etat, tampon: &std::path::Path, partie: &str, manche: &cr
 /// automatiques (2 kills ou plus du joueur donnent un clip « 3K · Ace · Clubhouse » qui part 15 s avant le premier kill)
 fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
     // Suivi R6 (désactivé par défaut) : la fenêtre des dégâts, le tableau Ctrl+X ou le tracker ont besoin des
-    // dégâts de chaque manche ; le lobby du début de partie ne sert qu'au tableau
-    let (clips_auto, rounds, degats, tableau) = {
+    // dégâts de chaque manche, et les joueurs dès le début de la partie quand le jeu les écrit
+    let (clips_auto, rounds, suivi) = {
         let r = &etat.stock.donnees.lock().unwrap().reglages;
-        (r.clips_auto, r.rounds_video, r.degats_fin_manche || r.tableau_r6 || r.tracker_r6, r.tableau_r6)
+        (r.clips_auto, r.rounds_video, [r.tableau_r6, r.tracker_r6, r.degats_fin_manche])
     };
-    if !clips_auto && !rounds && !degats {
-        return;
-    }
+    let degats = suivi.contains(&true);
     let infos = {
         let session = etat.session.lock().unwrap();
         session.as_ref().filter(|s| est_exe_r6(&s.exe)).map(|s| {
@@ -844,6 +842,7 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
         })
     };
     let Some((depuis, vus, enregistrement)) = infos else { return };
+    noter_suivi(etat, pid, suivi);
     if enregistrement.is_none() && !degats {
         return;
     }
@@ -878,7 +877,7 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
     for (fichier, modifie) in crate::replays_r6::manches_recentes(&dossiers, depuis) {
         // Fichier encore en cours d'écriture : on attendra le prochain passage, mais on essaie d'y lire le lobby
         let age = SystemTime::now().duration_since(modifie).unwrap_or_default();
-        if !vus.contains(&fichier) && age < Duration::from_secs(4) && tableau {
+        if !vus.contains(&fichier) && age < Duration::from_secs(4) && degats {
             lire_lobby(app, etat, pid, &fichier);
         }
         if vus.contains(&fichier) || age < Duration::from_secs(4) {
@@ -903,16 +902,25 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
             // Partagé entre le calcul des dégâts et la fiche des clips
             let flux = Arc::new(flux);
             let partie_dossier = fichier.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            // D'abord les joueurs et les kills, même suivi coupé (quelques ms) : le tableau n'attend aucun calcul
+            let rapide = crate::degats_r6::bilan_rapide(&flux, &manche, &partie_dossier);
+            let joueurs: Vec<_> = rapide.joueurs.iter().map(|j| (j.profil.clone(), j.pseudo.clone())).collect();
+            let lobby = match etat.session.lock().unwrap().as_ref().and_then(|s| s.lobby_essais.get(&fichier).copied()) {
+                Some(u8::MAX) => "lu avant la fin".to_string(),
+                n => format!("{} essai(s)", n.unwrap_or(0)),
+            };
+            crate::clips::noter(&etat.stock, &format!("{nom} : manche {} lue, {} joueurs au tableau (lobby : {lobby})", manche.manche, joueurs.len()));
+            publier(&etat, rapide.clone());
+            let _ = app.emit("degats", ());
             if degats {
-                // D'abord les joueurs, les kills et les stats : le tableau n'attend aucun calcul
-                let rapide = crate::degats_r6::bilan_rapide(&flux, &manche, &partie_dossier);
-                let joueurs: Vec<_> = rapide.joueurs.iter().map(|j| (j.profil.clone(), j.pseudo.clone())).collect();
-                crate::clips::noter(&etat.stock, &format!("{nom} : manche {} lue, {} joueurs au tableau", manche.manche, joueurs.len()));
-                publier(&etat, rapide.clone());
-                let _ = app.emit("degats", ());
-                rafraichir_ubisoft(&app, joueurs);
-                suivre_partie(&app, &partie_dossier, &manche);
-                // Puis les dégâts, à part pour ne pas retarder le clip
+                // Les stats et les dégâts, chacun à part : ni l'un ni l'autre ne peut retarder le clip
+                {
+                    let (app, manche, partie) = (app.clone(), manche.clone(), partie_dossier.clone());
+                    let _ = thread::Builder::new().name("suivi".into()).spawn(move || {
+                        rafraichir_ubisoft(&app, joueurs);
+                        suivre_partie(&app, &partie, &manche);
+                    });
+                }
                 let (app, manche, nom, flux, partie) = (app.clone(), manche.clone(), nom.clone(), flux.clone(), partie_dossier.clone());
                 let _ = thread::Builder::new().name("degats".into()).spawn(move || calculer_degats(&app, &manche, &flux, rapide, partie, &nom));
             }
@@ -1005,6 +1013,16 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
             }
         });
     }
+}
+
+/// État du suivi (tableau, tracker, dégâts), noté au journal au début de la partie et à chaque changement
+fn noter_suivi(etat: &Etat, pid: u32, suivi: [bool; 3]) {
+    static NOTE: Mutex<Option<(u32, [bool; 3])>> = Mutex::new(None);
+    if NOTE.lock().unwrap().replace((pid, suivi)) == Some((pid, suivi)) {
+        return;
+    }
+    let mot = |a: bool| if a { "activé" } else { "coupé" };
+    crate::clips::noter(&etat.stock, &format!("Suivi de la partie : tableau {}, tracker {}, dégâts de fin de manche {}", mot(suivi[0]), mot(suivi[1]), mot(suivi[2])));
 }
 
 /// Range une manche dans le tableau de la partie, à la place de sa première version si elle y est déjà
@@ -1552,6 +1570,13 @@ fn signaler_clip(app: &AppHandle, stock: &crate::config::Stockage, chemin: &std:
 
 /// Pourquoi le tableau en jeu est vide (None = la première manche n'est pas finie)
 pub fn attente_replays(etat: &Etat) -> Option<&'static str> {
+    let actif = {
+        let r = &etat.stock.donnees.lock().unwrap().reglages;
+        r.tableau_r6 || r.tracker_r6 || r.degats_fin_manche
+    };
+    if !actif {
+        return Some("Le suivi est coupé. Active-le dans R6 Cagoule : Réglages → Rainbow Six.");
+    }
     let session = etat.session.lock().unwrap();
     let s = session.as_ref().filter(|s| est_exe_r6(&s.exe))?;
     if !s.replays_vus.is_empty() {
