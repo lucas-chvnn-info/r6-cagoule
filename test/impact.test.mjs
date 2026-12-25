@@ -22,7 +22,10 @@ test('impact : calculs et camps', () => {
 test('impact : un conseil seulement si un chiffre se détache', () => {
   assert.equal(conseilImpact(null), null);
   assert.match(conseilImpact(impact([...l(20, { premier: false, vengee: true }), ...l(20, { mort: false })])), /premier/);
-  assert.match(conseilImpact(impact(l(30, { kills: 1 }))), /vengées/);
+  // Mort à toutes les manches ; puis 30 % de survie (la moyenne) sans jamais être vengé ; puis vengé comme la moyenne : rien
+  assert.match(conseilImpact(impact(l(40, { kills: 1 }))), /0 % des manches, contre 30 %/);
+  assert.match(conseilImpact(impact([...l(50, { kills: 1 }), ...l(22, { mort: false })])), /vengées/);
+  assert.equal(conseilImpact(impact([...l(43, {}), ...l(7, { vengee: true }), ...l(22, { mort: false })])), null);
   assert.equal(conseilImpact(impact([...l(15, { vengee: true }), ...l(15, { mort: false })])), null);
 });
 
@@ -45,6 +48,9 @@ test('duels : distance, regard et conseils nets seulement', () => {
   assert.deepEqual([d.morts, d.kills], [{ n: 16, face: 4, cote: 0, dos: 12 }, { n: 17, face: 14, cote: 0, dos: 3 }]);
   // Trop peu de morts pour parler des flancs : le conseil porte sur la distance
   assert.match(conseilDuels(d), /moins de 5 m.*10 à 20 m/);
+  const portees = (...l) => ({ morts: { n: 0 }, portees: l.map(([nom, kills, morts]) => ({ nom, kills, morts })) });
+  assert.equal(conseilDuels(portees(['Loin', 9, 6], ['Entre étages', 12, 15])), null);
+  assert.match(conseilDuels(portees(['Loin', 45, 30], ['Près', 24, 45])), /« loin ».*« près »/);
   assert.match(conseilDuels({ ...d, morts: { n: 30, face: 15, cote: 9, dos: 6 } }), /^50 %/);
   assert.equal(duels([manche(Array(30).fill(x(true, 3)))], 'defense'), null);
   // Un C4 n'est pas un duel à distance : compté à part

@@ -17,7 +17,7 @@ import { creerChaleur, pointsDe, resumer } from './chaleur.js';
 import { NIVEAUX, calculer, comparer, resumerR6 } from './trophees.js';
 import { creerTrophees3d } from './trophees3d.js';
 import { detailKill, exploit } from './exploit.js';
-import { mesArmes, armesParAgent, conseilArmes, visee, conseilVisee, impact, conseilImpact, conseilTemps, conseilDuels, duels, parTemps } from './impact.js';
+import { MOYENNES, mesArmes, armesParAgent, conseilArmes, visee, conseilVisee, impact, conseilImpact, conseilTemps, conseilDuels, duels, parTemps } from './impact.js';
 import { agentsSaisonHtml, rappelCle } from './agents-saison.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -2327,6 +2327,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.104.0': [
+    { icone: 'courbe', titre: 'Toi face à la moyenne', texte: 'Ton impact affiche la moyenne des autres joueurs sous chaque chiffre, et les conseils ne sortent que si tu t\'en écartes vraiment.' },
+  ],
   '1.103.0': [
     { icone: 'cube', titre: 'La map à bannir', texte: 'Quand une partie se termine, le scoreboard en jeu rappelle ta pire map, juste à temps pour les bans de la suivante.' },
   ],
@@ -3237,15 +3240,15 @@ function afficherImpact(manches) {
   const p = (x) => Math.round(x * 100), choix = [['', 'Les deux camps'], ['attaque', 'Attaque'], ['defense', 'Défense']];
   const anneau = (x) => `<svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="33"/><circle class="v" cx="40" cy="40" r="33" pathLength="100" stroke-dasharray="${p(x)} 100"/></svg>`;
   const tuile = (titre, aide, corps, sous) => `<div class="im-tuile" title="${esc(aide)}"><small>${titre}</small>${corps}<span>${sous}</span></div>`;
-  const conseil = conseilImpact(i);
-  zone.innerHTML = `<div class="ch-tete"><h2>Ton impact</h2><div class="choix-duree">${choix.map(([v, t]) => `<button data-camp="${v}" class="${v === campImpact ? 'actif' : ''}" aria-pressed="${v === campImpact}">${t}</button>`).join('')}</div></div>
+  const conseil = conseilImpact(i), moyenne = (x) => `moyenne : ${x}`;
+  zone.innerHTML = `<div class="ch-tete"><h2 title="Moyennes : les autres joueurs, sur 2 025 manches classées">Ton impact${i ? ` <small>${i.manches} manches</small>` : ''}</h2><div class="choix-duree">${choix.map(([v, t]) => `<button data-camp="${v}" class="${v === campImpact ? 'actif' : ''}" aria-pressed="${v === campImpact}">${t}</button>`).join('')}</div></div>
     ${!i ? '<p class="discret">Pas encore assez de manches dans ce camp.</p>' : `<div class="im-grille">
-      ${tuile('Manches utiles', 'Manches avec un kill, une survie ou une mort vengée. C\'est le KOST des joueurs pros, sans les objectifs.', `<div class="im-anneau">${anneau(i.utiles)}<b>${p(i.utiles)} %</b></div>`, `sur ${i.manches} manches`)}
+      ${tuile('Manches utiles', 'Manches avec un kill, une survie ou une mort vengée. C\'est le KOST des joueurs pros, sans les objectifs.', `<div class="im-anneau">${anneau(i.utiles)}<b>${p(i.utiles)} %</b></div>`, moyenne(`${p(MOYENNES.utiles)} %`))}
       ${tuile('Premier sang', 'Qui fait le premier kill de la manche : toi, ou celui qui te tue', `<div class="im-duel"><b>${i.premier.faits}</b><i style="--p:${p(i.premier.faits / Math.max(1, i.premier.faits + i.premier.subis))}%"></i><b>${i.premier.subis}</b></div>`, 'faits · subis')}
-      ${tuile('Morts vengées', 'Ton tueur est tombé dans les 10 secondes', `<b class="im-gros">${i.vengees.morts ? p(i.vengees.n / i.vengees.morts) : 0} %</b>`, `tu en as vengé ${i.venges}`)}
+      ${tuile('Morts vengées', `Ton tueur est tombé dans les 10 secondes. Toi, tu as vengé ${i.venges} coéquipier${i.venges > 1 ? 's' : ''}.`, `<b class="im-gros">${i.vengees.morts ? p(i.vengees.n / i.vengees.morts) : 0} %</b>`, moyenne(`${p(MOYENNES.vengees)} %`))}
       ${tuile('Clutchs', 'Dernier de ton équipe en vie', `<b class="im-gros">${i.clutchs.gagnes}<em> / ${i.clutchs.total}</em></b>`, i.clutchs.record ? `record : 1 contre ${i.clutchs.record}` : 'aucun gagné')}
-      ${tuile('Survie', 'Manches finies en vie', `<b class="im-gros">${p(i.survie)} %</b>`, 'des manches')}
-      ${tuile('Kills', 'Moyenne par manche', `<b class="im-gros">${i.kills.toFixed(2)}</b>`, 'par manche')}
+      ${tuile('Survie', 'Manches finies en vie', `<b class="im-gros">${p(i.survie)} %</b>`, moyenne(`${p(MOYENNES.survie)} %`))}
+      ${tuile('Kills par manche', 'Tes kills divisés par tes manches', `<b class="im-gros">${i.kills.toFixed(2)}</b>`, moyenne(MOYENNES.kills.toFixed(2)))}
     </div>${conseil ? `<p class="im-conseil">${esc(conseil)}</p>` : ''}`}`;
 }
 $('#r6-impact').addEventListener('click', (e) => {

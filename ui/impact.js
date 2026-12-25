@@ -15,14 +15,16 @@ export function impact(manches, camp = '') {
     clutchs: { gagnes: gagnes.length, total: clutchs.length, record: Math.max(0, ...gagnes.map((f) => f.clutch)) },
   };
 }
-/** Un seul conseil, le plus net ; rien si aucun chiffre ne se détache */
+/** Moyennes des autres joueurs, mesurées sur 2 025 manches de vraies parties classées (décembre 2026) */
+export const MOYENNES = { utiles: 0.62, kills: 0.69, survie: 0.3, vengees: 0.13 };
+/** Un seul conseil, le plus net ; rien si aucun chiffre ne se détache de la moyenne */
 export function conseilImpact(i) {
   if (!i || i.manches < 25) return null;
   const { faits, subis } = i.premier;
   if (subis >= 6 && subis > faits * 1.5) return 'Tu tombes souvent en premier : laisse passer un coéquipier ou un drone avant d\'entrer.';
-  if (i.vengees.morts >= 20 && i.vengees.n / i.vengees.morts < 0.15) return 'Tes morts sont rarement vengées : reste assez près d\'un coéquipier pour qu\'il puisse tirer derrière toi.';
+  if (i.manches >= 40 && i.survie < 0.22) return `Tu survis à ${Math.round(100 * i.survie)} % des manches, contre ${100 * MOYENNES.survie} % en moyenne : une fois ton kill fait, change de place.`;
+  if (i.vengees.morts >= 40 && i.vengees.n / i.vengees.morts < 0.06) return 'Tes morts sont rarement vengées : reste assez près d\'un coéquipier pour qu\'il puisse tirer derrière toi.';
   if (faits >= 6 && faits > subis * 1.5) return 'Tu ouvres très bien les manches : prends les premiers duels.';
-  if (i.survie < 0.2) return 'Tu survis à peu de manches : une fois ton kill fait, change de place.';
   return null;
 }
 
@@ -68,7 +70,9 @@ export function conseilDuels(d) {
   const taux = (x) => x.kills / (x.kills + x.morts), sur = d.portees.filter((x) => x.kills + x.morts >= 12);
   if (sur.length < 2) return null;
   const tri = [...sur].sort((a, b) => taux(a) - taux(b)), pire = tri[0], mieux = tri.at(-1);
-  if (taux(mieux) - taux(pire) < 0.15 || taux(pire) >= 0.5) return null;
+  // L'écart doit dépasser nettement le hasard : 9 – 6 contre 12 – 15 ne veut rien dire
+  const n = (x) => x.kills + x.morts, p = (mieux.kills + pire.kills) / (n(mieux) + n(pire)), hasard = Math.sqrt(p * (1 - p) * (1 / n(mieux) + 1 / n(pire)));
+  if (taux(mieux) - taux(pire) < Math.max(0.15, 1.8 * hasard) || taux(pire) >= 0.5) return null;
   return `Tu gagnes surtout tes duels « ${mieux.nom.toLowerCase()} », beaucoup moins « ${pire.nom.toLowerCase()} » : choisis ta distance.`;
 }
 
