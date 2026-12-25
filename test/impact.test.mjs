@@ -146,3 +146,12 @@ test('objectif de la semaine : le point faible, à mi-chemin de la moyenne', () 
   const tir = objectif([...q(40, { mort: false, kills: 1 }, 1), ...q(60, { kills: 1 }, 1, [{ kill: false, recharge: true }]), ...q(140, { kills: 1, mort: false }, 1, [{ kill: false }])].slice(0, 200).concat(q(20, { mort: false }, 2000, [{ kill: false }])), L);
   assert.deepEqual([tir.genre, tir.valeur, tir.fait], ['recharge', 0, true]);
 });
+
+test('avance et retard de deux joueurs', () => {
+  const i = impact([...l(9, { avance: 2, retard: 0, gagnee: true }), ...l(1, { avance: 3, retard: 0, gagnee: false }), ...l(7, { avance: 1, retard: 2, gagnee: false })]);
+  assert.deepEqual([i.avance, i.retard], [{ n: 10, gagnees: 9, part: 0.9 }, null]);
+  // Manches rangées avant cette mesure : rien d'affiché
+  assert.equal(impact(l(20, { gagnee: true })).avance, null);
+  const r = retenir([...l(1, { avance: 2, gagnee: false }), ...l(2, { retard: 3, gagnee: true }), ...l(1, { retard: 3, clutch: 3, gagnee: true })].map((m) => ({ ...m, lieux: [] })));
+  assert.deepEqual(r, [{ texte: 'Clutch 1 contre 3', bien: true }, { texte: '2 remontées à deux de moins', bien: true }, { texte: 'Avance de deux joueurs perdue', bien: false }]);
+});

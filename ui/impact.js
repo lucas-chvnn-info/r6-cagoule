@@ -7,8 +7,10 @@ export function impact(manches, camp = '') {
   const compte = (f) => l.filter(f).length, morts = compte((f) => f.mort), clutchs = l.filter((f) => f.clutch), gagnes = clutchs.filter((f) => f.gagnee);
   // Part de manches gagnées quand tu fais le premier kill, et quand tu tombes en premier ; null sous 8 manches
   const gagnees = (v) => { const x = l.filter((f) => f.premier === v && f.gagnee != null); return x.length >= 8 ? x.filter((f) => f.gagnee).length / x.length : null; };
+  // Manches où ton équipe a eu au moins deux joueurs de plus (ou de moins) : part gagnée ; null sous 8 manches
+  const ecart = (cle) => { const x = l.filter((f) => f[cle] >= 2 && f.gagnee != null), g = x.filter((f) => f.gagnee).length; return x.length >= 8 ? { n: x.length, gagnees: g, part: g / x.length } : null; };
   return {
-    manches: n,
+    manches: n, avance: ecart('avance'), retard: ecart('retard'),
     utiles: compte((f) => f.kills || !f.mort || f.vengee) / n,
     survie: 1 - morts / n,
     kills: l.reduce((t, f) => t + f.kills, 0) / n,
@@ -169,10 +171,12 @@ export function retenir(manches) {
   for (const x of kills) if (x.arme && !x.par) armes[x.arme] = (armes[x.arme] || 0) + 1;
   const [arme, avec] = Object.entries(armes).sort((a, b) => b[1] - a[1])[0] || [];
   const recharge = morts.filter((x) => x.recharge).length, muet = morts.filter((x) => x.balles === 0 && !x.par).length, flicks = kills.filter((x) => x.flick).length, seules = kills.filter((x) => x.seule).length;
-  const bien = [clutch && `Clutch 1 contre ${clutch}`, gros >= 5 ? 'Ace' : gros >= 3 && `${gros} kills en une manche`, premiers && s(premiers, 'premier kill', 'premiers kills'), avec >= 3 && `${avec} kills au ${arme}`,
+  // Mesuré sur 224 manches : deux joueurs de plus, 93 % de gagnées ; deux de moins, 14 %
+  const remontees = f.filter((x) => x.retard >= 2 && x.gagnee === true && !x.clutch).length, gachees = f.filter((x) => x.avance >= 2 && x.gagnee === false).length;
+  const bien = [clutch && `Clutch 1 contre ${clutch}`, remontees && s(remontees, 'remontée à deux de moins', 'remontées à deux de moins'), gros >= 5 ? 'Ace' : gros >= 3 && `${gros} kills en une manche`, premiers && s(premiers, 'premier kill', 'premiers kills'), avec >= 3 && `${avec} kills au ${arme}`,
     venges >= 2 && `${venges} coéquipiers vengés`, flicks && s(flicks, 'flick'), seules && s(seules, 'tir parfait', 'tirs parfaits'), loin >= 20 && `Kill à ${loin} m`];
   // Tombé en premier une manche sur dix, une mort sur onze en rechargeant, une sur deux sans riposter : c'est normal
-  const mal = [tombe >= 2 && `Tombé en premier${fois(tombe)}`, recharge >= 2 && `Mort en rechargeant${fois(recharge)}`, muet >= 3 && muet >= morts.length * 0.6 && `${muet} morts sans riposter`];
+  const mal = [gachees && `Avance de deux joueurs perdue${fois(gachees)}`, tombe >= 2 && `Tombé en premier${fois(tombe)}`, recharge >= 2 && `Mort en rechargeant${fois(recharge)}`, muet >= 3 && muet >= morts.length * 0.6 && `${muet} morts sans riposter`];
   return [...bien.filter(Boolean).slice(0, 4).map((texte) => ({ texte, bien: true })), ...mal.filter(Boolean).map((texte) => ({ texte, bien: false }))];
 }
 

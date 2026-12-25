@@ -132,8 +132,8 @@ pub struct MancheLieux {
     pub lu: u8,
 }
 
-/// 3 : kills et morts à leur vraie seconde (une victime sur trois était notée en retard) ; 4 : placement de la mire ; 5 : balles tirées ; 6 : flicks et balles uniques ; 7 : kills et morts par un gadget ; 8 : armes ; 9 : arme principale ou secondaire
-const LU: u8 = 9;
+/// 3 : kills et morts à leur vraie seconde (une victime sur trois était notée en retard) ; 4 : placement de la mire ; 5 : balles tirées ; 6 : flicks et balles uniques ; 7 : kills et morts par un gadget ; 8 : armes ; 9 : arme principale ou secondaire ; 10 : avance et retard de l'équipe
+const LU: u8 = 10;
 
 /// Ce que tu as apporté à la manche, comme dans les outils des équipes pro
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -149,6 +149,11 @@ pub struct Faits {
     pub venges: u8,
     /// Dernier de ton équipe en vie : combien d'adversaires restaient
     pub clutch: Option<u8>,
+    /// Plus grande avance et plus grand retard de ton équipe, en joueurs, tant qu'il en restait des deux côtés
+    #[serde(default)]
+    pub avance: Option<u8>,
+    #[serde(default)]
+    pub retard: Option<u8>,
 }
 
 const VENGEANCE_S: f64 = 10.0;
@@ -162,6 +167,7 @@ pub fn faits(v: &crate::degats_r6::Vue) -> Option<Faits> {
     // Un kill oppose deux équipes : ni suicide, ni tir allié, ni joueur inconnu
     let adverse = |m: &crate::degats_r6::MortPlace| matches!((equipe(&m.tueur), equipe(&m.victime)), (Some(a), Some(b)) if a != b);
     let mut premier_vu = false;
+    let (mut avance, mut retard) = (0, 0);
     for (i, m) in v.morts.iter().enumerate() {
         if adverse(m) {
             if !premier_vu {
@@ -183,6 +189,14 @@ pub fn faits(v: &crate::degats_r6::Vue) -> Option<Faits> {
         if f.clutch.is_none() && nous == 1 && eux > 0 && vivants.iter().any(|j| j.0 == moi) {
             f.clutch = Some(eux as u8);
         }
+        if nous > 0 && eux > 0 {
+            avance = avance.max(nous.saturating_sub(eux));
+            retard = retard.max(eux.saturating_sub(nous));
+        }
+    }
+    // Équipes incomplètes (joueur parti) : l'écart ne dirait rien de la manche
+    if v.joueurs.len() == 10 {
+        (f.avance, f.retard) = (Some(avance as u8), Some(retard as u8));
     }
     Some(f)
 }
@@ -572,12 +586,18 @@ mod tests {
         let v = |morts| Vue { joueurs: vec![j("moi", 0), j("ami", 0), j("x", 1), j("y", 1), j("z", 1)], morts, gagnee: Some(true), ..vue() };
         // y tue ami, je le venge et je finis seul contre trois
         let f = faits(&v(vec![mort(5.0, "y", "ami"), mort(12.0, "moi", "y"), mort(30.0, "moi", "x"), mort(31.0, "moi", "z")])).unwrap();
-        assert_eq!(f, Faits { gagnee: Some(true), kills: 3, mort: false, premier: None, vengee: false, venges: 1, clutch: Some(3) });
+        assert_eq!(f, Faits { gagnee: Some(true), kills: 3, mort: false, premier: None, vengee: false, venges: 1, clutch: Some(3), avance: None, retard: None });
         // Je tombe en premier, vengé 8 s plus tard ; un tir allié ne compte pas
         let f = faits(&v(vec![mort(1.0, "moi", "ami"), mort(5.0, "x", "moi"), mort(13.0, "ami", "x")])).unwrap();
         assert_eq!((f.kills, f.mort, f.premier, f.vengee), (0, true, Some(false), true));
         // Trop tard pour une vengeance
         assert!(!faits(&v(vec![mort(5.0, "x", "moi"), mort(16.0, "ami", "x")])).unwrap().vengee);
         assert_eq!(faits(&v(vec![mort(5.0, "moi", "x")])).unwrap().premier, Some(true));
+        // À cinq contre cinq : deux de retard, puis un d'avance ; l'équipe d'en face éliminée ne compte pas
+        let noms = ["moi", "a", "b", "c", "d", "v", "w", "x", "y", "z"];
+        let mut cinq = v(vec![mort(1.0, "x", "a"), mort(2.0, "x", "b"), mort(3.0, "moi", "x"), mort(4.0, "moi", "y"), mort(5.0, "moi", "z"), mort(6.0, "moi", "w"), mort(7.0, "moi", "v")]);
+        cinq.joueurs = noms.iter().enumerate().map(|(i, p)| j(p, (i / 5) as u8)).collect();
+        let f = faits(&cinq).unwrap();
+        assert_eq!((f.avance, f.retard), (Some(2), Some(2)));
     }
 }

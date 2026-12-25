@@ -2340,6 +2340,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.111.0': [
+    { icone: 'duo', titre: 'Avance et remontées', texte: 'Le tracker compte les manches gagnées quand vous êtes deux de plus ou deux de moins, et signale les remontées et les avances perdues.' },
+  ],
   '1.110.0': [
     { icone: 'duo', titre: 'La situation à chaque kill', texte: 'À côté d\'un clip, le kill feed montre combien il restait de joueurs de chaque côté : 4v3, 2v1…' },
   ],
@@ -3281,9 +3284,10 @@ function afficherImpact(manches) {
   zone.innerHTML = `<div class="ch-tete"><h2 title="Moyennes : les autres joueurs, sur 2 025 manches classées">Ton impact${i ? ` <small>${i.manches} manches</small>` : ''}</h2><div class="choix-duree">${choix.map(([v, t]) => `<button data-camp="${v}" class="${v === campImpact ? 'actif' : ''}" aria-pressed="${v === campImpact}">${t}</button>`).join('')}</div></div>
     ${!i ? '<p class="discret">Pas encore assez de manches dans ce camp.</p>' : `<div class="im-grille">
       ${tuile('Manches utiles', 'Manches avec un kill, une survie ou une mort vengée. C\'est le KOST des joueurs pros, sans les objectifs.', `<div class="im-anneau">${anneau(i.utiles)}<b>${p(i.utiles)} %</b></div>`, moyenne(`${p(MOYENNES.utiles)} %`))}
-      ${tuile('Premier sang', `Qui fait le premier kill de la manche : toi, ou celui qui te tue.${ouvre ? ` Ton équipe gagne ${p(i.premier.gagnees[0])} % des manches dans le premier cas, ${p(i.premier.gagnees[1])} % dans l'autre.` : ''}`, `<div class="im-duel"><b>${i.premier.faits}</b><i style="--p:${p(i.premier.faits / Math.max(1, i.premier.faits + i.premier.subis))}%"></i><b>${i.premier.subis}</b></div>`, ouvre ? `gagnées : ${p(i.premier.gagnees[0])} % · ${p(i.premier.gagnees[1])} %` : 'faits · subis')}
+      ${tuile('Premier sang', `Qui fait le premier kill de la manche : toi, ou celui qui te tue.${ouvre ? ` Ton équipe gagne ${p(i.premier.gagnees[0])} % des manches dans le premier cas, ${p(i.premier.gagnees[1])} % dans l'autre.` : ''}`, `<div class="im-duel"><b>${i.premier.faits}</b><i style="--p:${p(i.premier.faits / Math.max(1, i.premier.faits + i.premier.subis))}%"></i><b>${i.premier.subis}</b></div>`, ouvre ? `gagnées ${p(i.premier.gagnees[0])} · ${p(i.premier.gagnees[1])} %` : 'faits · subis')}
       ${tuile('Morts vengées', `Ton tueur est tombé dans les 10 secondes. Toi, tu as vengé ${i.venges} coéquipier${i.venges > 1 ? 's' : ''}.`, `<b class="im-gros">${i.vengees.morts ? p(i.vengees.n / i.vengees.morts) : 0} %</b>`, moyenne(`${p(MOYENNES.vengees)} %`))}
       ${tuile('Clutchs', 'Dernier de ton équipe en vie', `<b class="im-gros">${i.clutchs.gagnes}<em> / ${i.clutchs.total}</em></b>`, i.clutchs.record ? `record : 1 contre ${i.clutchs.record}` : 'aucun gagné')}
+      ${i.avance ? tuile('À deux de plus', `Manches gagnées quand ton équipe a au moins deux joueurs d'avance : ${i.avance.gagnees} sur ${i.avance.n}.${i.retard ? ` Avec deux de moins : ${i.retard.gagnees} sur ${i.retard.n}.` : ''}`, `<b class="im-gros">${p(i.avance.part)} %</b>`, i.retard ? `2 de moins : ${p(i.retard.part)} %` : 'de manches gagnées') : ''}
       ${tuile('Survie', 'Manches finies en vie', `<b class="im-gros">${p(i.survie)} %</b>`, moyenne(`${p(MOYENNES.survie)} %`))}
       ${tuile('Kills par manche', 'Tes kills divisés par tes manches', `<b class="im-gros">${i.kills.toFixed(2)}</b>`, moyenne(MOYENNES.kills.toFixed(2)))}
     </div>${conseil ? `<p class="im-conseil">${esc(conseil)}</p>` : ''}`}`;
