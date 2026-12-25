@@ -2327,6 +2327,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.108.1': [
+    { icone: 'courbe', titre: 'Des conseils plus justes', texte: 'Tes morts en rechargeant sont comparées à celles des autres joueurs avant d\'en faire un reproche.' },
+  ],
   '1.108.0': [
     { icone: 'jouer', titre: 'Le bilan de la partie, en jeu', texte: 'À la fin, le scoreboard résume ta partie : clutch, premiers kills, meilleure arme, et ce qui t\'a coûté des manches.' },
   ],

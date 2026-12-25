@@ -102,7 +102,7 @@ test('tes armes : kills et morts par arme, ce qui te tue, morts en rechargeant',
   const a = mesArmes(l);
   assert.deepEqual(a.armes.map((x) => [x.nom, x.kills, x.morts, x.tetes, x.degats / (x.manches || 1)]), [['R4-C', 12, 6, 6, 150], ['M45 MEUSOC', 6, 0, 0, 0]]);
   assert.deepEqual([a.elles, a.morts, a.recharge], [[['MP5', 6]], 6, 6]);
-  assert.match(conseilArmes(a), /6 fois en rechargeant/);
+  assert.match(conseilArmes(a), /tu recharges, contre 9 % en moyenne/);
   assert.equal(mesArmes(l, 'defense'), null);
   // Manches lues avant que l'arme soit connue : rien
   assert.equal(mesArmes([{ attaque: true, lieux: Array.from({ length: 20 }, () => ({ kill: true })) }]), null);
@@ -124,8 +124,8 @@ test('à retenir : les vrais faits de la partie, sans reprocher ce qui arrive à
   assert.deepEqual(retenir([manche({ premier: false }, mort({ balles: 0 })), manche({ kills: 1, mort: false }, k())]), []);
   const l = retenir([
     manche({ kills: 3, premier: true, clutch: 2, gagnee: true, mort: false }, k(), k({ lui: [0, 310, 0] }), k({ arme: 'C4', par: 'C4' })),
-    manche({ premier: false, venges: 2 }, mort({ recharge: true, balles: 0 })), manche({ premier: false, kills: 1 }, k(), mort({ balles: 0 })), manche({}, mort({ balles: 0 })),
+    manche({ premier: false, venges: 2 }, mort({ recharge: true, balles: 0 })), manche({ premier: false, kills: 1 }, k(), mort({ recharge: true, balles: 0 })), manche({}, mort({ balles: 0 })),
   ]);
   assert.deepEqual(l.filter((x) => x.bien).map((x) => x.texte), ['Clutch 1 contre 2', '3 kills en une manche', '1 premier kill', '3 kills au F2']);
-  assert.deepEqual(l.filter((x) => !x.bien).map((x) => x.texte), ['Tombé en premier 2 fois', 'Mort en rechargeant', '3 morts sans riposter']);
+  assert.deepEqual(l.filter((x) => !x.bien).map((x) => x.texte), ['Tombé en premier 2 fois', 'Mort en rechargeant 2 fois', '3 morts sans riposter']);
 });

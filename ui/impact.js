@@ -18,7 +18,7 @@ export function impact(manches, camp = '') {
   };
 }
 /** Moyennes des autres joueurs, mesurées sur 2 025 manches de vraies parties classées (décembre 2026) */
-export const MOYENNES = { utiles: 0.62, kills: 0.69, survie: 0.3, vengees: 0.13 };
+export const MOYENNES = { utiles: 0.62, kills: 0.69, survie: 0.3, vengees: 0.13, recharge: 0.09 };
 /** Un seul conseil, le plus net ; rien si aucun chiffre ne se détache de la moyenne */
 export function conseilImpact(i) {
   if (!i || i.manches < 25) return null;
@@ -152,7 +152,7 @@ export function armesParAgent(manches, camp = '') {
 
 export function conseilArmes(a) {
   if (!a) return null;
-  if (a.recharge >= 5 && a.recharge / a.morts >= 0.12) return `Tu es mort ${a.recharge} fois en rechargeant : mets-toi à couvert avant, ou sors ton arme secondaire.`;
+  if (a.recharge >= 6 && a.recharge / a.morts >= 0.13) return `${Math.round((100 * a.recharge) / a.morts)} % de tes morts arrivent pendant que tu recharges, contre ${100 * MOYENNES.recharge} % en moyenne : mets-toi à couvert avant, ou sors ton arme secondaire.`;
   const l = a.armes.filter((x) => x.kills + x.morts >= 15).map((x) => ({ x, t: x.kills / (x.kills + x.morts) })).sort((p, q) => q.t - p.t);
   if (l.length < 2 || l[0].t - l.at(-1).t < 0.15) return null;
   return `Tu gagnes bien plus de duels avec ${l[0].x.nom} qu'avec ${l.at(-1).x.nom}.`;
@@ -171,7 +171,7 @@ export function retenir(manches) {
   const recharge = morts.filter((x) => x.recharge).length, muet = morts.filter((x) => x.balles === 0 && !x.par).length, flicks = kills.filter((x) => x.flick).length, seules = kills.filter((x) => x.seule).length;
   const bien = [clutch && `Clutch 1 contre ${clutch}`, gros >= 5 ? 'Ace' : gros >= 3 && `${gros} kills en une manche`, premiers && s(premiers, 'premier kill', 'premiers kills'), avec >= 3 && `${avec} kills au ${arme}`,
     venges >= 2 && `${venges} coéquipiers vengés`, flicks && s(flicks, 'flick'), seules && s(seules, 'tir parfait', 'tirs parfaits'), loin >= 20 && `Kill à ${loin} m`];
-  // Une manche sur dix chacun, et une mort sur deux sans riposte : en dessous, c'est normal
-  const mal = [tombe >= 2 && `Tombé en premier${fois(tombe)}`, recharge && `Mort en rechargeant${fois(recharge)}`, muet >= 3 && muet >= morts.length * 0.6 && `${muet} morts sans riposter`];
+  // Tombé en premier une manche sur dix, une mort sur onze en rechargeant, une sur deux sans riposter : c'est normal
+  const mal = [tombe >= 2 && `Tombé en premier${fois(tombe)}`, recharge >= 2 && `Mort en rechargeant${fois(recharge)}`, muet >= 3 && muet >= morts.length * 0.6 && `${muet} morts sans riposter`];
   return [...bien.filter(Boolean).slice(0, 4).map((texte) => ({ texte, bien: true })), ...mal.filter(Boolean).map((texte) => ({ texte, bien: false }))];
 }
