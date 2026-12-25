@@ -472,6 +472,17 @@ pub fn sites_defendus(manches: &[MancheLieux], profil: &str, map: &str, suivante
     l
 }
 
+/// Sites joués sur une map, par les deux équipes, le plus joué d'abord ; sans la partie en cours
+pub fn sites_joues(manches: &[MancheLieux], map: &str, partie: &str) -> Vec<(String, u32)> {
+    let mut n = std::collections::BTreeMap::<&String, u32>::new();
+    for site in manches.iter().filter(|m| m.map == map && m.partie != partie).filter_map(|m| m.site.as_ref()) {
+        *n.entry(site).or_default() += 1;
+    }
+    let mut l: Vec<_> = n.into_iter().map(|(site, n)| (site.clone(), n)).collect();
+    l.sort_by_key(|x| std::cmp::Reverse(x.1));
+    l
+}
+
 /// Une manche lue dans son replay, prête à être rangée
 pub fn manche_lieux(flux: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&crate::degats_r6::Bilan>, partie: &str, date_ms: u64) -> Option<MancheLieux> {
     manche_de_vue(&crate::degats_r6::vue(flux, m, bilan)?, m, bilan, partie, date_ms)
@@ -693,6 +704,10 @@ mod tests {
         assert_eq!(sites_defendus(&l, "x", "Bank", ("a", 3)), vec![s("A", 2, 1, true), s("B", 1, 1, true)]);
         assert_eq!(sites_defendus(&l, "x", "Bank", ("a", 7)), vec![s("A", 2, 1, false), s("B", 1, 1, false)]);
         assert!(sites_defendus(&l, "y", "Bank", ("b", 2)).is_empty());
+        // Toutes les manches de la map comptent, sauf celles de la partie en cours
+        let joues: Vec<(String, u32)> = sites_joues(&l, "Bank", "?");
+        assert!(joues.windows(2).all(|x| x[0].1 >= x[1].1) && joues.iter().map(|x| x.1).sum::<u32>() as usize == l.iter().filter(|m| m.map == "Bank" && m.site.is_some()).count());
+        assert!(sites_joues(&l, "Bank", "a").iter().map(|x| x.1).sum::<u32>() < joues.iter().map(|x| x.1).sum());
     }
 
     #[test]

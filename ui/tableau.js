@@ -1,6 +1,6 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
 // opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (une couleur chacun).
-import { avecPartis, mvp, PARTI, record, niveauEquipe, soiree, MODES, beteNoire, duel, empreinte, favori, forme, groupesDe, leursArrivees, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur, sitesAChoisir, sitesExclus } from './tableau-calculs.js';
+import { avecPartis, mvp, PARTI, record, niveauEquipe, soiree, MODES, beteNoire, duel, empreinte, favori, forme, groupesDe, leursArrivees, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur, sitesAChoisir, sitesExclus, siteProbable } from './tableau-calculs.js';
 import { suiviHtml } from './suivi-jeu.js';
 import { conseils } from './coach.js';
 import { bilanDe, nomSite } from './tracker.js';
@@ -46,16 +46,16 @@ async function chargerRetenu(b) {
 }
 
 // Tes sites en défense sur cette map, et ceux qu'ils ne peuvent plus prendre, relus à chaque manche. true si une liste a changé
-let mesSites = { cle: '', liste: [], exclus: [] };
+let mesSites = { cle: '', liste: [], exclus: [], probable: null };
 async function chargerSites(b) {
   const profil = b?.joueurs.find((j) => j.pseudo === b.moi)?.profil, cle = profil && b.map ? `${b.partie}|${b.manche}|${profil}|${b.map}` : '';
   if (!cle || mesSites.cle === cle) return false;
-  mesSites = { cle, liste: [], exclus: [] };
+  mesSites = { cle, liste: [], exclus: [], probable: null };
   const manche = b.debut ? 1 : (b.manche || 0) + 1;
-  const [sites, lieux] = await Promise.all([invoke('r6_sites', { profil, map: b.map, partie: b.partie || '', manche }).catch(() => []), manche > 1 ? invoke('r6_lieux_partie', { partie: b.partie }).catch(() => []) : []]);
-  const liste = sitesAChoisir(sites), exclus = sitesExclus(lieux, manche);
-  if (mesSites.cle === cle) Object.assign(mesSites, { liste, exclus });
-  return liste.length + exclus.length > 0;
+  const [joues, sites, lieux] = await Promise.all([invoke('r6_sites_joues', { map: b.map, partie: b.partie || '' }).catch(() => []), invoke('r6_sites', { profil, map: b.map, partie: b.partie || '', manche }).catch(() => []), manche > 1 ? invoke('r6_lieux_partie', { partie: b.partie }).catch(() => []) : []]);
+  const liste = sitesAChoisir(sites), exclus = sitesExclus(lieux, manche), probable = siteProbable(joues, exclus);
+  if (mesSites.cle === cle) Object.assign(mesSites, { liste, exclus, probable });
+  return liste.length + exclus.length > 0 || !!probable;
 }
 
 // Deux vues dans la même fenêtre, une touche chacune (réglages) : le scoreboard et le tracker des joueurs
@@ -277,6 +277,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
     const l = tesMeilleurs(histo.parties, b.map, a);
     if (l.length) infos.push(`<div><small>${b.debut ? (a ? 'Ton attaque' : 'Ta défense') : 'Tes meilleurs ici'}</small>${l.map((o) => `<span class="mieux" title="KD ${o.kd.toFixed(2)} sur ${o.manches} manches">${icone(o.nom)}<small>${o.kd.toFixed(1)}</small></span>`).join('')}</div>`);
   }
+  if ((b.debut || suite?.attaque) && mesSites.probable) infos.push(`<div title="Le site le plus joué sur cette map, parmi ceux qu'ils ont encore : juste 8 fois sur 10"><small>${b.debut ? "S'ils défendent" : 'Site probable'}</small><b>${esc(nomSite(mesSites.probable).nom)}</b></div>`);
   if (suite?.attaque && mesSites.exclus.length) infos.push(`<div title="Ils y ont déjà gagné : le jeu ne leur propose plus ce site avant la moitié suivante"><small>Ils ne seront pas à</small>${mesSites.exclus.map((x) => `<b>${esc(nomSite(x).nom)}</b>`).join('<small>et</small>')}</div>`);
   if (camps.includes(false) && mesSites.liste.length) infos.push(`<div title="Tes meilleurs sites en défense sur cette map : manches gagnées – perdues"><small>Site à prendre</small>${mesSites.liste.map((x) => `<b>${esc(nomSite(x.site).nom)}</b><small>${x.gagnees} – ${x.jouees - x.gagnees}</small>`).join('')}</div>`);
   const mode = MODES[b.mode] ? `<span class="mode">${MODES[b.mode]}</span>` : '';
@@ -431,7 +432,7 @@ async function afficher() {
   // Rien de neuf : on ne redessine pas (la fiche ouverte clignoterait)
   chargerRetenu(r.manches?.at(-1)).then((neuf) => neuf && afficher());
   chargerSites(r.manches?.at(-1) || r.lobby).then((neuf) => neuf && afficher());
-  const cle = empreinte([r, histo.cle, retenu.points, mesSites.liste, mesSites.exclus]);
+  const cle = empreinte([r, histo.cle, retenu.points, mesSites.liste, mesSites.exclus, mesSites.probable]);
   if (cle === dernier) return;
   dernier = cle;
   rendre(recu = { manches: r.manches || [], rencontres: r.rencontres || {}, ubisoft: r.ubisoft || {}, ubisoft_connecte: !!r.ubisoft_connecte, lobby: r.lobby || null });

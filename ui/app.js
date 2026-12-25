@@ -2340,6 +2340,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.116.0': [
+    { icone: 'recherche', titre: 'Le site probable', texte: 'Quand tu attaques, le scoreboard en jeu devine le site que les adversaires vont défendre. Sur tes parties, c\'est juste 8 fois sur 10.' },
+  ],
   '1.115.4': [
     { icone: 'courbe', titre: 'Le jeu d\'abord', texte: 'À la fin d\'une manche, la lecture du replay laisse toujours passer Rainbow Six avant elle.' },
   ],

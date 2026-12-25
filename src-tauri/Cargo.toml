@@ -1,6 +1,6 @@
 [package]
 name = "r6-cagoule"
-version = "1.115.4"
+version = "1.116.0"
 description = "Clips, tracker, coach et replays en 3D pour Rainbow Six Siege"
 authors = ["Lucas Chavanne"]
 license = "MIT"
