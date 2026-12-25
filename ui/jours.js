@@ -5,7 +5,7 @@
 export const detailsCourts = (r) => (r ? [r.ouverture ? '1er kill' : '', r.armes?.slice(0, 2).join(' + '), r.tetes ? `${r.tetes} tête${r.tetes > 1 ? 's' : ''}` : '', r.loin ? `${r.loin} m` : ''].filter(Boolean).join(' · ') : '');
 
 /** Le clip contient-il ce qui est cherché : nom, jeu, arme, joueur tué, « clutch », « premier kill » */
-export const texteClip = (c) => [c.nom, c.jeu, ...(c.court?.armes || []), c.court?.clutch ? 'clutch' : '', c.court?.ouverture ? '1er kill premier kill' : '', ...(c.marqueurs || []).map((m) => m.detail)].join(' ').toLowerCase();
+export const texteClip = (c) => [c.nom, c.jeu, ...(c.court?.armes || []), c.court?.site?.replace('<br/>', ' '), c.court?.clutch ? 'clutch' : '', c.court?.ouverture ? '1er kill premier kill' : '', ...(c.marqueurs || []).map((m) => m.detail)].join(' ').toLowerCase();
 
 export const genreClip = (c) => c.nom.match(/^(2K|3K|4K|ACE)\b/)?.[1] || '';
 

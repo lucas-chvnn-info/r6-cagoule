@@ -484,7 +484,7 @@ pub fn manche_lieux(flux: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&c
         profil: crate::rencontres::cle(&moi.profil, &moi.pseudo),
         operateur: moi.operateur.clone().unwrap_or_default(),
         attaque: bilan.and_then(|b| b.attaque),
-        site: v.joueurs.iter().find(|j| Some(&j.pseudo) == m.moi.as_ref()).zip(bilan.and_then(|b| b.attaque)).and_then(|(j, attaque)| m.site(if attaque { 1 - j.equipe.min(1) } else { j.equipe })).cloned(),
+        site: m.mon_site(bilan.and_then(|b| b.attaque)).cloned(),
         lieux: lieux(&v),
         faits: faits(&v),
         mires: mires_des_autres(&v),

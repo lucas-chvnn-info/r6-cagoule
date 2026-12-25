@@ -294,6 +294,12 @@ impl Manche {
         if self.sites.len() < 2 { self.sites.first() } else { self.sites.get(defense as usize) }
     }
 
+    /// Le même, d'après le camp de celui qui enregistre
+    pub fn mon_site(&self, attaque: Option<bool>) -> Option<&String> {
+        let equipe = self.joueurs.iter().find(|j| Some(&j.pseudo) == self.moi.as_ref())?.equipe.min(1);
+        self.site(if attaque? { 1 - equipe } else { equipe })
+    }
+
     /// Vrai quand ce score termine une partie classée : 4 manches avec 2 d'écart, ou 5 en prolongation
     pub fn classee_finie(&self) -> bool {
         let (haut, bas) = (self.scores[0].max(self.scores[1]), self.scores[0].min(self.scores[1]));

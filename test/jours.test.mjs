@@ -33,4 +33,6 @@ test('tuile et recherche d’un clip', () => {
   assert.equal(detailsCourts(null), '');
   for (const q of ['r4-c', 'rival_1', 'clutch', 'bank']) assert.ok(texteClip(c).includes(q), q);
   assert.ok(!texteClip({ nom: 'x', jeu: 'R6' }).includes('clutch'));
+  assert.ok(texteClip({ ...c, court: { site: '1F Kitchen<br/>1F Cafeteria' } }).includes('kitchen 1f cafeteria'));
+  assert.ok(!texteClip({ nom: 'x', jeu: 'R6', court: { site: null } }).includes('null'));
 });

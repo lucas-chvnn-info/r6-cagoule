@@ -1,6 +1,6 @@
 // Morceaux d'interface du tracker : reçoivent des chiffres (tracker.js), rendent du HTML. icone() et logoRang() viennent d'operateurs.js et rangs.js.
 import { fondMap } from './maps.js';
-import { classer, estMvp, ratio } from './tracker.js';
+import { classer, estMvp, nomSite, ratio } from './tracker.js';
 import { nomTranche, retenir } from './impact.js';
 
 const { icone, logoRang, nomRang } = globalThis;
@@ -151,8 +151,8 @@ function scoresHtml(p) {
 /** Détail d'une partie : manches une par une, puis joueurs des deux camps */
 export function detailPartie(p, lieux = []) {
   const points = retenir(lieux);
-  const d = p.resultat?.detail || [];
-  const manches = d.map((m, i) => `<div class="tk-manche ${m.gagnee == null ? '' : m.gagnee ? 'gagnee' : 'perdue'}" title="Manche ${i + 1}${m.attaque == null ? '' : m.attaque ? ' · attaque' : ' · défense'}${m.op ? ` · ${esc(m.op)}` : ''}${m.degats == null ? '' : ` · ${m.degats} dégâts`}${m.soins ? ` · ${m.soins} PV rendus` : ''}">
+  const d = p.resultat?.detail || [], site = (n) => { const s = lieux.find((m) => m.manche === n)?.site; return s ? ` · ${esc(nomSite(s).nom)}` : ''; };
+  const manches = d.map((m, i) => `<div class="tk-manche ${m.gagnee == null ? '' : m.gagnee ? 'gagnee' : 'perdue'}" title="Manche ${i + 1}${m.attaque == null ? '' : m.attaque ? ' · attaque' : ' · défense'}${site(i + 1)}${m.op ? ` · ${esc(m.op)}` : ''}${m.degats == null ? '' : ` · ${m.degats} dégâts`}${m.soins ? ` · ${m.soins} PV rendus` : ''}">
     <small>${i + 1}${m.attaque == null ? '' : m.attaque ? ' · Att' : ' · Déf'}</small>${m.op ? icone(m.op) : '<span class="op"></span>'}<b>${pluriel(m.kills, 'kill')}</b><small>${m.mort ? 'mort' : 'en vie'}</small></div>`).join('');
   const camp = (nom, avec) => {
     const l = p.joueurs.filter((j) => j.avec === avec);

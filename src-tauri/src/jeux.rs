@@ -1431,6 +1431,7 @@ fn fiche_r6(manche: &crate::replays_r6::Manche, bilan: Option<&crate::degats_r6:
         "eux": bilan.map(|b| b.eux).or(eux),
         "gagnee": bilan.and_then(|b| b.gagnee),
         "attaque": bilan.and_then(|b| b.attaque),
+        "site": manche.mon_site(bilan.and_then(|b| b.attaque)),
         "joueurs": joueurs,
         "kills": kills,
         "touches": touches,

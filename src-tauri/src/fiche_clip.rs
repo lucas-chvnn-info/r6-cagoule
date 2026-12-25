@@ -234,7 +234,7 @@ pub fn resume(fiche: &Value, vue: Option<&Value>) -> Value {
         }
     }
     let tetes = kills.iter().filter(|k| k["headshot"] == true).count();
-    json!({ "gagnee": fiche["gagnee"], "nous": fiche["nous"], "eux": fiche["eux"], "kills": kills.len(), "tetes": tetes, "armes": armes, "loin": loin, "clutch": clutch, "ouverture": ouverture })
+    json!({ "gagnee": fiche["gagnee"], "nous": fiche["nous"], "eux": fiche["eux"], "kills": kills.len(), "tetes": tetes, "armes": armes, "loin": loin, "clutch": clutch, "ouverture": ouverture, "site": fiche["site"] })
 }
 
 #[cfg(test)]

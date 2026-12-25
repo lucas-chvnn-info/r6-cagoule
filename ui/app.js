@@ -4,7 +4,7 @@ import { bilan, derniereSession, lundi, semaine, progresRang } from './accueil.j
 import { conseils } from './coach.js';
 import { fondMap, planDe } from './maps.js';
 import { ouvrirRounds } from './video-rounds.js';
-import { clipsDe, contreOperateurs, estMvp, filtrerParties, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series, parSite } from './tracker.js';
+import { clipsDe, contreOperateurs, estMvp, filtrerParties, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series, parSite, nomSite } from './tracker.js';
 import { MODES, sonScore } from './tableau-calculs.js';
 import { equipeHtml, placeEquipe } from './equipe.js';
 import { choisir, nomSaison, profilHtml, saisonEnCours, saisonsDe, saisonsHtml } from './profil.js';
@@ -1432,7 +1432,7 @@ function ficheR6(f) {
   const tete = `<div class="fr-tete">
     <div class="fr-moi">${op(moi)}</div>
     <div><strong>${esc(f.map || 'Rainbow Six')}</strong>
-      <small class="discret">Manche ${f.manche || '?'}${f.attaque === true ? ' · Attaque' : f.attaque === false ? ' · Défense' : ''}${joueur(moi).operateur ? ` · ${esc(joueur(moi).operateur)}` : ''}</small></div>
+      <small class="discret">Manche ${f.manche || '?'}${f.attaque === true ? ' · Attaque' : f.attaque === false ? ' · Défense' : ''}${joueur(moi).operateur ? ` · ${esc(joueur(moi).operateur)}` : ''}${f.site ? `<br>${esc(nomSite(f.site).nom)}` : ''}</small></div>
     <div class="fr-resultat">${score}${resultat}</div></div>`;
   // Kill feed : les kills du clip en premier plan, ceux hors du clip estompés ; clic = aller au moment
   const reste = situations(f.joueurs, f.kills, moi);
@@ -2340,6 +2340,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.112.1': [
+    { icone: 'recherche', titre: 'Le site dans tes clips', texte: 'La fiche des nouveaux clips dit quel site était joué, et la recherche le connaît : tape « kitchen » ou « archives ».' },
+  ],
   '1.112.0': [
     { icone: 'cube', titre: 'Tes résultats par site', texte: 'Dans le Tracker, chaque map montre tes manches gagnées et perdues site par site. En jeu, le scoreboard te propose le meilleur site à défendre.' },
   ],
