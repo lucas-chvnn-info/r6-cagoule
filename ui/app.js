@@ -423,7 +423,6 @@ $('#ac-session').addEventListener('click', (e) => {
 });
 listen('jeu', (e) => {
   accueil.jeu = e.payload || null;
-  if (!accueil.jeu) verifierPleinEcran();
   if ($('#page-accueil').classList.contains('actif')) chargerTableau();
 });
 
@@ -532,32 +531,11 @@ function afficherConflit() {
   $('#alertes').innerHTML = etat.conflit
     ? `<div class="carte banniere"><p><strong>R6 Cagoule est en pause.</strong> FPS Cagoule ${esc(etat.conflit.version || '')} enregistre encore tes parties : mets-le à jour, ou ferme-le.</p></div>`
     : rappelCle(accueil.cle) ? `<div class="carte banniere"><p>${rappelCle(accueil.cle)}</p></div>`
-      : accueil.pleinEcran ? `<div class="carte banniere" title="« Désactiver les optimisations plein écran » est activé (dans FPS Cagoule ou dans Windows) : une fenêtre par-dessus un jeu y coupe l'image. Le corriger ne change rien dans R6, qui reste en plein écran."><p><strong>L'image de R6 se coupe avec le tableau ?</strong> Un réglage de Windows peut en être la cause.</p><div class="boutons"><button class="petit principal" id="btn-plein-ecran">Corriger</button><button class="petit" id="btn-plein-ecran-garder">Garder</button></div></div>` : '';
+      : '';
   if (reglages) afficherEnregistreur();
 }
 listen('conflit', (e) => {
   etat.conflit = e.payload || null;
-  afficherConflit();
-});
-
-// Optimisations du plein écran de Windows coupées : aucune fenêtre ne passe devant R6 sans couper l'image
-async function verifierPleinEcran() {
-  const suivi = reglages?.tableau_r6 || reglages?.degats_fin_manche;
-  accueil.pleinEcran = !!suivi && !lireLocal('pleinEcranGarde') && await invoke('plein_ecran_coupe').catch(() => false);
-  afficherConflit();
-}
-$('#alertes').addEventListener('click', async (e) => {
-  if (e.target.id === 'btn-plein-ecran-garder') memoriserLocal('pleinEcranGarde', true);
-  else if (e.target.id !== 'btn-plein-ecran') return;
-  else {
-    try {
-      await invoke('plein_ecran_corriger');
-      toast(accueil.jeu ? 'Corrigé. Relance R6 pour que ça compte.' : 'Corrigé. R6 reste en plein écran.', 5000);
-    } catch (err) {
-      return toast(String(err), 8000);
-    }
-  }
-  accueil.pleinEcran = false;
   afficherConflit();
 });
 
@@ -2315,7 +2293,6 @@ async function init() {
     afficherConflit();
     chargerTableau();
     setTimeout(verifierCle, 5000);
-    setTimeout(verifierPleinEcran, 1500);
     invoke('demarrage_auto_get').then((v) => ($('#demarrage-auto').checked = v)).catch(() => {});
   } finally {
     // L'intro reste au moins 2 s, le temps de son animation (un clic la passe)
@@ -2364,8 +2341,11 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.120.0': [
+    { icone: 'courbe', titre: 'Le tableau s\'affiche vraiment par-dessus R6', texte: 'En plein écran, l\'image ne se coupe plus quand il s\'ouvre. Rien à régler, ni dans R6 ni dans Windows.' },
+    { icone: 'recherche', titre: 'En plein écran, il se parcourt au clavier', texte: '↑ ↓ et Entrée pour voir un joueur. La souris reste au jeu : la lui prendre couperait l\'image.' },
+  ],
   '1.119.0': [
-    { icone: 'recherche', titre: 'L\'image de R6 se coupe ? Un bouton pour ça', texte: 'Si un réglage de Windows empêche le tableau de s\'afficher par-dessus le jeu, l\'accueil le dit et le corrige. R6 reste en plein écran.' },
     { icone: 'courbe', titre: 'Le jeu garde la main', texte: 'Le tableau ne peut plus prendre la place de R6 en s\'ouvrant.' },
   ],
   '1.118.2': [

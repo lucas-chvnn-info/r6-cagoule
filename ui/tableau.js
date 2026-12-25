@@ -108,9 +108,9 @@ async function chargerSuivi(b, pseudo) {
   }
 }
 let recu = null, souris = false;
-// R6 en plein écran exclusif : l'image du jeu se coupe quand le tableau s'ouvre
+// R6 en plein écran exclusif : lui prendre la souris couperait son image, le tableau se parcourt au clavier
 let exclusif = false;
-const aideSouris = () => (exclusif ? 'L\'image se coupe ? Regarde l\'accueil de R6 Cagoule' : souris ? 'Clic molette : retour au jeu' : 'Clic molette : souris');
+const aideSouris = () => (exclusif ? '↑ ↓ Entrée : voir un joueur' : souris ? 'Clic molette : retour au jeu' : 'Clic molette : souris');
 const redessiner = () => { if (recu) rendre(recu); };
 function changerVue(v) {
   if (v === vue) return;

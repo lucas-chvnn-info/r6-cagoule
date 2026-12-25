@@ -125,10 +125,6 @@ const DEGATS_GARDEE: std::time::Duration = std::time::Duration::from_secs(25);
 /// Dégâts de la manche, à gauche au milieu de l'écran pendant 20 s. Jamais activée, même quand on clique
 /// sur ses boutons (le jeu garde le clavier et ne se réduit pas).
 pub fn ouvrir_degats(app: &AppHandle) {
-    // Elle s'ouvre toute seule : jamais au prix d'une image coupée en pleine partie
-    if crate::plein_ecran::exclusif() {
-        return;
-    }
     // Déjà ouverte : elle se met à jour seule (signal « degats » envoyé avec le nouveau bilan)
     if app.get_webview_window("degats").is_none() {
         let app2 = app.clone();
@@ -157,7 +153,8 @@ pub fn ouvrir_degats(app: &AppHandle) {
                 .visible(false)
                 .build();
             if let Ok(f) = f {
-                afficher_sans_activer(&f);
+                // Ses boutons ne servent que si le jeu ne tient pas tout l'écran
+                afficher_sans_activer(&f, crate::plein_ecran::occupe());
             }
         });
     }
@@ -183,15 +180,29 @@ fn fermer_degats_dans(app: &AppHandle, duree: std::time::Duration) {
     });
 }
 
-/// Affiche une fenêtre sans l'activer (WS_EX_NOACTIVATE + SW_SHOWNOACTIVATE)
-fn afficher_sans_activer(f: &tauri::WebviewWindow) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetWindowLongPtrW, ShowWindow, GWL_EXSTYLE, SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW};
+/// Laisse passer la souris au travers de la fenêtre, ou la rend cliquable.
+/// C'est aussi ce qui garde l'image du jeu : Windows sort un jeu du plein écran dès qu'une fenêtre qui prend la souris
+/// passe devant lui, mais pas pour une fenêtre qu'elle traverse (mesuré sur Windows avec un jeu d'essai DirectX 12).
+/// Styles posés d'un coup, sans `set_ignore_cursor_events` qui réécrit les autres.
+fn traverser(h: windows_sys::Win32::Foundation::HWND, oui: bool) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    unsafe {
+        let ex = GetWindowLongPtrW(h, GWL_EXSTYLE) | (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED) as isize;
+        let t = WS_EX_TRANSPARENT as isize;
+        SetWindowLongPtrW(h, GWL_EXSTYLE, if oui { ex | t } else { ex & !t });
+        SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
+    }
+}
+
+/// Affiche une fenêtre par-dessus tout sans l'activer
+fn afficher_sans_activer(f: &tauri::WebviewWindow, traverse: bool) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
     let Ok(h) = f.hwnd() else { return };
     let h = h.0 as windows_sys::Win32::Foundation::HWND;
+    traverser(h, traverse);
     unsafe {
-        let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
-        SetWindowLongPtrW(h, GWL_EXSTYLE, ex | (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as isize);
         ShowWindow(h, SW_SHOWNOACTIVATE);
+        SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
 }
 
@@ -226,12 +237,13 @@ fn surveiller_devant(app: &AppHandle) {
     }
     let (app, exclusif) = (app.clone(), EXCLUSIF.load(Ordering::SeqCst));
     let _ = std::thread::Builder::new().name("jeu-devant".into()).spawn(move || {
-        let mut perdu = false;
+        let (mut perdu, mut coupee) = (false, false);
         for _ in 0..20 {
             std::thread::sleep(std::time::Duration::from_millis(50));
             if DEMANDEE.load(Ordering::SeqCst) {
                 return;
             }
+            coupee |= exclusif && !crate::plein_ecran::exclusif();
             if premier_plan() == std::process::id() {
                 perdu = true;
                 unsafe { SetForegroundWindow(jeu as windows_sys::Win32::Foundation::HWND) };
@@ -239,7 +251,12 @@ fn surveiller_devant(app: &AppHandle) {
         }
         if NOTE.swap(pid, Ordering::SeqCst) != pid {
             let etat = app.state::<std::sync::Arc<crate::jeux::Etat>>();
-            crate::clips::noter(&etat.stock, &format!("Tableau ouvert : plein écran exclusif {}, le jeu {}", if exclusif { "oui (l'image peut se couper)" } else { "non" }, if perdu { "a perdu la main (rendue)" } else if premier_plan() == pid { "est resté devant" } else { "n'est plus devant" }));
+            let garde = match (exclusif, coupee) {
+                (false, _) => "non",
+                (true, false) => "gardé",
+                (true, true) => "perdu (l'image s'est coupée)",
+            };
+            crate::clips::noter(&etat.stock, &format!("Tableau ouvert : plein écran exclusif {garde}, le jeu {}", if perdu { "a perdu la main (rendue)" } else if premier_plan() == pid { "est resté devant" } else { "n'est plus devant" }));
         }
     });
 }
@@ -260,6 +277,7 @@ pub fn prendre_souris(app: &AppHandle) -> bool {
     let Some(h) = app.get_webview_window("tableau").and_then(|f| f.hwnd().ok()) else { return false };
     let h = h.0 as windows_sys::Win32::Foundation::HWND;
     DEMANDEE.store(true, Ordering::SeqCst);
+    traverser(h, false);
     let devant = unsafe {
         let jeu = GetForegroundWindow();
         SetForegroundWindow(h);
@@ -282,6 +300,9 @@ pub fn prendre_souris(app: &AppHandle) -> bool {
         }
         devant
     };
+    if !devant {
+        traverser(h, true);
+    }
     let _ = app.emit_to("tableau", "tableau_souris", souris_prise());
     devant
 }
@@ -292,6 +313,9 @@ pub fn rendre_souris(app: &AppHandle, devant: bool) {
     let jeu = JEU.swap(0, Ordering::SeqCst);
     if jeu == 0 {
         return;
+    }
+    if let Some(h) = app.get_webview_window("tableau").and_then(|f| f.hwnd().ok()) {
+        traverser(h.0 as windows_sys::Win32::Foundation::HWND, true);
     }
     if devant {
         unsafe { windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow(jeu as windows_sys::Win32::Foundation::HWND) };
@@ -338,7 +362,7 @@ pub fn montrer_tableau(app: &AppHandle, vue: &'static str) {
     if let Some(f) = app.get_webview_window("tableau") {
         use tauri::Emitter;
         let _ = app.emit_to("tableau", "tableau_vue", vue);
-        let _ = app.run_on_main_thread(move || afficher_sans_activer(&f));
+        let _ = app.run_on_main_thread(move || afficher_sans_activer(&f, !souris_prise()));
         return;
     }
     let app2 = app.clone();
@@ -371,7 +395,7 @@ pub fn montrer_tableau(app: &AppHandle, vue: &'static str) {
             .build();
         // Touche déjà relâchée pendant l'ouverture : la fenêtre reste cachée, prête pour la prochaine fois
         if let Some(f) = f.ok().filter(|_| VISIBLE.load(Ordering::SeqCst)) {
-            afficher_sans_activer(&f);
+            afficher_sans_activer(&f, true);
         }
     });
 }

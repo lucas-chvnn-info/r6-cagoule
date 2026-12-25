@@ -616,22 +616,8 @@ struct DegatsPartie {
     ubisoft_connecte: bool,
     /// Tableau vide : pourquoi, si ce n'est pas seulement la première manche qui se joue
     attente: Option<&'static str>,
-    /// Le jeu possède l'écran : le tableau coupe son image, le dire dans la fenêtre
+    /// Le jeu possède l'écran : le tableau ne peut pas lui prendre la souris
     exclusif: bool,
-}
-
-/// Windows laisse R6 posséder l'écran : le tableau en jeu y coupe l'image
-#[tauri::command(async)]
-fn plein_ecran_coupe() -> bool {
-    plein_ecran::coupees()
-}
-
-/// Remet le réglage de Windows (pris en compte au prochain lancement du jeu)
-#[tauri::command(async)]
-fn plein_ecran_corriger(app: AppHandle) -> Res<()> {
-    let avant = plein_ecran::remettre()?;
-    clips::noter(&etat(&app).stock, &format!("Optimisations du plein écran de Windows remises (avant : {avant})"));
-    Ok(())
 }
 
 /// La fenêtre des dégâts reste ouverte plus longtemps (clic sur une de ses pages)
@@ -1130,8 +1116,6 @@ fn main() {
             sauvegarde_envoyer,
             sauvegarde_lire,
             r6_duos,
-            plein_ecran_coupe,
-            plein_ecran_corriger,
             r6_stats,
             r6_saisons,
             r6_chercher,
