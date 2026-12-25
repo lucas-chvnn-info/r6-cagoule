@@ -147,6 +147,7 @@
           </div>
         </div>
         <div data-tk-panneau="operateurs">
+          <div id="r6-agents-saison" class="carte" hidden></div>
           <div id="r6-operateurs" class="tk-double" hidden><div id="tk-ops" class="carte tk-ops"></div><div id="tk-fiche-op" class="carte tk-fiche" aria-live="polite"></div></div>
           <div id="r6-contre" class="carte" hidden></div>
         </div>
@@ -257,6 +258,9 @@
             <button id="btn-clips-changer" class="petit">Changer</button>
             <button id="btn-clips-defaut" class="petit discret-btn" hidden>Remettre Vidéos</button>
           </div>
+          <div class="clips-ligne" id="clips-copies" hidden><span class="etiquette-option" title="Tes favoris et tes derniers clips, copiés aussi sur ce PC pour se lancer tout de suite. Les originaux restent sur le serveur.">Copies sur ce PC</span><div class="choix-duree" id="clips-copies-go" aria-label="Place pour les copies des clips">
+              <button data-go="0">Aucune</button><button data-go="5">5 Go</button><button data-go="10">10 Go</button><button data-go="20">20 Go</button><button data-go="50">50 Go</button>
+            </div><small id="clips-copies-place" class="discret"></small></div>
           <div id="clips-locaux" class="clips-dossier clips-locaux" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
             <span id="clips-locaux-texte" class="chemin-dossier"></span>

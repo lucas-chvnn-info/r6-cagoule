@@ -1417,3 +1417,11 @@ button.r6-saison { cursor: pointer; } button.r6-saison:hover:not(:disabled) { ba
 .tk-choix span { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 6px 10px; border-radius: 8px; background: var(--fond); border: 1px solid transparent; } .tk-choix span strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; } .tk-choix span small { grid-column: 1 / -1; color: var(--discret); font-size: 11.5px; }
 .tk-choix .mieux { border-color: var(--accent); } .tk-choix .mieux b { color: var(--accent); }
 .tk-choix em { font-style: normal; font-weight: 400; font-size: 11.5px; color: var(--discret); }
+
+/* Tes agents de la saison */
+.as-camps { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 32px; }
+.as-ligne { display: grid; grid-template-columns: 32px minmax(0, 1fr) 72px 60px 44px 44px; align-items: center; gap: 10px; padding: 5px 0; border-top: 1px solid var(--bordure); font-variant-numeric: tabular-nums; }
+.as-ligne.entete { border: 0; color: var(--discret); font-size: 12px; } .as-ligne > span:nth-child(n+3) { text-align: right; } .as-ligne.peu > span { opacity: .55; }
+.as-ligne .op { width: 30px; height: 30px; border-radius: 8px; } .as-nom { display: flex; align-items: center; gap: 8px; min-width: 0; } .as-ligne .tk-manches { justify-content: flex-end; }
+.as-nom em { padding: 1px 7px; border-radius: 6px; background: var(--fond); font-size: 11px; font-style: normal; font-weight: 600; white-space: nowrap; } .as-nom em.plus { color: var(--vert); } .as-nom em.moins { color: var(--rouge); }
+@media (max-width: 1100px) { .as-camps { grid-template-columns: minmax(0, 1fr); } }

@@ -8,6 +8,7 @@ mod bibliotheques;
 mod chrono_video;
 mod clips;
 mod config;
+mod copies;
 mod degats_r6;
 mod demarrage;
 mod diagnostic;
@@ -227,6 +228,39 @@ fn r6_agents(app: AppHandle, joueurs: Vec<(String, String)>) -> Res<std::collect
     ubisoft::agents_joueurs(&base, &joueurs)
 }
 
+/// Tous les agents d'un joueur cette saison (page Agents du tracker) ; null si on ne peut pas les avoir
+#[tauri::command(async)]
+fn r6_agents_saison(app: AppHandle, profil: String, pseudo: String) -> Res<serde_json::Value> {
+    let r = etat(&app).stock.donnees.lock().unwrap().reglages.clone();
+    if !r.tracker_r6 {
+        return Err("Le tracker est désactivé.".into());
+    }
+    ubisoft::agents_saison(&r.tracker_serveur, &profil, &pseudo)
+}
+
+/// Clé du service de stats : { expire, refusee } si un de tes comptes en est le propriétaire, sinon rien
+#[tauri::command(async)]
+fn r6_cle(app: AppHandle) -> Option<serde_json::Value> {
+    let e = etat(&app);
+    let r = e.stock.donnees.lock().unwrap().reglages.clone();
+    let comptes = e.rencontres.lock().unwrap().comptes();
+    if !r.tracker_r6 {
+        return None;
+    }
+    comptes.iter().take(4).filter_map(|c| ubisoft::etat_cle(&r.tracker_serveur, &c.profil)).next()
+}
+
+/// Copie du clip sur ce PC, si elle est là et à jour : le lecteur la prend à la place du fichier du serveur
+#[tauri::command]
+fn clips_lecture(app: AppHandle, chemin: String, octets: u64, date: u64) -> Option<String> {
+    copies::lecture(&etat(&app).stock, &chemin, octets, date)
+}
+
+#[tauri::command]
+fn clips_copies_revoir() {
+    jeux::revoir_copies();
+}
+
 #[derive(Serialize)]
 struct EtatClips {
     installe: bool,
@@ -235,6 +269,9 @@ struct EtatClips {
     accessible: bool,
     /// Dossier choisi par l'utilisateur (sinon Vidéos\FPS Cagoule)
     personnalise: bool,
+    /// Dossier sur un serveur : des copies sur ce PC accélèrent la lecture ; place qu'elles prennent (octets)
+    distant: bool,
+    copies: u64,
     /// Une partie est enregistrée en ce moment
     enregistrement: bool,
     /// Partie en cours mais enregistrement impossible : pourquoi
@@ -257,6 +294,8 @@ fn clips_etat(app: AppHandle) -> EtatClips {
         installe: clips::installe(&e.stock),
         accessible: clips::accessible(&dossier),
         personnalise: dossier != clips::dossier_defaut(),
+        distant: copies::distant(&dossier),
+        copies: copies::place(&e.stock),
         dossier: dossier.to_string_lossy().into(),
         enregistrement,
         probleme,
@@ -273,6 +312,8 @@ fn autoriser_dossiers_clips(app: &AppHandle) {
     }
     let _ = std::fs::create_dir_all(rounds::racine(&e.stock));
     let _ = app.asset_protocol_scope().allow_directory(rounds::racine(&e.stock), true);
+    let _ = std::fs::create_dir_all(copies::dossier(&e.stock));
+    let _ = app.asset_protocol_scope().allow_directory(copies::dossier(&e.stock), false);
     // Miniatures de la galerie, lues comme des images
     let _ = app.asset_protocol_scope().allow_directory(clips::miniatures(&e.stock), false);
 }
@@ -837,6 +878,7 @@ fn clips_favori(app: AppHandle, chemin: String, favori: bool) -> Res<()> {
     // Validé, mais rangé sous le chemin de la liste (celui que la galerie compare)
     clips::clip_valide(&e.stock, &chemin)?;
     clips::marquer_favori(&e.stock, std::path::Path::new(&chemin), favori);
+    jeux::revoir_copies();
     Ok(())
 }
 
@@ -1061,6 +1103,8 @@ fn main() {
             tableau_vue,
             r6_saisons_joueurs,
             r6_agents,
+            r6_agents_saison,
+            r6_cle,
             clips_locaux,
             clips_envoyer_locaux,
             clips_liste,
@@ -1069,6 +1113,8 @@ fn main() {
             clips_resumes,
             clips_vue_r6,
             clips_favori,
+            clips_lecture,
+            clips_copies_revoir,
             clips_decaler,
             clips_supprimer,
             conso,

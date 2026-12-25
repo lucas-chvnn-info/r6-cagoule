@@ -71,7 +71,7 @@ export function tableOperateurs(ops, tri, choisi, camp, camps) {
   const l = ops.filter((o) => !camp || camps[camp].has(o.nom)).sort((a, b) => TRIS[tri](b) - TRIS[tri](a)), max = Math.max(1, ...ops.map((o) => o.jouees));
   const tete = (cle, nom) => `<button data-tri="${cle}" class="${tri === cle ? 'actif' : ''}" aria-pressed="${tri === cle}">${nom}</button>`;
   const choix = [['', 'Tous'], ['attaque', 'Attaque'], ['defense', 'Défense']].map(([c, nom]) => `<button data-camp-op="${c}" class="${c === camp ? 'actif' : ''}" aria-pressed="${c === camp}">${nom}</button>`).join('');
-  return `<div class="choix-duree tk-camp-op" aria-label="Camp">${choix}</div><div class="tk-op entete"><span></span><span>Opérateur</span>${tete('manches', 'Manches')}${tete('victoires', 'Gagnées')}${tete('kd', 'KD')}</div>
+  return `<h2 title="Les parties jouées avec l'app ouverte">D'après tes replays</h2><div class="choix-duree tk-camp-op" aria-label="Camp">${choix}</div><div class="tk-op entete"><span></span><span>Opérateur</span>${tete('manches', 'Manches')}${tete('victoires', 'Gagnées')}${tete('kd', 'KD')}</div>
     ${l.map((o) => `<button class="tk-op${o.nom === choisi ? ' actif' : ''}" data-fiche-op="${esc(o.nom)}" aria-pressed="${o.nom === choisi}">${icone(o.nom)}<strong>${esc(o.nom)}</strong>
       <span class="tk-manches"><i style="width:${(60 * o.jouees) / max}%"></i>${o.jouees}</span><span>${pourcent(o.gagnees, o.connues)}</span><span>${kd(o)}</span></button>`).join('')}`;
 }

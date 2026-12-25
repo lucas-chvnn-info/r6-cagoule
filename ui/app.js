@@ -17,6 +17,7 @@ import { NIVEAUX, calculer, comparer, resumerR6 } from './trophees.js';
 import { creerTrophees3d } from './trophees3d.js';
 import { detailKill, exploit } from './exploit.js';
 import { mesArmes, armesParAgent, conseilArmes, visee, conseilVisee, impact, conseilImpact, conseilTemps, conseilDuels, duels, parTemps } from './impact.js';
+import { agentsSaisonHtml, rappelCle } from './agents-saison.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -516,13 +517,19 @@ $('#tb-clips-tout').addEventListener('click', () => allerA('clips'));
 function afficherConflit() {
   $('#alertes').innerHTML = etat.conflit
     ? `<div class="carte banniere"><p><strong>R6 Cagoule est en pause.</strong> FPS Cagoule ${esc(etat.conflit.version || '')} enregistre encore tes parties : mets-le à jour, ou ferme-le.</p></div>`
-    : '';
+    : rappelCle(accueil.cle) && `<div class="carte banniere"><p>${rappelCle(accueil.cle)}</p></div>`;
   if (reglages) afficherEnregistreur();
 }
 listen('conflit', (e) => {
   etat.conflit = e.payload || null;
   afficherConflit();
 });
+
+// La clé du service de stats se renouvelle à la main : rappel, chez son propriétaire seulement
+async function verifierCle() {
+  accueil.cle = await invoke('r6_cle').catch(() => null);
+  if (rappelCle(accueil.cle)) afficherConflit();
+}
 
 /** Premier lancement après FPS Cagoule : ce qui a été copié */
 function montrerReprise() {
@@ -724,6 +731,9 @@ function afficherReglagesClips() {
     $('#clips-dossier-chemin').title = clipsEtat.dossier;
     $('#clips-dossier-chemin').classList.toggle('injoignable', !clipsEtat.accessible);
     $('#btn-clips-defaut').hidden = !clipsEtat.personnalise;
+    $('#clips-copies').hidden = !clipsEtat.distant;
+    document.querySelectorAll('#clips-copies-go button').forEach((b) => b.classList.toggle('actif', Number(b.dataset.go) === reglages.clips_copies_go));
+    $('#clips-copies-place').textContent = clipsEtat.copies ? `${(clipsEtat.copies / Go).toFixed(1).replace('.', ',')} Go utilisés` : '';
     if (!clipsEtat.accessible) $('#clips-dossier-chemin').title = 'Injoignable pour l\'instant : les clips iront dans Vidéos';
   }
 }
@@ -1163,6 +1173,15 @@ $('#rounds-go').addEventListener('click', (e) => {
   afficherClips();
 });
 
+$('#clips-copies-go').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-go]');
+  if (!b) return;
+  reglages.clips_copies_go = Number(b.dataset.go);
+  await sauverReglages();
+  invoke('clips_copies_revoir').catch(() => {});
+  afficherClips();
+});
+
 $('#clips-qualite').addEventListener('click', (e) => {
   const b = e.target.closest('[data-qualite]');
   if (!b) return;
@@ -1342,7 +1361,11 @@ function ouvrirEditeur(c) {
   $('#editeur-titre').textContent = c.nom;
   majPartageEditeur();
   $('#ed-progression').hidden = true;
-  video.src = window.__TAURI__.core.convertFileSrc(c.chemin);
+  video.removeAttribute('src');
+  // La copie de ce PC si elle est à jour (elle part tout de suite), sinon le fichier du serveur
+  invoke('clips_lecture', { chemin: c.chemin, octets: c.octets || 0, date: c.date || 0 }).catch(() => null).then((copie) => {
+    if (ed.clip === c) video.src = window.__TAURI__.core.convertFileSrc(typeof copie === 'string' ? copie : c.chemin);
+  });
   $('#editeur').hidden = false;
   dessinerEditeur();
   chargerSons(c);
@@ -2252,6 +2275,7 @@ async function init() {
     afficherReglages();
     afficherConflit();
     chargerTableau();
+    setTimeout(verifierCle, 5000);
     invoke('demarrage_auto_get').then((v) => ($('#demarrage-auto').checked = v)).catch(() => {});
   } finally {
     // L'intro reste au moins 2 s, le temps de son animation (un clic la passe)
@@ -2300,6 +2324,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.88.0': [
+    { icone: 'recherche', titre: 'Tes agents de la saison', texte: 'Tracker → Opérateurs : manches gagnées, KD et headshots avec chacun, sur toutes tes parties. Tu vois lequel te fait gagner et lequel te coûte cher.' },
+    { icone: 'jouer', titre: 'Clips du serveur plus rapides', texte: 'Tes favoris et tes derniers clips sont aussi gardés sur ton PC, dans la limite choisie dans les réglages des clips. Les copies se font hors des parties.' },
+  ],
   '1.87.0': [
     { icone: 'jouer', titre: 'Leurs agents préférés', texte: 'Dans le tracker en jeu, tout à droite : les 2 agents que chaque joueur joue le plus cette saison, en défense et en attaque. Nombre de manches et KD au survol.' },
   ],
@@ -2836,6 +2864,24 @@ function choisirOngletTracker(nom) {
   document.querySelectorAll('[data-tk-panneau]').forEach((p) => (p.hidden = moi ? p.dataset.tkPanneau !== nom : !['resume', 'parties'].includes(p.dataset.tkPanneau)));
   if (!moi || nom !== 'maps') fermerChaleur();
   else if (!chaleur.scene && !$('#r6-chaleur').hidden) dessinerChaleur();
+  verifierVide();
+  if (nom === 'operateurs') chargerAgentsSaison();
+}
+
+/** Tous tes agents de la saison, demandés seulement en ouvrant l'onglet (gardés une demi-heure) */
+const agentsSaison = new Map();
+async function chargerAgentsSaison() {
+  const c = r6.choisi, zone = $('#r6-agents-saison');
+  if (!c?.moi) { zone.hidden = true; return; }
+  let a = agentsSaison.get(c.profil);
+  if (!a || Date.now() - a.quand > 18e5) {
+    if (!a) zone.hidden = true;
+    const v = await invoke('r6_agents_saison', { profil: c.profil, pseudo: c.pseudo }).catch(() => null);
+    if (v?.tous) agentsSaison.set(c.profil, (a = { quand: Date.now(), ...v }));
+    if (r6.choisi !== c) return;
+  }
+  zone.innerHTML = a ? agentsSaisonHtml(a.tous, nomSaison(a.saison)) : '';
+  zone.hidden = !zone.innerHTML;
   verifierVide();
 }
 function verifierVide() {

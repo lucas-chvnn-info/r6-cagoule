@@ -41,6 +41,8 @@ pub struct Reglages {
     pub rounds_go: u32,
     /// Dossier des clips choisi (dossier réseau possible), sinon Vidéos\FPS Cagoule
     pub clips_dossier: Option<String>,
+    /// Copies des clips sur ce PC quand leur dossier est sur un serveur : place au plus (Go), 0 = aucune
+    pub clips_copies_go: u32,
     /// Qualité des clips : « standard », « haute » ou « ultra »
     pub clips_qualite: String,
     /// Images par seconde des clips : 60 ou 120
@@ -81,7 +83,7 @@ impl Default for Touche {
 
 impl Default for Reglages {
     fn default() -> Self {
-        Self { degats_fin_manche: false, tableau_r6: false, tableau_touche: Touche { modificateurs: 2, vk: 0x58, nom: "Ctrl + X".into() }, tracker_touche: Touche { modificateurs: 0, vk: 0x76, nom: "F7".into() }, ubisoft_pseudo: None, tracker_r6: false, tracker_serveur: "https://r6.lucas-chvnn.ch".into(), maj_auto: true, assistant_fait: false, clips: false, autres_jeux: false, clips_duree_s: 30, clips_touche: Touche::default(), clips_auto: true, clips_auto_kills: vec![2, 3, 4, 5], rounds_video: false, rounds_go: 20, clips_dossier: None, clips_qualite: "haute".into(), clips_ips: 60, partage_dossier: None, partage_url: None, partage_discord: None, discord_auto_kills: vec![], clips_sons: vec!["pc".into()], sauvegarde_code: None }
+        Self { degats_fin_manche: false, tableau_r6: false, tableau_touche: Touche { modificateurs: 2, vk: 0x58, nom: "Ctrl + X".into() }, tracker_touche: Touche { modificateurs: 0, vk: 0x76, nom: "F7".into() }, ubisoft_pseudo: None, tracker_r6: false, tracker_serveur: "https://r6.lucas-chvnn.ch".into(), maj_auto: true, assistant_fait: false, clips: false, autres_jeux: false, clips_duree_s: 30, clips_touche: Touche::default(), clips_auto: true, clips_auto_kills: vec![2, 3, 4, 5], rounds_video: false, rounds_go: 20, clips_dossier: None, clips_copies_go: 5, clips_qualite: "haute".into(), clips_ips: 60, partage_dossier: None, partage_url: None, partage_discord: None, discord_auto_kills: vec![], clips_sons: vec!["pc".into()], sauvegarde_code: None }
     }
 }
 

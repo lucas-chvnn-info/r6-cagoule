@@ -470,6 +470,19 @@ pub fn agents_joueurs(base: &str, joueurs: &[(String, String)]) -> Result<HashMa
     Ok(out)
 }
 
+/// Tous les agents d'un joueur cette saison : { saison, tous: [[nom, a|d, manches, gagnées, kd, % hs]] }, ou null
+pub fn agents_saison(base: &str, profil: &str, pseudo: &str) -> Result<Value, String> {
+    if profil.len() != 36 || pseudo.is_empty() {
+        return Ok(Value::Null);
+    }
+    serveur(base, &format!("/v1/agents-saison?joueurs={}:{}", encoder(&profil.to_lowercase()), encoder(pseudo)))
+}
+
+/// État de la clé du service, donné seulement à son propriétaire
+pub fn etat_cle(base: &str, profil: &str) -> Option<Value> {
+    serveur(base, &format!("/v1/cle?profil={}", encoder(profil))).ok().filter(|v| v["expire"].is_string())
+}
+
 /// Comptes Ubisoft (PC) dont le pseudo est exactement `pseudo` : (profil, pseudo)
 pub fn chercher(pseudo: &str) -> Result<Vec<(String, String)>, String> {
     let pseudo = pseudo.trim();

@@ -1293,7 +1293,7 @@ pub fn chemin_simple(p: &Path) -> String {
     }
 }
 
-fn cle_clip(clip: &Path, extension: &str) -> String {
+pub fn cle_clip(clip: &Path, extension: &str) -> String {
     // Nom stable par chemin de clip, quelle que soit sa forme
     let mut h: u64 = 1469598103934665603;
     for b in chemin_simple(clip).to_lowercase().bytes() {
@@ -1690,6 +1690,21 @@ fn videos(racine: &Path) -> Vec<(PathBuf, String)> {
     videos_infos(racine).into_iter().map(|(p, jeu, _)| (p, jeu)).collect()
 }
 
+/// Un clip du dossier, vu par les copies locales
+pub struct ClipCopie {
+    pub chemin: PathBuf,
+    pub octets: u64,
+    pub date: SystemTime,
+    pub favori: bool,
+}
+
+/// Clips d'un dossier, avec ce qu'il faut pour choisir lesquels copier sur le PC
+pub fn pour_copies(stock: &Stockage, racine: &Path) -> Vec<ClipCopie> {
+    let aimes = favoris(stock);
+    let l = videos_infos(racine).into_iter().filter_map(|(p, _, m)| m.map(|m| (p, m)));
+    l.map(|(p, m)| ClipCopie { octets: m.len(), date: m.modified().unwrap_or(UNIX_EPOCH), favori: aimes.contains(&cle_favori(&p)), chemin: p }).collect()
+}
+
 /// Comme `videos`, avec la date et la taille : Windows les donne avec la liste du dossier. Les redemander fichier par
 /// fichier coûte plusieurs allers-retours par clip quand le dossier est sur un serveur.
 fn videos_infos(racine: &Path) -> Vec<(PathBuf, String, Option<fs::Metadata>)> {
@@ -1804,6 +1819,7 @@ pub fn supprimer(stock: &Stockage, chemin: &str) -> Result<(), String> {
     let _ = fs::remove_file(fichier_resume_r6(stock, Path::new(chemin)));
     let _ = fs::remove_file(marqueurs_voisins(&p));
     marquer_favori(stock, Path::new(chemin), false);
+    crate::copies::oublier(stock, Path::new(chemin));
     fs::remove_file(p).map_err(|e| e.to_string())
 }
 

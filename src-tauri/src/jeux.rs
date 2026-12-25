@@ -356,6 +356,38 @@ fn envoyer_clips_en_attente(app: &AppHandle, etat: &Etat) {
     });
 }
 
+static COPIES_VUES: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Limite changée ou favori ajouté : les copies sont revues au prochain passage
+pub fn revoir_copies() {
+    *COPIES_VUES.lock().unwrap() = None;
+}
+
+/// Hors des parties, tous les quarts d'heure : copies des clips du serveur sur ce PC, arrêtées dès qu'un jeu démarre
+fn copier_clips(app: &AppHandle) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static EN_COURS: AtomicBool = AtomicBool::new(false);
+    static LANCEE: Mutex<Option<Instant>> = Mutex::new(None);
+    // Pas pendant la première minute : le PC démarre peut-être
+    if LANCEE.lock().unwrap().get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(60) || EN_COURS.load(Ordering::SeqCst) {
+        return;
+    }
+    {
+        let mut d = COPIES_VUES.lock().unwrap();
+        if d.is_some_and(|t| t.elapsed() < Duration::from_secs(900)) {
+            return;
+        }
+        *d = Some(Instant::now());
+    }
+    EN_COURS.store(true, Ordering::SeqCst);
+    let app = app.clone();
+    thread::spawn(move || {
+        let etat = app.state::<Arc<Etat>>();
+        crate::copies::synchroniser(&etat.stock, &|| etat.session.lock().unwrap().is_none());
+        EN_COURS.store(false, Ordering::SeqCst);
+    });
+}
+
 /// Renvoie vrai si un jeu est en cours.
 fn verifier(app: &AppHandle) -> bool {
     let etat = app.state::<Arc<Etat>>();
@@ -379,6 +411,7 @@ fn verifier(app: &AppHandle) -> bool {
         }
         None => {
             envoyer_clips_en_attente(app, &etat);
+            copier_clips(app);
             // L'ancien FPS Cagoule s'occupe déjà de la partie : on ne fait rien en double
             if etat.conflit.lock().unwrap().is_some() {
                 return false;
