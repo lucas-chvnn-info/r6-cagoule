@@ -108,7 +108,9 @@ async function chargerSuivi(b, pseudo) {
   }
 }
 let recu = null, souris = false;
-const aideSouris = () => (souris ? 'Clic molette : retour au jeu' : 'Clic molette : souris');
+// R6 en plein écran exclusif : l'image du jeu se coupe quand le tableau s'ouvre
+let exclusif = false;
+const aideSouris = () => (exclusif ? 'L\'image se coupe ? Passe R6 en « sans bordure »' : souris ? 'Clic molette : retour au jeu' : 'Clic molette : souris');
 const redessiner = () => { if (recu) rendre(recu); };
 function changerVue(v) {
   if (v === vue) return;
@@ -438,6 +440,7 @@ async function afficher() {
   const cle = empreinte([r, histo.cle, retenu.points, mesSites.liste, mesSites.exclus, mesSites.probable]);
   if (cle === dernier) return;
   dernier = cle;
+  exclusif = !!r.exclusif;
   // Une erreur d'affichage se voit, au lieu de laisser le texte du début toute la partie
   try {
     rendre(recu = { manches: r.manches || [], rencontres: r.rencontres || {}, ubisoft: r.ubisoft || {}, ubisoft_connecte: !!r.ubisoft_connecte, lobby: r.lobby || null, attente: r.attente || null });

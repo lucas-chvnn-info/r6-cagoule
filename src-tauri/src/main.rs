@@ -27,6 +27,7 @@ mod lieux_r6;
 mod maj;
 mod partage;
 mod pont;
+mod plein_ecran;
 mod pont_deck;
 mod ps;
 mod raccourci;
@@ -377,7 +378,7 @@ fn degats_manches(app: AppHandle) -> DegatsPartie {
         }
     }
     let attente = if manches.is_empty() && lobby.is_none() { jeux::attente_replays(&e) } else { None };
-    DegatsPartie { manches, lobby, rencontres, ubisoft, ubisoft_connecte, attente }
+    DegatsPartie { manches, lobby, rencontres, ubisoft, ubisoft_connecte, attente, exclusif: fenetres::ouvert_en_exclusif() }
 }
 
 /// Page Rainbow Six : tes comptes (d'après tes replays)
@@ -615,6 +616,29 @@ struct DegatsPartie {
     ubisoft_connecte: bool,
     /// Tableau vide : pourquoi, si ce n'est pas seulement la première manche qui se joue
     attente: Option<&'static str>,
+    /// Le jeu possède l'écran : le tableau coupe son image, le dire dans la fenêtre
+    exclusif: bool,
+}
+
+fn r6_regler_affichage() -> Res<()> {
+    let documents = dossiers::dossier_connu(&windows_sys::Win32::UI::Shell::FOLDERID_Documents).ok_or("Dossier Documents introuvable.")?;
+    plein_ecran::regler(&documents)
+}
+
+/// R6 est réglé en plein écran exclusif (le tableau en jeu y coupe l'image)
+#[tauri::command(async)]
+fn r6_plein_ecran() -> bool {
+    dossiers::dossier_connu(&windows_sys::Win32::UI::Shell::FOLDERID_Documents).is_some_and(|d| plein_ecran::en_plein_ecran(&d))
+}
+
+/// Passe R6 en « sans bordure ». Faux : le jeu est ouvert, ce sera fait à sa fermeture
+#[tauri::command(async)]
+fn r6_sans_bordure(app: AppHandle) -> Res<bool> {
+    if etat(&app).session.lock().unwrap().as_ref().is_some_and(|s| config::est_exe_r6(&s.exe)) {
+        plein_ecran::demander();
+        return Ok(false);
+    }
+    r6_regler_affichage().map(|_| true)
 }
 
 /// La fenêtre des dégâts reste ouverte plus longtemps (clic sur une de ses pages)
@@ -1113,6 +1137,8 @@ fn main() {
             sauvegarde_envoyer,
             sauvegarde_lire,
             r6_duos,
+            r6_plein_ecran,
+            r6_sans_bordure,
             r6_stats,
             r6_saisons,
             r6_chercher,

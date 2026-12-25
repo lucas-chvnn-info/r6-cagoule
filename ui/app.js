@@ -423,6 +423,8 @@ $('#ac-session').addEventListener('click', (e) => {
 });
 listen('jeu', (e) => {
   accueil.jeu = e.payload || null;
+  // Le jeu vient de se fermer : son réglage peut être en train de changer
+  if (!accueil.jeu) setTimeout(verifierPleinEcran, 2000);
   if ($('#page-accueil').classList.contains('actif')) chargerTableau();
 });
 
@@ -530,11 +532,33 @@ $('#tb-clips-tout').addEventListener('click', () => allerA('clips'));
 function afficherConflit() {
   $('#alertes').innerHTML = etat.conflit
     ? `<div class="carte banniere"><p><strong>R6 Cagoule est en pause.</strong> FPS Cagoule ${esc(etat.conflit.version || '')} enregistre encore tes parties : mets-le à jour, ou ferme-le.</p></div>`
-    : rappelCle(accueil.cle) && `<div class="carte banniere"><p>${rappelCle(accueil.cle)}</p></div>`;
+    : rappelCle(accueil.cle) ? `<div class="carte banniere"><p>${rappelCle(accueil.cle)}</p></div>`
+      : accueil.pleinEcran ? `<div class="carte banniere" title="En plein écran, R6 possède l'écran : ouvrir le tableau coupe l'image ou réduit le jeu. En sans bordure, il s'affiche par-dessus."><p><strong>R6 est en plein écran :</strong> le tableau y coupe l'image.</p><div class="boutons"><button class="petit principal" id="btn-sans-bordure">Passer en sans bordure</button><button class="petit" id="btn-plein-ecran-garder">Garder</button></div></div>` : '';
   if (reglages) afficherEnregistreur();
 }
 listen('conflit', (e) => {
   etat.conflit = e.payload || null;
+  afficherConflit();
+});
+
+// R6 en plein écran exclusif : aucune fenêtre ne passe devant sans couper l'image
+async function verifierPleinEcran() {
+  const suivi = reglages?.tableau_r6 || reglages?.degats_fin_manche;
+  accueil.pleinEcran = !!suivi && !lireLocal('pleinEcranGarde') && await invoke('r6_plein_ecran').catch(() => false);
+  afficherConflit();
+}
+$('#alertes').addEventListener('click', async (e) => {
+  if (e.target.id === 'btn-plein-ecran-garder') memoriserLocal('pleinEcranGarde', true);
+  else if (e.target.id !== 'btn-sans-bordure') return;
+  else {
+    try {
+      const fait = await invoke('r6_sans_bordure');
+      toast(fait ? 'R6 s\'ouvrira en sans bordure.' : 'R6 est ouvert : ce sera fait quand tu le fermeras.', 5000);
+    } catch (err) {
+      return toast(String(err), 8000);
+    }
+  }
+  accueil.pleinEcran = false;
   afficherConflit();
 });
 
@@ -2292,6 +2316,7 @@ async function init() {
     afficherConflit();
     chargerTableau();
     setTimeout(verifierCle, 5000);
+    setTimeout(verifierPleinEcran, 1500);
     invoke('demarrage_auto_get').then((v) => ($('#demarrage-auto').checked = v)).catch(() => {});
   } finally {
     // L'intro reste au moins 2 s, le temps de son animation (un clic la passe)
@@ -2340,6 +2365,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.119.0': [
+    { icone: 'recherche', titre: 'L\'image de R6 se coupe ? Un bouton pour ça', texte: 'Un bouton sur l\'accueil passe R6 en « sans bordure » : le tableau s\'affiche alors par-dessus le jeu.' },
+    { icone: 'courbe', titre: 'Le jeu garde la main', texte: 'Le tableau ne peut plus prendre la place de R6 en s\'ouvrant.' },
+  ],
   '1.118.2': [
     { icone: 'courbe', titre: 'Le tableau se remplit même suivi coupé', texte: 'Joueurs, kills et score s\'affichent après chaque manche, quels que soient tes réglages. Les stats ne peuvent plus retarder un clip.' },
     { icone: 'recherche', titre: 'Le journal dit si le suivi est activé', texte: 'Au début de la partie et à chaque changement, dans Clips → Journal.' },
@@ -3536,6 +3565,9 @@ function codeSauvegardeLocal() {
   } catch {
     return '';
   }
+}
+function lireLocal(cle) {
+  try { return localStorage.getItem(cle); } catch { return null; }
 }
 function memoriserLocal(cle, valeur) {
   try {

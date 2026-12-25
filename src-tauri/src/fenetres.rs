@@ -125,6 +125,10 @@ const DEGATS_GARDEE: std::time::Duration = std::time::Duration::from_secs(25);
 /// Dégâts de la manche, à gauche au milieu de l'écran pendant 20 s. Jamais activée, même quand on clique
 /// sur ses boutons (le jeu garde le clavier et ne se réduit pas).
 pub fn ouvrir_degats(app: &AppHandle) {
+    // Elle s'ouvre toute seule : jamais au prix d'une image coupée en pleine partie
+    if crate::plein_ecran::exclusif() {
+        return;
+    }
     // Déjà ouverte : elle se met à jour seule (signal « degats » envoyé avec le nouveau bilan)
     if app.get_webview_window("degats").is_none() {
         let app2 = app.clone();
@@ -148,6 +152,8 @@ pub fn ouvrir_degats(app: &AppHandle) {
                 .skip_taskbar(true)
                 .resizable(false)
                 .focused(false)
+                // Jamais activable, dès sa création : le jeu ne perd pas la main
+                .focusable(false)
                 .visible(false)
                 .build();
             if let Ok(f) = f {
@@ -194,10 +200,48 @@ use std::sync::atomic::{AtomicBool, Ordering};
 static VISIBLE: AtomicBool = AtomicBool::new(false);
 /// Souris prise au jeu par le tableau : fenêtre du jeu, à remettre devant ensuite (0 = souris au jeu)
 static JEU: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+/// Le jeu était en plein écran exclusif quand le tableau s'est ouvert
+static EXCLUSIF: AtomicBool = AtomicBool::new(false);
+/// Clic molette depuis l'ouverture : le tableau passe devant parce qu'on l'a demandé
+static DEMANDEE: AtomicBool = AtomicBool::new(false);
 static VUE: std::sync::Mutex<&str> = std::sync::Mutex::new("scores");
 
 pub fn tableau_visible() -> bool {
     VISIBLE.load(Ordering::SeqCst)
+}
+
+pub fn ouvert_en_exclusif() -> bool {
+    EXCLUSIF.load(Ordering::SeqCst)
+}
+
+/// Le jeu doit rester devant pendant que le tableau s'affiche. S'il perd la main au profit de l'app, elle la lui rend.
+/// Noté une fois par partie : le journal dit si l'image a pu se couper.
+fn surveiller_devant(app: &AppHandle) {
+    use crate::raccourci::premier_plan;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
+    static NOTE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let (jeu, pid) = (unsafe { GetForegroundWindow() } as isize, premier_plan());
+    if pid == std::process::id() || jeu == 0 {
+        return;
+    }
+    let (app, exclusif) = (app.clone(), EXCLUSIF.load(Ordering::SeqCst));
+    let _ = std::thread::Builder::new().name("jeu-devant".into()).spawn(move || {
+        let mut perdu = false;
+        for _ in 0..20 {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            if DEMANDEE.load(Ordering::SeqCst) {
+                return;
+            }
+            if premier_plan() == std::process::id() {
+                perdu = true;
+                unsafe { SetForegroundWindow(jeu as windows_sys::Win32::Foundation::HWND) };
+            }
+        }
+        if NOTE.swap(pid, Ordering::SeqCst) != pid {
+            let etat = app.state::<std::sync::Arc<crate::jeux::Etat>>();
+            crate::clips::noter(&etat.stock, &format!("Tableau ouvert : plein écran exclusif {}, le jeu {}", if exclusif { "oui (l'image peut se couper)" } else { "non" }, if perdu { "a perdu la main (rendue)" } else if premier_plan() == pid { "est resté devant" } else { "n'est plus devant" }));
+        }
+    });
 }
 
 pub fn souris_prise() -> bool {
@@ -209,8 +253,13 @@ pub fn prendre_souris(app: &AppHandle) -> bool {
     use tauri::Emitter;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE};
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
+    // En plein écran exclusif, prendre la main au jeu le réduirait (comme Alt+Tab)
+    if EXCLUSIF.load(Ordering::SeqCst) || crate::plein_ecran::exclusif() {
+        return false;
+    }
     let Some(h) = app.get_webview_window("tableau").and_then(|f| f.hwnd().ok()) else { return false };
     let h = h.0 as windows_sys::Win32::Foundation::HWND;
+    DEMANDEE.store(true, Ordering::SeqCst);
     let devant = unsafe {
         let jeu = GetForegroundWindow();
         SetForegroundWindow(h);
@@ -281,6 +330,9 @@ pub fn basculer_tableau(app: &AppHandle, vue: &'static str) {
 pub fn montrer_tableau(app: &AppHandle, vue: &'static str) {
     vue_tableau(Some(vue));
     if !VISIBLE.swap(true, Ordering::SeqCst) {
+        EXCLUSIF.store(crate::plein_ecran::exclusif(), Ordering::SeqCst);
+        DEMANDEE.store(false, Ordering::SeqCst);
+        surveiller_devant(app);
         touches_navigation(app, true);
     }
     if let Some(f) = app.get_webview_window("tableau") {
@@ -313,6 +365,8 @@ pub fn montrer_tableau(app: &AppHandle, vue: &'static str) {
             .skip_taskbar(true)
             .resizable(false)
             .focused(false)
+            // Jamais activable, dès sa création : le jeu ne perd pas la main
+            .focusable(false)
             .visible(false)
             .build();
         // Touche déjà relâchée pendant l'ouverture : la fenêtre reste cachée, prête pour la prochaine fois

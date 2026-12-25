@@ -400,6 +400,10 @@ fn verifier(app: &AppHandle) -> bool {
                 let r6 = etat.session.lock().unwrap().as_ref().is_some_and(|s| est_exe_r6(&s.exe));
                 terminer(app, &etat);
                 if r6 {
+                    if crate::plein_ecran::demande() {
+                        let ok = crate::r6_regler_affichage();
+                        crate::clips::noter(&etat.stock, &format!("Affichage de R6 : {}", ok.map_or_else(|e| e, |_| "passé en sans bordure".into())));
+                    }
                     relever_points(app);
                 }
                 return false;
