@@ -123,6 +123,21 @@ export function ficheHtml(f, genre) {
     <div class="tk-avec">${f.avec.slice(0, 8).map((o) => `<div>${genre === 'map' ? icone(o.nom) : ''}<span>${esc(o.nom)}</span><small>${pluriel(o.manches, 'manche')}</small><b title="KD">${kd(o)}</b></div>`).join('')}</div>`;
 }
 
+/** Tableau des scores d'une partie : { nous, eux }, les meilleurs d'abord, et le meilleur des dix (`mvp`) */
+export function scoresPartie(p) {
+  const l = [...(p.resultat?.scores || [])].sort((a, b) => b.kills - a.kills || b.degats - a.degats || a.morts - b.morts);
+  return { nous: l.filter((j) => j.avec), eux: l.filter((j) => !j.avec), mvp: l[0]?.kills ? l[0] : null };
+}
+function scoresHtml(p) {
+  const { nous, eux, mvp } = scoresPartie(p);
+  const ligne = (j) => {
+    const nom = j.profil === p.moi ? `<strong>${esc(j.pseudo)}</strong>` : j.profil.startsWith('pseudo:') ? `<span>${esc(j.pseudo)}</span>` : `<button data-joueur="${esc(j.profil)}" data-nom="${esc(j.pseudo)}" title="Voir ses stats">${esc(j.pseudo)}</button>`;
+    return `<div class="tk-score${j.profil === p.moi ? ' moi' : ''}"><span class="r6-ops">${j.ops.slice(-3).map((o) => icone(o)).join('')}</span><span class="tk-score-nom">${nom}${j === mvp ? '<em title="Le plus de kills de la partie">MVP</em>' : ''}</span><b>${j.kills} / ${j.morts} / ${j.assists}</b><span title="Kills à la tête">${j.kills ? `${Math.min(100, Math.round((100 * j.tete) / j.kills))} %` : '–'}</span><span>${j.degats}</span></div>`;
+  };
+  const camp = (nom, l) => `<div><div class="tk-score entete"><h3>${nom}</h3><span></span><span title="Kills / morts / assists">K / M / A</span><span title="Kills à la tête">HS</span><span>Dégâts</span></div>${l.map(ligne).join('')}</div>`;
+  return `<div class="tk-scores">${camp('Ton équipe', nous)}${camp('Adversaires', eux)}</div>`;
+}
+
 /** Détail d'une partie : manches une par une, puis joueurs des deux camps */
 export function detailPartie(p) {
   const d = p.resultat?.detail || [];
@@ -132,8 +147,8 @@ export function detailPartie(p) {
     const l = p.joueurs.filter((j) => j.avec === avec);
     return l.length ? `<div><h3>${nom}</h3>${l.map((j) => (j.profil.startsWith('pseudo:') ? `<span>${esc(j.pseudo)}</span>` : `<button data-joueur="${esc(j.profil)}" data-nom="${esc(j.pseudo)}" title="Voir ses stats">${esc(j.pseudo)}</button>`)).join('')}</div>` : '';
   };
-  const joueurs = camp('Avec toi', true) + camp('Contre toi', false);
-  return `${manches ? `<div class="tk-manches-liste">${manches}</div>` : '<p class="discret">Le détail des manches n\'a pas été suivi pour cette partie.</p>'}${joueurs ? `<div class="tk-joueurs">${joueurs}</div>` : ''}`;
+  const scores = p.resultat?.scores?.length, joueurs = scores ? '' : camp('Avec toi', true) + camp('Contre toi', false);
+  return `${manches ? `<div class="tk-manches-liste">${manches}</div>` : '<p class="discret">Le détail des manches n\'a pas été suivi pour cette partie.</p>'}${scores ? scoresHtml(p) : ''}${joueurs ? `<div class="tk-joueurs">${joueurs}</div>` : ''}`;
 }
 
 /** Points par courbe de progression */

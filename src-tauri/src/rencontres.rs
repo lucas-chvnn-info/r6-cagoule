@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 /// Au-delà, les plus vieilles parties sont oubliées (~300 Ko de JSON)
 const MAX_PARTIES: usize = 3000;
+/// Parties dont le tableau des scores est gardé (~1 Ko chacune)
+const MAX_SCORES: usize = 300;
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct JoueurVu {
@@ -55,6 +57,25 @@ pub struct Resultat {
     /// Tes manches une par une (parties suivies depuis la version 0.33)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub detail: Vec<MancheJouee>,
+    /// Tableau des scores : les 10 joueurs, toi compris (parties suivies depuis la version 1.92)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scores: Vec<ScoreJoueur>,
+}
+
+/// Total d'un joueur sur la partie
+#[derive(Serialize, Deserialize, Clone, Default, Debug, PartialEq)]
+pub struct ScoreJoueur {
+    pub profil: String,
+    pub pseudo: String,
+    /// Dans ton équipe
+    pub avec: bool,
+    pub kills: u32,
+    pub morts: u32,
+    pub assists: u32,
+    pub degats: u32,
+    pub tete: u32,
+    /// Opérateurs joués, dans l'ordre, sans répétition
+    pub ops: Vec<String>,
 }
 
 /// Une de tes manches : sert aux stats par opérateur et par camp
@@ -178,6 +199,38 @@ impl Rencontres {
         r.operateurs.push(moi.operateur.clone().unwrap_or_default());
         r.detail.push(MancheJouee { op: moi.operateur.clone().unwrap_or_default(), kills: moi.kills, mort: moi.mort, gagnee: b.gagnee, attaque: b.attaque,
             degats: Some(moi.inflige), soins: (moi.soins > 0).then_some(moi.soins) });
+        for j in b.joueurs.iter().filter(|j| !j.pseudo.is_empty()) {
+            let profil = cle(&j.profil, &j.pseudo);
+            let i = r.scores.iter().position(|s| s.profil == profil).unwrap_or_else(|| {
+                r.scores.push(ScoreJoueur { profil, pseudo: j.pseudo.clone(), avec: j.equipe == moi.equipe, ..Default::default() });
+                r.scores.len() - 1
+            });
+            let s = &mut r.scores[i];
+            s.morts += u32::from(j.mort);
+            s.degats += j.inflige;
+            s.tete += j.kills_tete;
+            match j.partie {
+                Some(c) => (s.kills, s.assists) = (c.kills, c.assists),
+                None => {
+                    s.kills += j.kills;
+                    s.assists += j.assists;
+                }
+            }
+            if let Some(op) = j.operateur.as_ref().filter(|o| !s.ops.contains(o)) {
+                s.ops.push(op.clone());
+            }
+        }
+        self.oublier_vieux_scores();
+    }
+
+    fn oublier_vieux_scores(&mut self) {
+        let mut l: Vec<&mut PartieVue> = self.parties.iter_mut().filter(|p| p.resultat.as_ref().is_some_and(|r| !r.scores.is_empty())).collect();
+        if l.len() > MAX_SCORES {
+            l.sort_by_key(|p| std::cmp::Reverse(p.date_ms));
+            for r in l.into_iter().skip(MAX_SCORES).filter_map(|p| p.resultat.as_mut()) {
+                r.scores = Vec::new();
+            }
+        }
     }
 
     /// Score final d'une partie relue après coup, d'après l'en-tête de son dernier replay
@@ -557,6 +610,34 @@ mod tests {
         assert_eq!(b.operateurs[0], Ligne { nom: "Ash".into(), jouees: 2, connues: 1, gagnees: 1, kills: 2, morts: 0, manches: 1 });
         assert_eq!((b.attaque.jouees, b.defense.jouees, b.defense.morts), (1, 1, 1));
         assert_eq!(r.parties_depuis(2).len(), 2);
+    }
+
+    #[test]
+    fn tableau_des_scores_garde() {
+        use crate::degats_r6::{Bilan, Compteurs, JoueurDegats};
+        let j = |pseudo: &str, equipe, op: &str, kills, mort, total: Option<u32>| JoueurDegats { pseudo: pseudo.into(), profil: format!("ID-{pseudo}"), equipe, operateur: Some(op.into()), inflige: 100, kills, kills_tete: 1, mort,
+            partie: total.map(|kills| Compteurs { score: 0, kills, assists: 2 }), ..Default::default() };
+        let b = |manche, joueurs| Bilan { partie: "m1".into(), manche, moi: Some("Moi".into()), nous: manche, joueurs, ..Default::default() };
+        let mut r = Rencontres { chemin: PathBuf::new(), parties: vec![partie("m1", "id-moi", &[])] };
+        r.noter_manche("m1", &b(1, vec![j("Moi", 1, "Ash", 2, false, None), j("Lui", 0, "Doc", 1, true, Some(1))]));
+        let deux = b(2, vec![j("Moi", 1, "Ash", 1, true, None), j("Lui", 0, "Mute", 1, true, Some(4))]);
+        r.noter_manche("m1", &deux);
+        // La même manche relue ne compte pas deux fois
+        r.noter_manche("m1", &deux);
+        let s = &r.parties[0].resultat.as_ref().unwrap().scores;
+        assert_eq!(s.len(), 2);
+        assert_eq!((s[0].profil.as_str(), s[0].avec, s[0].kills, s[0].morts, s[0].degats, s[0].tete, s[0].ops.len()), ("id-moi", true, 3, 1, 200, 2, 1));
+        // Compteurs du jeu quand ils existent
+        assert_eq!((s[1].avec, s[1].kills, s[1].morts, s[1].assists, s[1].ops.join(",")), (false, 4, 2, 2, "Doc,Mute".into()));
+        // Les plus vieux tableaux sont oubliés, pas les parties
+        for i in 0..MAX_SCORES {
+            let mut p = r.parties[0].clone();
+            (p.partie, p.date_ms) = (format!("n{i}"), 10 + i as u64);
+            r.parties.push(p);
+        }
+        r.oublier_vieux_scores();
+        assert!(r.parties[0].resultat.as_ref().unwrap().scores.is_empty() && r.parties.len() == MAX_SCORES + 1);
+        assert!(!r.parties[1].resultat.as_ref().unwrap().scores.is_empty());
     }
 
     #[test]

@@ -2324,6 +2324,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.92.0': [
+    { icone: 'recherche', titre: 'Le scoreboard de chaque partie', texte: 'Tracker → Historique : ouvre une partie pour revoir les 10 joueurs, avec leurs agents, kills, dégâts et le MVP. À partir de tes prochaines parties.' },
+  ],
   '1.91.0': [
     { icone: 'recherche', titre: 'Les agents des autres joueurs', texte: 'Cherche un joueur dans le tracker : tu vois ses agents de la saison, avec son meilleur et son point faible dans chaque camp.' },
   ],
