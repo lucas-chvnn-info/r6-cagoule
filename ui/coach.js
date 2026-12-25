@@ -1,7 +1,7 @@
 // Coach R6 : quelques conseils tirés de tes propres parties. Calcul pur, prudent avec les petits nombres :
 // une map jouée 3 fois ne donne jamais un conseil.
 import { regrouper } from './chaleur.js';
-import { contreOperateurs } from './tracker.js';
+import { contreOperateurs, nomSite, parSite } from './tracker.js';
 
 const PAUSE_MS = 2 * 36e5, LONGUE = 5, SUITE_MIN = 8, ECART = 0.12;
 
@@ -51,6 +51,9 @@ export function conseils(bilan, manches = [], parties = []) {
     if (g && g.points.length >= MORTS_MIN && g.points.length > (piege?.n || 0)) piege = { map, n: g.points.length, centre: g.centre, camp: g.points.every((p) => p.attaque) ? ' en attaque' : g.points.every((p) => p.attaque === false) ? ' en défense' : '' };
   }
   if (piege) out.push({ genre: 'mort', titre: `Change d'endroit sur ${piege.map}`, detail: `${piege.n} morts au même endroit${piege.camp}`, map: piege.map, centre: piege.centre });
+  // En défense, le site qui te réussit ou te coûte le plus : là, vous avez le choix
+  const site = conseilSite(manches);
+  if (site) out.push(site);
   // Opérateur le plus rentable
   const ops = (bilan?.operateurs || []).filter((o) => o.manches >= MANCHES_MIN), total = ops.reduce((t, o) => ({ k: t.k + o.kills, m: t.m + o.morts }), { k: 0, m: 0 });
   if (ops.length >= 3 && total.m) {
@@ -65,5 +68,14 @@ export function conseils(bilan, manches = [], parties = []) {
     const x = (100 * a.gagnees) / a.connues, y = (100 * d.gagnees) / d.connues;
     if (Math.abs(x - y) >= 10) out.push({ genre: 'camp', titre: `Travaille ${x < y ? "l'attaque" : 'la défense'}`, detail: `${Math.round(Math.min(x, y))} % de manches gagnées, contre ${Math.round(Math.max(x, y))} % ${x < y ? 'en défense' : 'en attaque'}` });
   }
-  return out.slice(0, 4);
+  return out.slice(0, 5);
+}
+
+const SITE_MIN = 5;
+function conseilSite(manches) {
+  const l = [...new Set(manches.map((m) => m.map))].flatMap((map) => parSite(manches, map).filter((x) => x.defense.n).map((x) => ({ map, nom: x.nom, ...x.defense })));
+  const n = l.reduce((t, x) => t + x.n, 0), moyen = n ? l.reduce((t, x) => t + x.gagnees, 0) / n : 0.5;
+  const choix = l.filter((x) => x.n >= SITE_MIN).map((x) => ({ ...x, ecart: prudent(x.gagnees, x.n, moyen, 4) - moyen })).sort((a, b) => Math.abs(b.ecart) - Math.abs(a.ecart))[0];
+  if (!choix || Math.abs(choix.ecart) < 0.15) return null;
+  return { genre: 'site', titre: `${choix.ecart > 0 ? 'Défends' : 'Évite'} ${choix.nom.split(' · ')[0]}`, detail: `${choix.map} : ${s(choix.gagnees, 'défense')} gagnée${choix.gagnees > 1 ? 's' : ''} sur ${choix.n}`, map: choix.map };
 }

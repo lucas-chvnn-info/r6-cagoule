@@ -2340,6 +2340,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.114.0': [
+    { icone: 'cube', titre: 'Le bon site à défendre', texte: 'Le coach repère le site qui te réussit le plus en défense, ou celui à éviter, dès que l\'écart est net.' },
+  ],
   '1.113.0': [
     { icone: 'recherche', titre: 'Où ils ne seront pas', texte: 'Quand tu attaques, le scoreboard en jeu dit quels sites les adversaires ne peuvent plus défendre : ceux qu\'ils viennent de gagner.' },
   ],
@@ -3235,6 +3238,7 @@ function carteConseil(c, i, lien) {
   return `<${b} class="coach-conseil ${c.genre}" data-i="${i}" style="--i:${i}"${lien ? ' title="Voir dans le tracker"' : ''}>${image}<span><strong>${esc(c.titre)}</strong><small>${esc(c.detail)}</small></span></${b}>`;
 }
 const COACH_ICONES = {
+  site: '<path d="M12 3l8 3v6c0 4.500-3.400 7.600-8 9-4.600-1.400-8-4.500-8-9V6z"/><path d="M9 12l2.200 2.200L15.200 10"/>',
   ban: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
   map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>',
   mort: '<path d="M12 21s-7-6.3-7-11.5a7 7 0 0 1 14 0C19 14.700 12 21 12 21z"/><path d="M9.800 7.500l4.400 4.400M14.200 7.500l-4.400 4.400"/>',

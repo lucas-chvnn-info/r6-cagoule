@@ -55,3 +55,13 @@ test('coach : opérateur adverse à craindre, seulement avec assez de duels perd
   assert.deepEqual(conseils(null, m(1, 6)).filter((c) => c.genre === 'duel').map((c) => [c.titre, c.detail]), [['Méfie-toi de Mute', '1 kill pour 6 morts']]);
   assert.equal(conseils(null, m(3, 5)).some((c) => c.genre === 'duel'), false);
 });
+
+test('site à défendre ou à éviter, seulement si l\'écart est net', () => {
+  const m = (map, site, n, gagnees, attaque = false) => Array.from({ length: n }, (_, i) => ({ map, site, attaque, lieux: [], faits: { gagnee: i < gagnees } }));
+  const autres = [...m('Bank', '1F A<br/>1F B', 10, 5), ...m('Lair', '1F C<br/>1F D', 10, 5)];
+  assert.deepEqual(conseils(null, autres), []);
+  assert.deepEqual(conseils(null, [...autres, ...m('Oregon', 'B Laundry Room<br/>B Supply Room', 8, 0)]).map((c) => [c.genre, c.titre, c.detail, c.map]), [['site', 'Évite Laundry Room', 'Oregon : 0 défense gagnée sur 8', 'Oregon']]);
+  assert.equal(conseils(null, [...autres, ...m('Villa', '2F X<br/>2F Y', 8, 8)])[0].titre, 'Défends X');
+  // En attaque on ne choisit pas le site, et quatre manches ne disent rien
+  assert.deepEqual(conseils(null, [...autres, ...m('Oregon', '1F E<br/>1F F', 9, 0, true), ...m('Villa', '2F X<br/>2F Y', 4, 0)]), []);
+});
