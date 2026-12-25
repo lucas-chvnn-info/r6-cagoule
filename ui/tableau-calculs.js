@@ -218,5 +218,11 @@ export function aBannir(liste) {
   });
 }
 
+/** Ce qu'un joueur a fait dans une partie passée : « 9 / 4 / 2 », null si son score n'a pas été gardé */
+export function sonScore(partie, profil) {
+  const s = partie.resultat?.scores?.find((x) => x.profil === profil?.toLowerCase());
+  return s ? `${s.kills} / ${s.morts} / ${s.assists}` : null;
+}
+
 /** Empreinte d'une réponse du moteur : la même si seul l'ordre des clés change (il varie d'un appel à l'autre) */
 export const empreinte = (x) => JSON.stringify(x, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));

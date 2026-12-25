@@ -1,5 +1,5 @@
 // Tracker en jeu : KD des 10 joueurs saison par saison, et la fiche du joueur choisi. Reçoit des données, rend du HTML.
-import { aBannir, forme, petitCompte } from './tableau-calculs.js';
+import { aBannir, forme, petitCompte, sonScore } from './tableau-calculs.js';
 import { codeSaison, nomSaison, saisonEnCours, saisonsDe } from './profil.js';
 
 const { logoRang, logoPlace, texteLegende, icone } = globalThis;
@@ -58,7 +58,7 @@ function fiche({ j, stats, h, ubiOk, moi, rencontre, passees, partie, armes, gro
   const deja = (passees || []).filter((p) => p.partie !== partie).slice(0, 2);
   const matchs = deja.map((p) => {
     const r = p.resultat, g = r ? (r.nous > r.eux ? 'g' : r.nous < r.eux ? 'p' : '') : '', lui = p.joueurs?.find((y) => y.profil === j.profil?.toLowerCase());
-    const milieu = moi ? (r && !r.partiel && r.kills != null ? `<b>${r.kills} / ${r.morts} / ${r.assists}</b>` : '<b>–</b>') : `<b>${lui?.avec ? 'Avec' : 'Contre'}</b>`;
+    const milieu = moi ? (r && !r.partiel && r.kills != null ? `<b>${r.kills} / ${r.morts} / ${r.assists}</b>` : '<b>–</b>') : `<b${sonScore(p, j.profil) ? ' title="Ses kills / morts / assists"' : ''}>${lui?.avec ? 'Avec' : 'Contre'}${sonScore(p, j.profil) ? `<small>${sonScore(p, j.profil)}</small>` : ''}</b>`;
     return `<div class="fiche-partie ${g}"><span>${new Date(p.date_ms).toLocaleDateString('fr-CH', { day: 'numeric', month: 'short' })}</span><span>${esc(p.map || '—')}</span>${milieu}<span>${r ? `${r.nous} – ${r.eux}` : ''}</span></div>`;
   }).join('');
   const ici = armes.length ? `<h4>Cette partie</h4><div class="sj-armes">${armes.slice(0, 2).map((a) => `${icone(a.operateur)}<span>${esc(a.arme || a.operateur)}</span><small>${a.fois} manche${s(a.fois)}</small><b>${a.kills} kill${s(a.kills)}</b><small title="Dégâts par manche">${Math.round(a.degats / a.fois)} dég.</small>`).join('')}</div>` : '';

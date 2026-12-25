@@ -5,7 +5,7 @@ import { conseils } from './coach.js';
 import { fondMap, planDe } from './maps.js';
 import { ouvrirRounds } from './video-rounds.js';
 import { clipsDe, contreOperateurs, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series } from './tracker.js';
-import { MODES } from './tableau-calculs.js';
+import { MODES, sonScore } from './tableau-calculs.js';
 import { choisir, nomSaison, profilHtml, saisonEnCours, saisonsDe, saisonsHtml } from './profil.js';
 import { detailsCourts, genreClip, texteClip, parFrequence, parJour, partiesParJour } from './jours.js';
 import { armesHtml, viseeHtml, calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, duelsHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
@@ -2324,6 +2324,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.93.0': [
+    { icone: 'recherche', titre: 'Ce qu\'il avait fait contre toi', texte: 'Quand tu recroises quelqu\'un, le tracker montre son score dans vos parties d\'avant. Dans l\'app, un clic ouvre la partie.' },
+  ],
   '1.92.0': [
     { icone: 'recherche', titre: 'Le scoreboard de chaque partie', texte: 'Tracker → Historique : ouvre une partie pour revoir les 10 joueurs, avec leurs agents, kills, dégâts et le MVP. À partir de tes prochaines parties.' },
   ],
@@ -3055,8 +3058,10 @@ async function afficherHistorique(c, demande) {
     }
     const lui = p.joueurs.find((j) => j.profil === c.profil.toLowerCase());
     const issue = !p.resultat ? '' : p.resultat.nous > p.resultat.eux ? 'gagnee' : p.resultat.nous < p.resultat.eux ? 'perdue' : '';
-    return `<div class="r6-partie ${issue}">${date}${carte}<b>${lui?.avec ? 'Avec toi' : 'Contre toi'}</b>
-      <span>${p.resultat ? `${p.resultat.nous} – ${p.resultat.eux}` : ''}</span><span class="discret">sur ${esc(p.moi_pseudo)}</span><span></span>${boutonVideo(p)}</div>`;
+    // Son score a été gardé : la partie s'ouvre comme les tiennes
+    const sien = p.resultat?.scores?.find((s) => s.profil === c.profil.toLowerCase()), ouverte = !!sien && p.partie === tk.ouverte;
+    return `<div class="r6-partie ${issue}"${sien ? ` data-detail="${esc(p.partie)}" title="Voir le détail"` : ''}>${sien ? `<button class="tk-ouvrir" aria-expanded="${ouverte}" aria-label="Détail de la partie">${date}</button>` : date}${carte}<b>${lui?.avec ? 'Avec toi' : 'Contre toi'}</b>
+      <span>${p.resultat ? `${p.resultat.nous} – ${p.resultat.eux}` : ''}</span>${sien ? `<span title="Ses kills / morts / assists">${sonScore(p, c.profil)}</span><span class="r6-ops">${sien.ops.slice(-3).map((o) => icone(o)).join('')}</span>` : `<span class="discret">sur ${esc(p.moi_pseudo)}</span><span></span>`}${boutonVideo(p)}</div>${ouverte ? `<div class="tk-detail">${detailPartie(p)}${clipsHtml(p)}</div>` : ''}`;
   };
   // Le bilan d'un jour compte toutes ses parties, même celles sous « Voir plus »
   const vues = new Set(parties), jours = partiesParJour(tk.parties, ecarts).filter((j) => j.parties.some((p) => vues.has(p)));

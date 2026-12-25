@@ -12,3 +12,11 @@ test('tableau des scores : deux équipes, les meilleurs d’abord, un seul MVP',
   assert.deepEqual(scoresPartie({ resultat: {} }), { nous: [], eux: [], mvp: null });
   assert.equal(scoresPartie({ resultat: { scores: [j('a', true, 0, 80)] } }).mvp, null);
 });
+
+test('score d’un joueur recroisé', async () => {
+  const { sonScore } = await import('../ui/tableau-calculs.js');
+  const p = { resultat: { scores: [{ profil: 'ab', kills: 9, morts: 4, assists: 2 }] } };
+  assert.equal(sonScore(p, 'AB'), '9 / 4 / 2');
+  assert.equal(sonScore(p, 'cd'), null);
+  assert.equal(sonScore({ resultat: null }, undefined), null);
+});
