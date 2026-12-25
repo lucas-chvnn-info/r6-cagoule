@@ -39,7 +39,7 @@ fn etat(app: &AppHandle, revision: u64) -> Value {
     let e = app.state::<Arc<crate::jeux::Etat>>();
     let actif = e.stock.donnees.lock().unwrap().reglages.clips;
     let (enregistrement, probleme) = e.session.lock().unwrap().as_ref().map_or((false, None), |s| (s.enregistreur.is_some(), s.clips_erreur.clone()));
-    json!({ "v": 1, "version": env!("CARGO_PKG_VERSION"), "revision": revision, "jeu": e.info_jeu(), "clips": { "actif": actif, "enregistrement": enregistrement, "probleme": probleme } })
+    json!({ "v": 1, "version": env!("CARGO_PKG_VERSION"), "revision": revision, "jeu": e.info_jeu(), "clips": { "actif": actif, "enregistrement": enregistrement, "probleme": probleme, "dernier": *crate::jeux::DERNIER_CLIP.lock().unwrap() } })
 }
 
 fn rendre(r: Result<impl serde::Serialize, String>) -> (u16, Value) {

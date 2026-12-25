@@ -1034,7 +1034,7 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                         crate::clips::ajouter_marqueurs(&etat.stock, &chemin, &reperes_manche(&manche, calage.0, duree));
                         crate::clips::ecrire_fiche_r6(&etat.stock, &chemin, &fiche_r6(&manche, bilan().as_ref(), calage, duree));
                     }
-                    signaler_clip(&app, &etat.stock, &chemin);
+                    signaler_clip(&app, &etat.stock, &chemin, &titre);
                     ranger_vue(&chemin);
                     poster_auto(&app, &etat.stock, &chemin, &titre, kills);
                 }
@@ -1447,8 +1447,21 @@ fn poster_auto(app: &AppHandle, stock: &crate::config::Stockage, chemin: &std::p
     let _ = app.emit("clip_poste", PosteAuto { chemin: chemin_texte, titre: titre.into(), lien, erreur });
 }
 
+/// Dernier clip gardé depuis le lancement, pour le téléphone (jamais son chemin)
+#[derive(Clone, Serialize)]
+pub struct ClipGarde {
+    pub id: u64,
+    /// Heure Unix (s)
+    pub quand: u64,
+    pub titre: String,
+}
+
+pub static DERNIER_CLIP: Mutex<Option<ClipGarde>> = Mutex::new(None);
+
 /// Clip enregistré : prévient l'interface, et dit si le dossier choisi (serveur) était injoignable
-fn signaler_clip(app: &AppHandle, stock: &crate::config::Stockage, chemin: &std::path::Path) {
+fn signaler_clip(app: &AppHandle, stock: &crate::config::Stockage, chemin: &std::path::Path, titre: &str) {
+    let ms = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    *DERNIER_CLIP.lock().unwrap() = Some(ClipGarde { id: ms, quand: ms / 1000, titre: titre.into() });
     let _ = app.emit("clip", chemin.to_string_lossy().to_string());
     if !chemin.starts_with(crate::clips::dossier_clips(stock)) {
         let _ = app.emit("clip_secours", ());
@@ -1498,7 +1511,7 @@ pub fn touche_clips(app: &AppHandle) -> Result<String, String> {
             if let Some(s) = etat.session.lock().unwrap().as_mut() {
                 s.clips_manuels.push((chemin.clone(), debut, duree));
             }
-            signaler_clip(app, &etat.stock, &chemin);
+            signaler_clip(app, &etat.stock, &chemin, &format!("Clip de {} s", duree.round()));
             Ok(format!("{} s gardées", duree.round()))
         }
         Err(e) => {

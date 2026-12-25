@@ -2324,6 +2324,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.90.1': [
+    { icone: 'jouer', titre: 'Clips annoncés sur le téléphone', texte: 'R6 Cagoule prévient Deck Cagoule quand un clip est gardé, y compris un multi-kill automatique.' },
+  ],
   '1.90.0': [
     { icone: 'recherche', titre: 'Qui bannir ?', texte: 'Dans le tracker en jeu, en bas à droite : l\'agent le plus dangereux de l\'équipe d\'en face, en défense et en attaque, d\'après ce qu\'ils jouent cette saison.' },
   ],

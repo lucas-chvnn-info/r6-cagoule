@@ -58,6 +58,7 @@ async function essaiPont() {
   if (mesures.pont.joueurs !== 10) erreurs.push('pont : joueurs absents');
   // Pas de jeu en cours ici : le clip est refusé, avec la raison
   if (code !== 200 || clip.ok || !clip.message) erreurs.push('pont : bouton Clip');
+  if (etat.clips.dernier !== null) erreurs.push('pont : dernier clip');
   if (refus.join() !== '401,403,404,400') erreurs.push(`pont : refus ${refus}`);
 }
 
