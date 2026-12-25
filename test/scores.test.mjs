@@ -20,3 +20,11 @@ test('score d’un joueur recroisé', async () => {
   assert.equal(sonScore(p, 'cd'), null);
   assert.equal(sonScore({ resultat: null }, undefined), null);
 });
+
+test('badge MVP : seulement si c’est toi', async () => {
+  const { mvpHtml } = await import('../ui/tracker-vues.js');
+  const scores = [j('a', true, 7, 300), j('b', false, 5, 900)];
+  assert.match(mvpHtml({ moi: 'a', resultat: { scores } }), /MVP/);
+  assert.equal(mvpHtml({ moi: 'b', resultat: { scores } }), '');
+  assert.equal(mvpHtml({ moi: undefined, resultat: {} }), '');
+});

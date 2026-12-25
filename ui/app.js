@@ -9,7 +9,7 @@ import { MODES, sonScore } from './tableau-calculs.js';
 import { equipeHtml, placeEquipe } from './equipe.js';
 import { choisir, nomSaison, profilHtml, saisonEnCours, saisonsDe, saisonsHtml } from './profil.js';
 import { detailsCourts, genreClip, texteClip, parFrequence, parJour, partiesParJour } from './jours.js';
-import { armesHtml, viseeHtml, calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, duelsHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
+import { armesHtml, viseeHtml, calendrierHtml, cartesMaps, comparaison, contreHtml, detailPartie, dessinerCourbe, deuxClassements, faceHtml, faitsMarquants, ficheHtml, mvpHtml, duelsHtml, graphiqueTemps, partiesMap, pointsProgres, pointsRang, rangCourbe, rivauxHtml, tableauClassement, tableOperateurs } from './tracker-vues.js';
 import { nouveautesDepuis } from './nouveautes.js';
 import { completer, fusionner } from './parties.js';
 import { choisirMoments } from './bestof.js';
@@ -408,7 +408,7 @@ function lignePartie(p) {
   const r = p.resultat, issue = r.nous > r.eux ? 'gagnee' : r.nous < r.eux ? 'perdue' : '';
   const e = accueil.ecarts?.get(p.partie);
   const op = (r.operateurs || []).find(Boolean), quoi = [r.partiel ? '' : `${r.kills} / ${r.morts} / ${r.assists}`, MODES[p.mode] || ''].filter(Boolean).join(' · ') || heure(p.date_ms);
-  const contenu = `<span class="ac-vignette"${fondMap(p.map)}>${op ? icone(op) : ''}</span><span class="ac-partie"><strong>${esc(p.map || 'Rainbow Six')}</strong><small>${quoi}</small></span>${e ? `<small class="tk-gain ${e > 0 ? 'plus' : 'moins'}" title="Points classés">${signe(e)}</small>` : ''}<b>${r.nous} – ${r.eux}</b>`;
+  const contenu = `<span class="ac-vignette"${fondMap(p.map)}>${op ? icone(op) : ''}</span><span class="ac-partie"><strong>${esc(p.map || 'Rainbow Six')}${r.partiel ? '' : mvpHtml(p)}</strong><small>${quoi}</small></span>${e ? `<small class="tk-gain ${e > 0 ? 'plus' : 'moins'}" title="Points classés">${signe(e)}</small>` : ''}<b>${r.nous} – ${r.eux}</b>`;
   return r.partiel ? `<div class="tb-r6-partie ${issue}">${contenu}</div>` : `<button class="tb-r6-partie ${issue}" data-detail="${esc(p.partie)}" title="Voir le détail">${contenu}</button>`;
 }
 $('#ac-session').addEventListener('click', (e) => {
@@ -2325,6 +2325,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.95.0': [
+    { icone: 'recherche', titre: 'Tes parties en MVP', texte: 'Un badge doré marque les parties où tu as fait le plus de kills des dix joueurs, à l\'accueil et dans l\'historique.' },
+    { icone: 'jouer', titre: 'Ta session pour le téléphone', texte: 'R6 Cagoule peut donner à Deck Cagoule le bilan de ta soirée : victoires, KD et parties.' },
+  ],
   '1.94.0': [
     { icone: 'duo', titre: 'Ta place dans l\'équipe', texte: 'Tracker → Potes : combien de fois tu finis premier, tes MVP, ta part des kills, et le KD de tes coéquipiers quand ils jouent avec toi. Après 3 parties jouées avec l\'app ouverte.' },
   ],
@@ -3060,7 +3064,7 @@ async function afficherHistorique(c, demande) {
       const complet = r && !r.partiel;
       const ouverte = p.partie === tk.ouverte;
       return `<div class="r6-partie ${issue}" data-detail="${esc(p.partie)}" title="Voir le détail"><button class="tk-ouvrir" aria-expanded="${ouverte}" aria-label="Détail de la partie">${date}</button>${carte}
-        <b>${r ? `${r.nous} – ${r.eux}` : ''}${points(p)}</b><span>${complet ? `${r.kills} / ${r.morts} / ${r.assists}` : ''}</span>
+        <b>${r ? `${r.nous} – ${r.eux}` : ''}${points(p)}</b><span>${complet ? `${r.kills} / ${r.morts} / ${r.assists}${mvpHtml(p)}` : ''}</span>
         <span>${complet ? r.degats + ' dégâts' : ''}</span><span class="r6-ops">${ops}</span>${boutonVideo(p)}</div>${ouverte ? `<div class="tk-detail">${detailPartie(p)}${clipsHtml(p)}</div>` : ''}`;
     }
     const lui = p.joueurs.find((j) => j.profil === c.profil.toLowerCase());

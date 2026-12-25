@@ -56,6 +56,9 @@ async function essaiPont() {
   const refus = [(await demander('GET', '/v1/etat', null, {}))[0], (await demander('GET', '/v1/etat', null, { 'X-Jeton': jeton, Origin: 'https://exemple.ch' }))[0], (await demander('GET', '/v1/rien'))[0], (await demander('POST', '/v1/agents', { joueurs: 'x' }))[0]];
   mesures.pont = { version: etat.version, revision: attente.revision, attente_ms: Date.now() - avant, joueurs: tableau.manches.at(-1)?.joueurs.length, code, clip, refus };
   if (mesures.pont.joueurs !== 10) erreurs.push('pont : joueurs absents');
+  const [codeSession, session] = await demander('GET', '/v1/session');
+  mesures.pont.session = { code: codeSession, parties: session?.parties?.length };
+  if (codeSession !== 200 || !Array.isArray(session.parties)) erreurs.push('pont : session');
   // Pas de jeu en cours ici : le clip est refusé, avec la raison
   if (code !== 200 || clip.ok || !clip.message) erreurs.push('pont : bouton Clip');
   if (etat.clips.dernier !== null) erreurs.push('pont : dernier clip');

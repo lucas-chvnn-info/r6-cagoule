@@ -493,6 +493,51 @@ impl Rencontres {
         l.truncate(40);
         l
     }
+
+    /// Dernière session (moins de 3 h entre deux débuts de partie), la plus récente d'abord, tous comptes confondus.
+    /// Même découpage que l'accueil (derniereSession, ui/accueil.js) et mêmes totaux : une partie relue après coup ne compte pas dans le KD.
+    pub fn derniere_session(&self) -> Session {
+        let (mut s, mut avant) = (Session::default(), None::<u64>);
+        for p in self.parties_depuis(0) {
+            if avant.is_some_and(|a| a - p.date_ms > 3 * 3_600_000) {
+                break;
+            }
+            avant = Some(p.date_ms);
+            let Some(r) = p.resultat else { continue };
+            s.gagnees += u32::from(r.nous > r.eux);
+            s.perdues += u32::from(r.nous < r.eux);
+            if !r.partiel {
+                s.kills += r.kills;
+                s.morts += r.morts;
+            }
+            let meilleur = r.scores.iter().max_by_key(|j| (j.kills, j.degats, std::cmp::Reverse(j.morts)));
+            let mvp = meilleur.is_some_and(|j| j.kills > 0 && j.profil == p.moi);
+            s.parties.push(PartieSession { date_ms: p.date_ms, compte: p.moi_pseudo, map: p.map, mode: p.mode, nous: r.nous, eux: r.eux, score: (!r.partiel).then_some((r.kills, r.morts, r.assists)), mvp });
+        }
+        s
+    }
+}
+
+/// Bilan de la dernière session, pour le téléphone
+#[derive(Serialize, Default, Debug, PartialEq)]
+pub struct Session {
+    pub gagnees: u32,
+    pub perdues: u32,
+    pub kills: u32,
+    pub morts: u32,
+    pub parties: Vec<PartieSession>,
+}
+#[derive(Serialize, Debug, PartialEq)]
+pub struct PartieSession {
+    pub date_ms: u64,
+    pub compte: String,
+    pub map: Option<String>,
+    pub mode: Option<String>,
+    pub nous: u32,
+    pub eux: u32,
+    /// Kills, morts, assists ; absent d'une partie relue après coup
+    pub score: Option<(u32, u32, u32)>,
+    pub mvp: bool,
 }
 
 /// Parties des dossiers « MatchReplay » à relire : pas encore dans l'historique, ou sans résultat, ou sans mode de jeu.
@@ -567,6 +612,25 @@ mod tests {
         assert_eq!(s["x"].ensemble.get("y"), Some(&2));
         assert_eq!(s["kalls"].ensemble.get("moi"), Some(&2));
         assert_eq!(s["moi"].avec + s["moi"].contre, 0);
+    }
+
+    #[test]
+    fn session_du_telephone() {
+        const H: u64 = 3_600_000;
+        let joue = |nom: &str, heure: u64, nous, eux, partiel| {
+            let mut p = partie(nom, "moi", &[]);
+            p.date_ms = heure * H;
+            let scores = vec![ScoreJoueur { profil: "moi".into(), kills: 5, ..Default::default() }, ScoreJoueur { profil: "x".into(), kills: 4, ..Default::default() }];
+            p.resultat = Some(Resultat { nous, eux, kills: 5, morts: 2, assists: 1, partiel, scores: if partiel { vec![] } else { scores }, ..Default::default() });
+            p
+        };
+        // m0 est à 4 h de la suivante : une autre session
+        let r = Rencontres { chemin: PathBuf::new(), parties: vec![joue("m0", 10, 4, 0, false), joue("m1", 14, 4, 2, false), joue("m2", 15, 3, 4, true), joue("m3", 18, 3, 3, false)] };
+        let s = r.derniere_session();
+        assert_eq!((s.gagnees, s.perdues, s.kills, s.morts, s.parties.len()), (1, 1, 10, 4, 3));
+        assert_eq!(s.parties[0], PartieSession { date_ms: 18 * H, compte: "MOI".into(), map: None, mode: None, nous: 3, eux: 3, score: Some((5, 2, 1)), mvp: true });
+        assert_eq!((s.parties[1].score, s.parties[1].mvp), (None, false));
+        assert_eq!(Rencontres { chemin: PathBuf::new(), parties: vec![] }.derniere_session(), Session::default());
     }
 
     #[test]

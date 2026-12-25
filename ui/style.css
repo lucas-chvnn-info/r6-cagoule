@@ -1346,7 +1346,7 @@ button.tk-op:hover:not(:disabled) { background: var(--fond); box-shadow: none; }
 .tk-score.entete > :nth-child(n+3) { text-align: right; }
 .tk-score-nom { display: flex; align-items: center; gap: 8px; min-width: 0; } .tk-score-nom > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tk-score-nom button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; } .tk-score-nom button:hover { color: var(--accent); }
-.tk-score-nom em { font-style: normal; font-size: 11px; font-weight: 700; color: #ffc46b; } .tk-score.moi strong { color: var(--accent); }
+.tk-mvp { margin-left: 8px; } .tk-mvp, .tk-score-nom em { font-style: normal; font-size: 11px; font-weight: 700; color: #ffc46b; } .tk-score.moi strong { color: var(--accent); }
 @media (max-width: 1050px) { .tk-scores { grid-template-columns: 1fr; gap: 12px; } }
 
 .tk-contres { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 4px 28px; margin-top: 10px; }

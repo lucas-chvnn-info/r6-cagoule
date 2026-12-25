@@ -57,6 +57,7 @@ fn traiter(app: &AppHandle, revision: &Revision, d: &Demande) -> (u16, Value) {
             (200, etat(app, revision.actuelle()))
         }
         ("GET", "/v1/tableau") => rendre(Ok(crate::degats_manches(app.clone()))),
+        ("GET", "/v1/session") => rendre(Ok(app.state::<Arc<crate::jeux::Etat>>().rencontres.lock().unwrap().derniere_session())),
         ("POST", "/v1/saisons") => match serde_json::from_value::<Vec<String>>(d.corps["profils"].clone()) {
             Ok(p) if p.len() <= 10 => rendre(Ok(crate::r6_saisons_joueurs(app.clone(), p))),
             _ => (400, Value::Null),

@@ -128,6 +128,8 @@ export function scoresPartie(p) {
   const l = [...(p.resultat?.scores || [])].sort((a, b) => b.kills - a.kills || b.degats - a.degats || a.morts - b.morts);
   return { nous: l.filter((j) => j.avec), eux: l.filter((j) => !j.avec), mvp: l[0]?.kills ? l[0] : null };
 }
+/** « MVP » si tu as fait le plus de kills des dix joueurs */
+export const mvpHtml = (p) => { const { mvp } = scoresPartie(p); return mvp && mvp.profil === p.moi ? '<em class="tk-mvp" title="Le plus de kills de la partie">MVP</em>' : ''; };
 function scoresHtml(p) {
   const { nous, eux, mvp } = scoresPartie(p);
   const ligne = (j) => {
