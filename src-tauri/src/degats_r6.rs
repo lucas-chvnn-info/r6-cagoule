@@ -200,6 +200,45 @@ pub struct Bilan {
     #[serde(skip)]
     #[allow(dead_code)]
     pub rendus: [u32; 2],
+    /// Dégâts pas (encore) calculés : seulement ce que dit le fil des kills, voir `bilan_rapide`
+    pub sans_degats: bool,
+    /// Première version, montrée tout de suite : la suite de la lecture la remplace
+    pub provisoire: bool,
+}
+
+/// (manches gagnées par ton équipe, par l'adversaire, manche gagnée, tu attaquais)
+fn resultat(m: &crate::replays_r6::Manche) -> (u32, u32, Option<bool>, Option<bool>) {
+    let (nous, eux, gagnee) = match m.mon_equipe_entete.map(|e| e as usize & 1) {
+        Some(i) => {
+            let change = m.scores != m.scores_avant;
+            (m.scores[i], m.scores[1 - i], change.then(|| m.scores[i] > m.scores_avant[i]))
+        }
+        None => (0, 0, None),
+    };
+    let attaque = m.mon_operateur().and_then(|j| crate::replays_r6::OPERATEURS.iter().find(|o| o.0 == j.operateur_id)).and_then(|o| o.2);
+    (nous, eux, gagnee, attaque)
+}
+
+/// Joueurs, kills, morts et score d'une manche, sans aucun calcul : le tableau et les stats n'attendent pas les dégâts
+pub fn bilan_rapide(donnees: &[u8], m: &crate::replays_r6::Manche, partie: &str) -> Bilan {
+    let (nous, eux, gagnee, attaque) = resultat(m);
+    let liens = lobby(donnees, m, partie).map(|l| l.joueurs).unwrap_or_default();
+    let joueurs = m
+        .joueurs
+        .iter()
+        .map(|j| JoueurDegats {
+            pseudo: j.pseudo.clone(),
+            profil: j.profil.clone(),
+            lien: if Some(&j.pseudo) == m.moi.as_ref() { 5 } else { liens.iter().find(|l| l.pseudo == j.pseudo).map_or(0, |l| l.lien) },
+            equipe: j.equipe,
+            operateur: j.operateur.clone(),
+            kills: m.kills.iter().filter(|k| k.tueur == j.pseudo).count() as u32,
+            kills_tete: m.kills.iter().filter(|k| k.tueur == j.pseudo && k.headshot).count() as u32,
+            mort: m.kills.iter().any(|k| k.victime == j.pseudo),
+            ..Default::default()
+        })
+        .collect();
+    Bilan { mode: m.mode(), partie: partie.into(), map: m.map.clone(), manche: m.manche, moi: m.moi.clone(), nous, eux, gagnee, attaque, joueurs, sans_degats: true, provisoire: true, ..Default::default() }
 }
 
 
@@ -1288,16 +1327,9 @@ pub fn bilan(donnees: &[u8], m: &crate::replays_r6::Manche, historique: &mut Has
             mort: m.kills.iter().any(|k| k.victime == a.pseudo) || mort_t.contains_key(&a.pseudo),
         })
         .collect();
-    let (nous, eux, gagnee) = match m.mon_equipe_entete.map(|e| e as usize & 1) {
-        Some(i) => {
-            let change = m.scores != m.scores_avant;
-            (m.scores[i], m.scores[1 - i], change.then(|| m.scores[i] > m.scores_avant[i]))
-        }
-        None => (0, 0, None),
-    };
-    let attaque = m.mon_operateur().and_then(|j| crate::replays_r6::OPERATEURS.iter().find(|o| o.0 == j.operateur_id)).and_then(|o| o.2);
+    let (nous, eux, gagnee, attaque) = resultat(m);
     let feed = feed.iter().map(|(t, _, v)| (*t, v.clone())).collect();
-    Some(Bilan { ma_mort: None, mode: m.mode(), partie: String::new(), map: m.map.clone(), manche: m.manche, moi: m.moi.clone(), nous, eux, gagnee, attaque, joueurs, coups, feed, horloge, gadgets, rendus })
+    Some(Bilan { sans_degats: false, provisoire: false, ma_mort: None, mode: m.mode(), partie: String::new(), map: m.map.clone(), manche: m.manche, moi: m.moi.clone(), nous, eux, gagnee, attaque, joueurs, coups, feed, horloge, gadgets, rendus })
 }
 
 /// Mètres → décimètres

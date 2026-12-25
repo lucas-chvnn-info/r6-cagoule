@@ -2340,6 +2340,10 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.118.1': [
+    { icone: 'courbe', titre: 'Le tracker en jeu ne reste plus vide', texte: 'Joueurs, kills, score et rangs s\'affichent dès que la manche est lue. Les dégâts s\'ajoutent juste après, sans bloquer le reste.' },
+    { icone: 'recherche', titre: 'Un tableau vide dit pourquoi', texte: 'Replay introuvable, désactivé ou illisible : la raison est écrite dans la fenêtre et dans Clips → Journal.' },
+  ],
   '1.118.0': [
     { icone: 'recherche', titre: 'Le site probable, tout de suite', texte: 'Il marche dès ta première partie sur 12 maps, sans attendre que tes propres manches soient connues.' },
   ],

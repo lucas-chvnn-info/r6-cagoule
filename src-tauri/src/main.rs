@@ -376,7 +376,8 @@ fn degats_manches(app: AppHandle) -> DegatsPartie {
             }
         }
     }
-    DegatsPartie { manches, lobby, rencontres, ubisoft, ubisoft_connecte }
+    let attente = if manches.is_empty() && lobby.is_none() { jeux::attente_replays(&e) } else { None };
+    DegatsPartie { manches, lobby, rencontres, ubisoft, ubisoft_connecte, attente }
 }
 
 /// Page Rainbow Six : tes comptes (d'après tes replays)
@@ -612,6 +613,8 @@ struct DegatsPartie {
     /// Pseudo → stats Ubisoft (null = demandées, rien reçu : nom caché…) ; absent = pas encore arrivées
     ubisoft: std::collections::HashMap<String, Option<ubisoft::StatsUbi>>,
     ubisoft_connecte: bool,
+    /// Tableau vide : pourquoi, si ce n'est pas seulement la première manche qui se joue
+    attente: Option<&'static str>,
 }
 
 /// La fenêtre des dégâts reste ouverte plus longtemps (clic sur une de ses pages)

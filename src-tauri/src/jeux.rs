@@ -889,7 +889,6 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
         }
         let (app, enregistrement) = (app.clone(), enregistrement.clone());
         let _ = thread::Builder::new().name("clip-auto".into()).spawn(move || {
-            crate::systeme::apres_le_jeu();
             let etat = app.state::<Arc<Etat>>();
             let nom = fichier.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             let octets = match std::fs::read(&fichier) {
@@ -904,66 +903,21 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
             // Partagé entre le calcul des dégâts et la fiche des clips
             let flux = Arc::new(flux);
             let partie_dossier = fichier.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            // Dégâts de la manche : calculés à part (moins d'une seconde) pour ne pas retarder le clip
             if degats {
-                let (app, manche, nom, flux) = (app.clone(), manche.clone(), nom.clone(), flux.clone());
-                let partie = fichier.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                let _ = thread::Builder::new().name("degats".into()).spawn(move || {
-                    crate::systeme::apres_le_jeu();
-                    let etat = app.state::<Arc<Etat>>();
-                    let debut = Instant::now();
-                    let bilan = crate::degats_r6::bilan(&flux, &manche, &mut etat.degats_historique.lock().unwrap());
-                    match bilan {
-                        Some(mut b) => {
-                            let vue = crate::degats_r6::vue(&flux, &manche, Some(&b));
-                            {
-                                let mut r = etat.rencontres.lock().unwrap();
-                                let date = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-                                r.noter(&partie, date, &manche);
-                                r.noter_manche(&partie, &b);
-                                r.sauver();
-                                drop(r);
-                                if let Some(m) = vue.as_ref().and_then(|v| crate::lieux_r6::manche_de_vue(v, &manche, Some(&b), &partie, date)) {
-                                    b.ma_mort = crate::lieux_r6::ma_mort(&m.lieux);
-                                    let mut l = etat.lieux.lock().unwrap();
-                                    if l.noter(m) {
-                                        l.sauver();
-                                    }
-                                }
-                            }
-                            if let Some(v) = &vue {
-                                for j in &mut b.joueurs {
-                                    let Some(x) = v.joueurs.iter().find(|x| x.pseudo == j.pseudo) else { continue };
-                                    j.arme = x.armes.first().copied().flatten();
-                                    let ecrit = manche.joueurs.iter().find(|x| x.pseudo == j.pseudo).map_or("", |x| x.apparition.as_str());
-                                    j.arrivee = crate::lieux_r6::arrivee(v.map.as_deref(), &x.p, ecrit);
-                                }
-                                crate::rounds::ranger(&crate::rounds::racine(&etat.stock), &partie, manche.manche, v, &resume_partie(&manche));
-                            }
-                            suivre_partie(&app, &partie, &manche);
-                            b.partie = partie;
-                            rafraichir_ubisoft(&app, b.joueurs.iter().map(|j| (j.profil.clone(), j.pseudo.clone())).collect());
-                            let inconnus: u32 = b.coups.iter().filter(|c| c.tireur.is_none()).map(|c| c.degats).sum();
-                            let total: u32 = b.coups.iter().map(|c| c.degats).sum();
-                            crate::clips::noter(&etat.stock, &format!("{nom} : dégâts lus en {:.1} s ({} coups, {inconnus}/{total} PV sans tireur)", debut.elapsed().as_secs_f64(), b.coups.len()));
-                            {
-                                let mut liste = etat.degats.lock().unwrap();
-                                liste.retain(|x| !(x.partie == b.partie && x.manche == b.manche));
-                                liste.push(b);
-                                // Les 40 dernières manches au plus (une partie dépasse rarement 12 manches)
-                                while liste.len() > 40 {
-                                    liste.remove(0);
-                                }
-                            }
-                            let _ = app.emit("degats", ());
-                            if etat.stock.donnees.lock().unwrap().reglages.degats_fin_manche {
-                                crate::fenetres::ouvrir_degats(&app);
-                            }
-                        }
-                        None => crate::clips::noter(&etat.stock, &format!("{nom} : dégâts illisibles")),
-                    }
-                });
+                // D'abord les joueurs, les kills et les stats : le tableau n'attend aucun calcul
+                let rapide = crate::degats_r6::bilan_rapide(&flux, &manche, &partie_dossier);
+                let joueurs: Vec<_> = rapide.joueurs.iter().map(|j| (j.profil.clone(), j.pseudo.clone())).collect();
+                crate::clips::noter(&etat.stock, &format!("{nom} : manche {} lue, {} joueurs au tableau", manche.manche, joueurs.len()));
+                publier(&etat, rapide.clone());
+                let _ = app.emit("degats", ());
+                rafraichir_ubisoft(&app, joueurs);
+                suivre_partie(&app, &partie_dossier, &manche);
+                // Puis les dégâts, à part pour ne pas retarder le clip
+                let (app, manche, nom, flux, partie) = (app.clone(), manche.clone(), nom.clone(), flux.clone(), partie_dossier.clone());
+                let _ = thread::Builder::new().name("degats".into()).spawn(move || calculer_degats(&app, &manche, &flux, rapide, partie, &nom));
             }
+            // Le reste passe après le jeu
+            crate::systeme::apres_le_jeu();
             let Some((tampon, jeu)) = enregistrement else { return };
             crate::clips::noter(&etat.stock, &format!("{nom} : compte {:?}, {} kill(s), titre {:?}", manche.moi, manche.mes_kills().len(), crate::replays_r6::titre_clip(&manche)));
             let manuels = {
@@ -1050,6 +1004,94 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                 }
             }
         });
+    }
+}
+
+/// Range une manche dans le tableau de la partie, à la place de sa première version si elle y est déjà
+fn publier(etat: &Etat, b: crate::degats_r6::Bilan) {
+    let mut liste = etat.degats.lock().unwrap();
+    match liste.iter().position(|x| x.partie == b.partie && x.manche == b.manche) {
+        Some(i) => liste[i] = b,
+        None => liste.push(b),
+    }
+    // Les 40 dernières manches au plus (une partie dépasse rarement 12 manches)
+    let trop = liste.len().saturating_sub(40);
+    liste.drain(..trop);
+}
+
+/// Dégâts de la manche, puis l'historique. `rapide` est déjà au tableau : il y reste si les dégâts ne se lisent pas.
+/// Chaque étape est connue du journal, qui dit laquelle dure trop.
+fn calculer_degats(app: &AppHandle, manche: &crate::replays_r6::Manche, flux: &[u8], rapide: crate::degats_r6::Bilan, partie: String, nom: &str) {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    const ETAPES: [&str; 5] = ["calcul des dégâts", "trajets des joueurs", "historique des parties", "lieux des kills", "rangement de la manche"];
+    crate::systeme::apres_le_jeu();
+    let etat = app.state::<Arc<Etat>>();
+    let etape = Arc::new(AtomicU8::new(0));
+    let fin = Arc::clone(&etape);
+    let _fini = {
+        let (app, etape, nom) = (app.clone(), Arc::clone(&etape), nom.to_string());
+        let _ = thread::Builder::new().name("degats-garde".into()).spawn(move || {
+            thread::sleep(Duration::from_secs(30));
+            if let Some(e) = ETAPES.get(etape.load(Ordering::SeqCst) as usize) {
+                crate::clips::noter(&app.state::<Arc<Etat>>().stock, &format!("{nom} : toujours à l'étape « {e} » après 30 s"));
+            }
+        });
+        Apres(Some(move || fin.store(u8::MAX, Ordering::SeqCst)))
+    };
+    let debut = Instant::now();
+    // Copie de l'historique : une manche lente ne fait pas attendre les suivantes
+    let mut historique = etat.degats_historique.lock().unwrap().clone();
+    let complet = crate::degats_r6::bilan(flux, manche, &mut historique);
+    let lus = complet.is_some();
+    if lus {
+        *etat.degats_historique.lock().unwrap() = historique;
+    } else {
+        crate::clips::noter(&etat.stock, &format!("{nom} : dégâts illisibles, tableau d'après le fil des kills"));
+    }
+    let mut b = complet.unwrap_or(rapide);
+    b.partie = partie.clone();
+    b.provisoire = false;
+    etape.store(1, Ordering::SeqCst);
+    let date = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    let vue = crate::degats_r6::vue(flux, manche, lus.then_some(&b));
+    let lieux = vue.as_ref().and_then(|v| crate::lieux_r6::manche_de_vue(v, manche, lus.then_some(&b), &partie, date));
+    b.ma_mort = lieux.as_ref().and_then(|m| crate::lieux_r6::ma_mort(&m.lieux));
+    if let Some(v) = &vue {
+        for j in &mut b.joueurs {
+            let Some(x) = v.joueurs.iter().find(|x| x.pseudo == j.pseudo) else { continue };
+            j.arme = x.armes.first().copied().flatten();
+            let ecrit = manche.joueurs.iter().find(|x| x.pseudo == j.pseudo).map_or("", |x| x.apparition.as_str());
+            j.arrivee = crate::lieux_r6::arrivee(v.map.as_deref(), &x.p, ecrit);
+        }
+    }
+    if lus {
+        let inconnus: u32 = b.coups.iter().filter(|c| c.tireur.is_none()).map(|c| c.degats).sum();
+        let total: u32 = b.coups.iter().map(|c| c.degats).sum();
+        crate::clips::noter(&etat.stock, &format!("{nom} : dégâts lus en {:.1} s ({} coups, {inconnus}/{total} PV sans tireur)", debut.elapsed().as_secs_f64(), b.coups.len()));
+    }
+    etape.store(2, Ordering::SeqCst);
+    {
+        let mut r = etat.rencontres.lock().unwrap();
+        r.noter(&partie, date, manche);
+        r.noter_manche(&partie, &b);
+        r.sauver();
+    }
+    etape.store(3, Ordering::SeqCst);
+    if let Some(m) = lieux {
+        let mut l = etat.lieux.lock().unwrap();
+        if l.noter(m) {
+            l.sauver();
+        }
+    }
+    etape.store(4, Ordering::SeqCst);
+    if let Some(v) = &vue {
+        crate::rounds::ranger(&crate::rounds::racine(&etat.stock), &partie, manche.manche, v, &resume_partie(manche));
+    }
+    // L'historique est à jour : les pages ouvertes le relisent
+    publier(&etat, b);
+    let _ = app.emit("degats", ());
+    if lus && etat.stock.donnees.lock().unwrap().reglages.degats_fin_manche {
+        crate::fenetres::ouvrir_degats(app);
     }
 }
 
@@ -1508,7 +1550,21 @@ fn signaler_clip(app: &AppHandle, stock: &crate::config::Stockage, chemin: &std:
     }
 }
 
-/// Touche des clips : sauvegarde les dernières secondes de la partie en cours
+/// Pourquoi le tableau en jeu est vide (None = la première manche n'est pas finie)
+pub fn attente_replays(etat: &Etat) -> Option<&'static str> {
+    let session = etat.session.lock().unwrap();
+    let s = session.as_ref().filter(|s| est_exe_r6(&s.exe))?;
+    if !s.replays_vus.is_empty() {
+        Some("Replay trouvé, mais pas lu. Ouvre Clips → Journal dans R6 Cagoule : la raison y est.")
+    } else if s.debut.elapsed() < Duration::from_secs(8 * 60) {
+        None
+    } else if s.dossiers_replays.is_empty() {
+        Some("Dossier des replays de R6 introuvable. Active « Match Replay » dans les options du jeu.")
+    } else {
+        Some("Aucun replay depuis le lancement du jeu. Vérifie que « Match Replay » est activé sur ce compte.")
+    }
+}
+
 /// Clips auto de R6 qui ne peuvent pas marcher pendant cette partie : pourquoi (None = tout va bien ou trop tôt)
 pub fn alerte_replays(etat: &Etat) -> Option<String> {
     if !etat.stock.donnees.lock().unwrap().reglages.clips_auto {
@@ -1525,6 +1581,7 @@ pub fn alerte_replays(etat: &Etat) -> Option<String> {
     }
 }
 
+/// Touche des clips : sauvegarde les dernières secondes de la partie en cours
 /// Garde le moment. Ok : ce qui est gardé ; Err : pourquoi rien ne l'est
 pub fn touche_clips(app: &AppHandle) -> Result<String, String> {
     use windows_sys::Win32::System::Diagnostics::Debug::MessageBeep;

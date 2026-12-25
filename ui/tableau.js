@@ -117,7 +117,7 @@ function changerVue(v) {
   if (recu) redessiner(); else { dernier = ''; afficher(); }
 }
 
-function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = false, lobby = null }) {
+function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = false, lobby = null, attente = null }) {
   // Début de partie : pas encore de manche lue, mais les joueurs du replay en cours d'écriture
   if (!manches.length && lobby) {
     manches = [];
@@ -131,7 +131,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   const haut = (lieu) => `<div class="barre-haut"><b><span>R6 Cagoule</span></b><nav>${onglet('scores', 'Scoreboard')}${onglet('tracker', 'Tracker')}</nav>
     <span class="molette">${aideSouris()}</span><div class="lieu">${lieu}</div></div>`;
   if (!manches.length && !lobby) {
-    cadre.innerHTML = `${haut('')}<div class="vide">Le tableau se remplit à la fin de la première manche.</div>`;
+    cadre.innerHTML = `${haut('')}<div class="vide">${esc(attente || 'Le tableau se remplit à la fin de la première manche.')}</div>`;
     return;
   }
   const b = lobby || avecPartis(manches);
@@ -202,6 +202,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
     if (morceaux.length === avant) morceaux.push('Jamais croisé');
     return `<small>${morceaux.join(' · ')}</small>`;
   };
+  const sansDegats = manches.length > 0 && manches.every((m) => m.sans_degats);
   const ligne = (j) => {
     const c = cumul[j.pseudo];
     const g = groupes[j.pseudo];
@@ -214,7 +215,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
       ${v(c.score)}
       <div class="v kda">${c.k}<span>/</span>${c.d}<span>/</span>${c.a}</div>
       <div class="v${c.k ? '' : ' zero'}">${c.k ? Math.min(100, Math.round((100 * c.hs) / c.k)) + ' %' : '–'}</div>
-      <div class="v${c.donnes ? '' : ' zero'}">${c.donnes}${c.soins ? `<em class="soin" title="PV rendus à son équipe avec Doc">+${c.soins} PV</em>` : ''}</div>${ubiOk ? colonnesUbi(j) : v(c.recus, 'recu')}
+      <div class="v${c.donnes ? '' : ' zero'}">${sansDegats ? '–' : c.donnes}${c.soins ? `<em class="soin" title="PV rendus à son équipe avec Doc">+${c.soins} PV</em>` : ''}</div>${ubiOk ? colonnesUbi(j) : v(c.recus, 'recu')}
       <div class="ops">${ops}</div></div>`;
   };
   // Stats Ubisoft : « … » en attente, « ? » sans réponse (pseudo caché…), pâles tant que c'est la dernière photo connue
@@ -430,12 +431,20 @@ async function afficher() {
   const lu = chargerHistorique(r.manches?.at(-1) || r.lobby).then(() => true);
   if (!(await Promise.race([lu, new Promise((f) => setTimeout(f, 150))]))) lu.then(afficher);
   // Rien de neuf : on ne redessine pas (la fiche ouverte clignoterait)
-  chargerRetenu(r.manches?.at(-1)).then((neuf) => neuf && afficher());
-  chargerSites(r.manches?.at(-1) || r.lobby).then((neuf) => neuf && afficher());
+  // Manche encore en lecture : ses lieux ne sont pas rangés, on repassera avec ses dégâts
+  const finie = r.manches?.at(-1)?.provisoire ? null : r.manches?.at(-1);
+  chargerRetenu(finie).then((neuf) => neuf && afficher());
+  chargerSites(finie || r.lobby).then((neuf) => neuf && afficher());
   const cle = empreinte([r, histo.cle, retenu.points, mesSites.liste, mesSites.exclus, mesSites.probable]);
   if (cle === dernier) return;
   dernier = cle;
-  rendre(recu = { manches: r.manches || [], rencontres: r.rencontres || {}, ubisoft: r.ubisoft || {}, ubisoft_connecte: !!r.ubisoft_connecte, lobby: r.lobby || null });
+  // Une erreur d'affichage se voit, au lieu de laisser le texte du début toute la partie
+  try {
+    rendre(recu = { manches: r.manches || [], rencontres: r.rencontres || {}, ubisoft: r.ubisoft || {}, ubisoft_connecte: !!r.ubisoft_connecte, lobby: r.lobby || null, attente: r.attente || null });
+  } catch (e) {
+    dernier = '';
+    document.getElementById('cadre').innerHTML = `<div class="vide">Affichage impossible : ${esc(String(e?.message || e))}</div>`;
+  }
   requestAnimationFrame(() => document.getElementById('cadre').classList.add('visible'));
 }
 
