@@ -173,10 +173,17 @@ fn arme_lue(armes: &[Option<&'static str>], f: &[i32], a: &[i32], t: f64) -> Opt
     *armes.get(tir.or_else(main)? as usize)?
 }
 
-/// Rechargeait-il à `t` secondes ?
+/// Rechargeait-il à `t` secondes ? Un rechargement marqué depuis plus de 8 s est resté bloqué (99 % durent moins de 20 s,
+/// 9 sur 10 moins de 5 s) : il ne compte pas.
 pub fn recharge_a(j: &Trajet, t: f64) -> bool {
     let c = (t * 100.0).round() as i32;
-    (0..2).any(|k| j.b.chunks_exact(5).take_while(|x| x[0] <= c).filter(|x| x[1] == k).last().is_some_and(|x| x[4] == 1))
+    (0..2).any(|k| {
+        let mut debut = None;
+        for x in j.b.chunks_exact(5).take_while(|x| x[0] <= c).filter(|x| x[1] == k) {
+            debut = if x[4] == 1 { debut.or(Some(x[0])) } else { None };
+        }
+        debut.is_some_and(|d| c - d <= 800)
+    })
 }
 
 /// Ajoute les armes à une manche rangée avec un clip avant la 1.74 (ses balles y sont, pas le nom des armes)
@@ -201,6 +208,13 @@ pub fn completer(vue: &mut serde_json::Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rechargement_bloque_ignore() {
+        // Principale : recharge à 10 s, finie à 12 ; secondaire : marquée à 20 s, jamais finie
+        let j = Trajet { b: vec![0, 0, 30, 90, 0, 1000, 0, 5, 90, 1, 1100, 0, 5, 90, 1, 1200, 0, 30, 65, 0, 2000, 1, 0, 24, 1], ..Default::default() };
+        assert_eq!([9.0, 11.5, 12.5, 21.0, 28.0, 40.0].map(|t| recharge_a(&j, t)), [false, true, false, true, true, false]);
+    }
 
     #[test]
     fn anciens_clips() {

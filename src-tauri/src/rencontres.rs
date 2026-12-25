@@ -185,6 +185,9 @@ impl Rencontres {
         if b.manche <= r.manches {
             return;
         }
+        // Kills de la manche d'après le compteur du jeu : il crédite celui qui a mis à terre, le fil des kills parfois celui qui achève
+        let suivie = b.manche == r.manches + 1;
+        let kills = moi.partie.and_then(|c| c.kills.checked_sub(r.kills)).filter(|k| suivie && *k <= 5).unwrap_or(moi.kills);
         r.manches = b.manche;
         (r.nous, r.eux) = (b.nous, b.eux);
         r.morts += u32::from(moi.mort);
@@ -197,7 +200,7 @@ impl Rencontres {
             }
         }
         r.operateurs.push(moi.operateur.clone().unwrap_or_default());
-        r.detail.push(MancheJouee { op: moi.operateur.clone().unwrap_or_default(), kills: moi.kills, mort: moi.mort, gagnee: b.gagnee, attaque: b.attaque,
+        r.detail.push(MancheJouee { op: moi.operateur.clone().unwrap_or_default(), kills, mort: moi.mort, gagnee: b.gagnee, attaque: b.attaque,
             degats: Some(moi.inflige), soins: (moi.soins > 0).then_some(moi.soins) });
         for j in b.joueurs.iter().filter(|j| !j.pseudo.is_empty()) {
             let profil = cle(&j.profil, &j.pseudo);
@@ -735,6 +738,20 @@ mod tests {
         r.oublier_vieux_scores();
         assert!(r.parties[0].resultat.as_ref().unwrap().scores.is_empty() && r.parties.len() == MAX_SCORES + 1);
         assert!(!r.parties[1].resultat.as_ref().unwrap().scores.is_empty());
+    }
+
+    #[test]
+    fn kills_de_manche_comme_le_jeu() {
+        use crate::degats_r6::{Bilan, Compteurs, JoueurDegats};
+        let b = |manche, kills, total: Option<u32>| Bilan { partie: "m1".into(), manche, moi: Some("Moi".into()),
+            joueurs: vec![JoueurDegats { pseudo: "Moi".into(), kills, partie: total.map(|kills| Compteurs { score: 0, kills, assists: 0 }), ..Default::default() }], ..Default::default() };
+        let mut r = Rencontres { chemin: PathBuf::new(), parties: vec![partie("m1", "moi", &[])] };
+        // 2e : un coéquipier l'avait mis à terre ; 3e : l'inverse ; 5e : la 4e n'a pas été lue ; 6e : pas de compteur
+        for x in [b(1, 2, Some(2)), b(2, 1, Some(2)), b(3, 0, Some(3)), b(5, 1, Some(6)), b(6, 2, None)] {
+            r.noter_manche("m1", &x);
+        }
+        let x = r.parties[0].resultat.as_ref().unwrap();
+        assert_eq!((x.detail.iter().map(|d| d.kills).collect::<Vec<_>>(), x.kills), (vec![2, 0, 1, 1, 2], 8));
     }
 
     #[test]

@@ -1313,7 +1313,7 @@ fn dm(v: f32) -> i32 {
 
 /// Trajet d'un joueur pour la vue du dessus : 5 nombres par point (dixièmes de seconde de jeu écoulés, x, y, z en
 /// décimètres, regard en degrés, -1 si inconnu)
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Clone, Debug, Default)]
 pub struct Trajet {
     pub pseudo: String,
     pub operateur: Option<String>,
