@@ -1204,6 +1204,39 @@ pub fn relire_lieux(etat: &Etat, avance: impl Fn(usize, usize)) -> usize {
     lues
 }
 
+/// Tableaux des scores des parties d'avant : relit celles dont toutes les manches sont encore sur le PC, la plus récente d'abord.
+/// Chaque partie n'est essayée qu'une fois par lancement. Renvoie le nombre de parties complétées.
+pub fn relire_scores(etat: &Etat) -> usize {
+    static ESSAYEES: Mutex<std::collections::BTreeSet<String>> = Mutex::new(std::collections::BTreeSet::new());
+    let dossiers = dossiers_replays_r6(etat);
+    let (a_lire, mut faites) = (etat.rencontres.lock().unwrap().sans_scores(), 0);
+    for partie in a_lire {
+        let fichiers = crate::replays_r6::manches_de(&dossiers, &partie);
+        if fichiers.is_empty() || fichiers.iter().enumerate().any(|(i, (n, _))| *n != i as u32 + 1) || !ESSAYEES.lock().unwrap().insert(partie.clone()) {
+            continue;
+        }
+        let (mut bilans, mut historique) = (Vec::new(), Default::default());
+        for (_, chemin) in &fichiers {
+            // Une partie est lancée : on laisse tout au jeu, la suite au prochain lancement de l'app
+            if etat.session.lock().unwrap().is_some() {
+                return faites;
+            }
+            let Some((m, flux)) = std::fs::read(chemin).ok().and_then(|o| crate::replays_r6::lire_avec_flux(&o).ok()) else { break };
+            let Some(b) = crate::degats_r6::bilan(&flux, &m, &mut historique) else { break };
+            bilans.push(b);
+            thread::sleep(Duration::from_millis(60));
+        }
+        if bilans.len() == fichiers.len() && etat.rencontres.lock().unwrap().completer(&partie, &bilans) {
+            faites += 1;
+            etat.rencontres.lock().unwrap().sauver();
+        }
+    }
+    if faites > 0 {
+        crate::clips::noter(&etat.stock, &format!("Scoreboards : {faites} anciennes parties complétées"));
+    }
+    faites
+}
+
 /// Secondes réelles de la manche au début du clip, d'après les horloges (`debut` : instant de sa première image)
 fn origine_clip(manche: &crate::replays_r6::Manche, ecriture: SystemTime, debut: SystemTime) -> Option<f64> {
     let zero = crate::replays_r6::instant(manche, 0.0, ecriture)?;

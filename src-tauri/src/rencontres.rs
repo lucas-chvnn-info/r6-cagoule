@@ -230,6 +230,32 @@ impl Rencontres {
         self.oublier_vieux_scores();
     }
 
+    /// Parties sans tableau des scores parmi les plus récentes (au-delà, il serait oublié), la plus récente d'abord
+    pub fn sans_scores(&self) -> Vec<String> {
+        let mut l: Vec<&PartieVue> = self.parties.iter().collect();
+        l.sort_by_key(|p| std::cmp::Reverse(p.date_ms));
+        l.into_iter().take(MAX_SCORES).filter(|p| p.resultat.as_ref().is_none_or(|r| r.scores.is_empty())).map(|p| p.partie.clone()).collect()
+    }
+
+    /// Complète une partie d'après ses manches relues après coup : son tableau des scores, et tout ton résultat si seul le score
+    /// final était connu. Rien ne change s'il manque une manche ou si le score final n'est pas celui déjà noté.
+    pub fn completer(&mut self, partie: &str, bilans: &[crate::degats_r6::Bilan]) -> bool {
+        let Some(i) = self.parties.iter().position(|p| p.partie == partie) else { return false };
+        if bilans.is_empty() || bilans.iter().enumerate().any(|(n, b)| b.manche != n as u32 + 1) {
+            return false;
+        }
+        let mut essai = Rencontres { chemin: PathBuf::new(), parties: vec![PartieVue { resultat: None, ..self.parties[i].clone() }] };
+        bilans.iter().for_each(|b| essai.noter_manche(partie, b));
+        let Some(neuf) = essai.parties.pop().and_then(|p| p.resultat).filter(|r| r.manches as usize == bilans.len() && r.detail.len() == bilans.len()) else { return false };
+        match &mut self.parties[i].resultat {
+            Some(r) if (r.nous, r.eux) != (neuf.nous, neuf.eux) => return false,
+            // Suivie en direct : tes chiffres restent ceux du moment
+            Some(r) if !r.partiel => r.scores = neuf.scores,
+            r => *r = Some(neuf),
+        }
+        true
+    }
+
     fn oublier_vieux_scores(&mut self) {
         let mut l: Vec<&mut PartieVue> = self.parties.iter_mut().filter(|p| p.resultat.as_ref().is_some_and(|r| !r.scores.is_empty())).collect();
         if l.len() > MAX_SCORES {
@@ -723,6 +749,31 @@ mod tests {
         r.noter_manche("m1", &b(3, vec![j("Parti", "P1", 1, true), j("Tard", "", 1, true)]));
         let l: Vec<_> = r.parties[0].resultat.as_ref().unwrap().scores.iter().map(|s| (s.profil.as_str(), s.morts)).collect();
         assert_eq!(l, [("id", 0), ("p1", 2), ("t1", 2)]);
+    }
+
+    #[test]
+    fn partie_completee_apres_coup() {
+        use crate::degats_r6::{Bilan, JoueurDegats};
+        let j = |pseudo: &str, equipe, kills| JoueurDegats { pseudo: pseudo.into(), profil: pseudo.into(), equipe, kills, inflige: 50, ..Default::default() };
+        let b = |manche, nous, eux| Bilan { partie: "m1".into(), manche, moi: Some("Moi".into()), nous, eux, joueurs: vec![j("Moi", 0, 2), j("Lui", 1, 1)], ..Default::default() };
+        let score = |nous, eux, partiel| Some(Resultat { manches: 3, nous, eux, kills: 9, partiel, ..Default::default() });
+        let neuve = |resultat| Rencontres { chemin: PathBuf::new(), parties: vec![PartieVue { date_ms: 5, resultat, ..partie("m1", "moi", &[("lui", false)]) }] };
+        let manches = [b(1, 1, 0), b(2, 1, 1), b(3, 2, 1)];
+        let r = |x: &Rencontres| x.parties[0].resultat.clone().unwrap();
+        // Score seul : tout est rempli ; rien à refaire ensuite
+        let mut a = neuve(score(2, 1, true));
+        assert_eq!(a.sans_scores(), ["m1"]);
+        assert!(a.completer("m1", &manches) && a.sans_scores().is_empty());
+        assert_eq!((r(&a).partiel, r(&a).kills, r(&a).degats, r(&a).detail.len(), r(&a).scores.len()), (false, 6, 150, 3, 2));
+        assert_eq!((a.parties[0].date_ms, a.parties[0].joueurs.len()), (5, 1));
+        // Suivie en direct : seul le tableau s'ajoute
+        let mut d = neuve(score(2, 1, false));
+        assert!(d.completer("m1", &manches));
+        assert_eq!((r(&d).kills, r(&d).scores.len()), (9, 2));
+        // Une manche manque, un autre score final, une partie inconnue : rien ne change
+        let mut n = neuve(score(4, 1, true));
+        assert!(!n.completer("m1", &manches) && !n.completer("m1", &manches[1..]) && !n.completer("m1", &[]) && !n.completer("m2", &manches));
+        assert_eq!(n.parties[0].resultat, score(4, 1, true));
     }
 
     #[test]

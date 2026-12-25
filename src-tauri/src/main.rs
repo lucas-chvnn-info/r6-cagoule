@@ -428,9 +428,16 @@ fn r6_lieux(app: AppHandle, profil: String) -> Vec<lieux_r6::MancheLieux> {
 #[tauri::command(async)]
 fn r6_lieux_relire(app: AppHandle) -> usize {
     let app2 = app.clone();
-    jeux::relire_lieux(&etat(&app), move |fait, total| {
+    let lues = jeux::relire_lieux(&etat(&app), move |fait, total| {
         let _ = app2.emit("r6_lieux", (fait, total));
-    })
+    });
+    // Puis les scoreboards des parties d'avant : la page se recharge s'il y en a de nouveaux
+    let _ = std::thread::Builder::new().name("scoreboards".into()).spawn(move || {
+        if jeux::relire_scores(&etat(&app)) > 0 {
+            let _ = app.emit("degats", ());
+        }
+    });
+    lues
 }
 
 /// Tes parties de R6 depuis une date (bilan de la dernière session, à l'accueil)
