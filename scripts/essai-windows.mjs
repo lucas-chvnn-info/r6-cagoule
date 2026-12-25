@@ -62,6 +62,9 @@ async function essaiPont() {
   const [codeBans, bans] = await demander('GET', '/v1/bans');
   mesures.pont.bans = { code: codeBans, maps: bans?.maps?.length, agents: bans?.agents?.length };
   if (codeBans !== 200 || !Array.isArray(bans.maps) || !Array.isArray(bans.agents)) erreurs.push('pont : bans');
+  const [codeSites, sites] = await demander('GET', '/v1/sites');
+  mesures.pont.sites = { code: codeSites, manche: sites?.manche, attaque: sites?.attaque };
+  if (codeSites !== 200 || !Array.isArray(sites?.exclus)) erreurs.push('pont : sites');
   // Pas de jeu en cours ici : le clip est refusé, avec la raison
   if (code !== 200 || clip.ok || !clip.message) erreurs.push('pont : bouton Clip');
   if (etat.clips.dernier !== null) erreurs.push('pont : dernier clip');

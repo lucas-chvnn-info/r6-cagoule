@@ -483,6 +483,52 @@ pub fn sites_joues(manches: &[MancheLieux], map: &str, partie: &str) -> Vec<(Str
     l
 }
 
+/// Les sites de la manche à venir, pour le téléphone (mêmes règles que `sitesExclus`, `siteProbable` et `sitesAChoisir` du tableau en jeu)
+#[derive(Serialize, Debug, PartialEq)]
+pub struct ConseilSites {
+    pub map: String,
+    pub manche: u32,
+    /// Ton camp à la manche à venir ; vide si on ne peut pas le savoir
+    pub attaque: Option<bool>,
+    /// Site que les adversaires vont sans doute défendre, et ceux que le jeu ne leur propose plus
+    pub probable: Option<String>,
+    pub exclus: Vec<String>,
+    /// Tes meilleurs sites en défense
+    pub a_prendre: Vec<SiteDefendu>,
+}
+
+pub fn conseil_sites(manches: &[MancheLieux], profil: &str, map: &str, partie: &str, manche: u32, attaque: Option<bool>) -> ConseilSites {
+    let moitie = |n: u32| n.saturating_sub(1) / 3;
+    let mut exclus: Vec<&String> = vec![];
+    for m in manches.iter().filter(|m| m.partie == partie && m.manche < manche && moitie(m.manche) == moitie(manche) && m.attaque == Some(true)) {
+        if let Some(site) = m.site.as_ref().filter(|s| m.faits.as_ref().is_some_and(|f| f.gagnee == Some(false)) && !exclus.contains(s)) {
+            exclus.push(site);
+        }
+    }
+    let joues = sites_joues(manches, map, partie);
+    let probable = joues.iter().find(|x| !exclus.contains(&&x.0)).filter(|_| joues.iter().map(|x| x.1).sum::<u32>() >= 6).map(|x| nom_site(&x.0));
+    let mut a_prendre = sites_defendus(manches, profil, map, (partie, manche));
+    a_prendre.retain(|s| !s.bloque && s.jouees >= 3 && s.gagnees * 2 >= s.jouees);
+    a_prendre.sort_by(|a, b| {
+        let note = |s: &SiteDefendu| f64::from(s.gagnees + 1) / f64::from(s.jouees + 2);
+        note(b).total_cmp(&note(a))
+    });
+    a_prendre.truncate(2);
+    a_prendre.iter_mut().for_each(|s| s.site = nom_site(&s.site));
+    ConseilSites { map: map.into(), manche, attaque, probable, exclus: exclus.into_iter().map(|s| nom_site(s)).collect(), a_prendre }
+}
+
+/// « 1F Kitchen<br/>1F Cafeteria » → « Kitchen · Cafeteria » ; l'étage reste si les deux bombes n'ont pas le même (`nomSite` de tracker.js)
+fn nom_site(texte: &str) -> String {
+    let l: Vec<(&str, &str)> = texte
+        .split("<br/>")
+        .map(|x| x.trim())
+        .map(|x| x.split_once(' ').filter(|(e, _)| matches!(e.as_bytes(), [b'B' | b'S'] | [b'B' | b'S' | b'0'..=b'9', b'0'..=b'9' | b'F'])).map_or(("", x), |(e, n)| (e, n.trim())))
+        .collect();
+    let meme = l.iter().all(|x| x.0 == l[0].0);
+    l.iter().map(|(e, n)| if meme || e.is_empty() { n.to_string() } else { format!("{e} {n}") }).collect::<Vec<_>>().join(" · ")
+}
+
 /// Une manche lue dans son replay, prête à être rangée
 pub fn manche_lieux(flux: &[u8], m: &crate::replays_r6::Manche, bilan: Option<&crate::degats_r6::Bilan>, partie: &str, date_ms: u64) -> Option<MancheLieux> {
     manche_de_vue(&crate::degats_r6::vue(flux, m, bilan)?, m, bilan, partie, date_ms)
@@ -595,6 +641,21 @@ mod tests {
             joueurs: vec![j("moi", 0, &[0, 1, 1, 0, 0, 100, 50, 60, 30, 0, 200, 70, 80, 30, 0]), j("ami", 0, &[0, 5, 5, 5, 0]), j("lui", 1, &[90, 10, 20, 30, 0]), j("loin", 1, &[0, 9, 9, 9, 0])],
             morts: vec![mort(10.0, "moi", "lui"), mort(10.0, "moi", "ami"), mort(12.0, "ami", "loin"), mort(20.0, "loin", "moi")],
         }
+    }
+
+    #[test]
+    fn sites_de_la_manche_a_venir() {
+        assert_eq!([nom_site("1F Kitchen<br/>1F Cafeteria"), nom_site("B1 Kayaks<br/>B1 Supply Room"), nom_site("B Lab<br/>B Lab Support"), nom_site("1F Bar<br/>2F Office"), nom_site("Big Room")],
+            ["Kitchen · Cafeteria", "Kayaks · Supply Room", "Lab · Lab Support", "1F Bar · 2F Office", "Big Room"]);
+        let m = |partie: &str, manche, site: &str, attaque, gagnee| MancheLieux { partie: partie.into(), manche, date_ms: 1, map: "Bank".into(), profil: "x".into(), operateur: "Ash".into(), attaque: Some(attaque), site: Some(site.into()), lieux: vec![], faits: Some(Faits { gagnee: Some(gagnee), ..Default::default() }), lu: LU, mires: Default::default(), echanges: Default::default(), armes: Default::default() };
+        let mut l: Vec<_> = (1..=4).map(|i| m("vieille", i, "1F A<br/>1F B", false, true)).collect();
+        l.extend([m("vieille", 5, "B C<br/>B D", true, true), m("vieille", 6, "B C<br/>B D", true, false), m("p", 1, "1F A<br/>1F B", true, false)]);
+        let c = conseil_sites(&l, "x", "Bank", "p", 2, Some(true));
+        assert_eq!((c.probable.as_deref(), c.exclus, c.a_prendre.len()), (Some("C · D"), vec!["A · B".to_string()], 1));
+        // Moitié suivante : tout redevient possible ; map inconnue : rien
+        assert_eq!(conseil_sites(&l, "x", "Bank", "p", 4, None).probable.as_deref(), Some("A · B"));
+        let rien = conseil_sites(&l, "x", "Villa", "z", 1, None);
+        assert!(rien.probable.is_none() && rien.exclus.is_empty() && rien.a_prendre.is_empty());
     }
 
     #[test]

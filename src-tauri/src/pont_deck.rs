@@ -49,6 +49,26 @@ fn rendre(r: Result<impl serde::Serialize, String>) -> (u16, Value) {
     }
 }
 
+/// Sites de la manche à venir ; vide hors d'une partie ou quand elle est finie
+fn sites(app: &AppHandle) -> Option<crate::lieux_r6::ConseilSites> {
+    let d = crate::degats_manches(app.clone());
+    let e = app.state::<Arc<crate::jeux::Etat>>();
+    let l = e.lieux.lock().unwrap();
+    if let Some(x) = &d.lobby {
+        let profil = &x.joueurs.iter().find(|j| j.lien == 5 || Some(&j.pseudo) == x.moi.as_ref())?.profil;
+        return Some(crate::lieux_r6::conseil_sites(&l.manches, &profil.to_lowercase(), x.map.as_ref()?, &x.partie, 1, None));
+    }
+    let b = d.manches.last()?;
+    if b.nous.max(b.eux) >= if b.manche > 6 { 5 } else { 4 } {
+        return None;
+    }
+    let n = b.manche;
+    // Trois manches par camp, puis on change à chaque prolongation (`prochaine` de tableau-calculs.js)
+    let attaque = b.attaque.filter(|_| n != 6 && matches!(b.mode, Some("flex" | "solo_duo" | "classee" | "normale"))).map(|a| if n < 3 || (n > 3 && n < 6) { a } else { !a });
+    let profil = &b.joueurs.iter().find(|j| Some(&j.pseudo) == b.moi.as_ref())?.profil;
+    Some(crate::lieux_r6::conseil_sites(&l.manches, &profil.to_lowercase(), b.map.as_ref()?, &b.partie, n + 1, attaque))
+}
+
 fn traiter(app: &AppHandle, revision: &Revision, d: &Demande) -> (u16, Value) {
     match (d.methode.as_str(), d.chemin.as_str()) {
         ("GET", "/v1/etat") => (200, etat(app, revision.actuelle())),
@@ -64,6 +84,7 @@ fn traiter(app: &AppHandle, revision: &Revision, d: &Demande) -> (u16, Value) {
             b.agents = crate::lieux_r6::agents_a_bannir(&e.lieux.lock().unwrap().manches, &profil);
             rendre(Ok(b))
         }
+        ("GET", "/v1/sites") => rendre(Ok(sites(app))),
         ("POST", "/v1/saisons") => match serde_json::from_value::<Vec<String>>(d.corps["profils"].clone()) {
             Ok(p) if p.len() <= 10 => rendre(Ok(crate::r6_saisons_joueurs(app.clone(), p))),
             _ => (400, Value::Null),

@@ -2340,6 +2340,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.117.0': [
+    { icone: 'recherche', titre: 'Les sites sur ton iPhone', texte: 'R6 Cagoule peut envoyer à Deck Cagoule le site probable des adversaires et ton meilleur site à défendre.' },
+  ],
   '1.116.1': [
     { icone: 'recherche', titre: 'Début de partie plus propre', texte: 'Le scoreboard n\'affiche plus de case de manche vide avant la première manche.' },
   ],
