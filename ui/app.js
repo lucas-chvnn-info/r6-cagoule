@@ -2340,6 +2340,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.115.3': [
+    { icone: 'courbe', titre: 'Moins à faire défiler', texte: 'Ton rang, ton KD et tes victoires tiennent sur une ligne : le contenu de chaque onglet du Tracker remonte à l\'écran.' },
+  ],
   '1.115.2': [
     { icone: 'courbe', titre: 'La bonne arme au bon agent', texte: 'Dans le tracker en jeu, l\'arme affichée est celle de l\'agent de la dernière manche, et les dégâts sont ceux de toute la partie.' },
   ],

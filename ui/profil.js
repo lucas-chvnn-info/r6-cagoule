@@ -63,15 +63,15 @@ export function profilHtml({ pseudo, sousTitre, niveau, liste, choix, enCours, e
   const duo = x.solo_duo, d = c.details, n = parties(c), rapide = !duo && !x.classe;
   const vieille = x === liste[0] && x.saison < enCours ? `<p class="pr-vieille">Pas encore de stats en ${e(nomSaison(enCours))} : voici ${e(nomSaison(x.saison, x.nom))}.</p>` : '';
   return `${tete}${vieille}
-    <div class="pr-rangs">${carteRang(duo ? 'Flex' : 'Classée', x, x.saison, 'flex', file === 'flex', !!duo)}${duo ? carteRang('Solo/duo', duo, x.saison, 'solo_duo', file === 'solo_duo', true) : ''}</div>
-    <div class="r6-tuiles">
+    <div class="pr-corps"><div class="pr-rangs${duo ? ' deux' : ''}">${carteRang(duo ? 'Flex' : 'Classée', x, x.saison, 'flex', file === 'flex', !!duo)}${duo ? carteRang('Solo/duo', duo, x.saison, 'solo_duo', file === 'solo_duo', true) : ''}</div>
+    <div class="r6-tuiles${d ? ' toutes' : ''}">
       ${tuile('KD', c.morts ? (c.kills / c.morts).toFixed(2) : '–', `${c.kills} kills · ${c.morts} morts`)}
       ${tuile('Victoires', pct(c.victoires, n), `${n} partie${s(n)}${rapide ? ` rapide${s(n)}` : ''}`, `${c.victoires} gagnées, ${c.defaites} perdues${c.abandons ? `, ${c.abandons} abandonnées` : ''}`)}
       ${d ? `${tuile('Headshots', pct(d.headshots, c.kills), `${d.headshots} kills`)}
       ${tuile('Manches', pct(d.manches_gagnees, d.manches_gagnees + d.manches_perdues), `${d.manches_gagnees + d.manches_perdues} jouées`)}
       ${tuile('Premier sang', pct(d.premiers_sangs, d.premiers_sangs + d.premieres_morts), `${d.premiers_sangs} pour, ${d.premieres_morts} contre`, 'Premiers duels de la manche gagnés')}
       ${tuile('Clutchs', d.clutchs, `${pct(d.clutchs, d.clutchs + d.clutchs_perdus)} réussis${d.aces ? ` · ${d.aces} ace${s(d.aces)}` : ''}`, 'Manches gagnées seul contre un ou plusieurs')}` : ''}
-    </div>`;
+    </div></div>`;
 }
 
 /** Tableau des saisons ; une ligne par classement, un clic ouvre la saison dans le profil */

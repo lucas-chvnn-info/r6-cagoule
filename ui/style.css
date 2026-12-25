@@ -1366,7 +1366,11 @@ button.tk-op:hover:not(:disabled) { background: var(--fond); box-shadow: none; }
 .pr-saison { margin-left: auto; display: flex; flex-direction: column; gap: 4px; } .pr-saison small { color: var(--discret); font-size: 12px; }
 .pr-saison select { min-width: 230px; }
 .pr-vieille { margin: 14px 0 0; color: var(--orange); font-size: 13.5px; }
-.pr-rangs { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 16px; }
+/* Rang, KD et victoires sur une ligne quand ça tient : l'onglet choisi remonte à l'écran. Les six tuiles gardent leur rangée. */
+.pr-corps { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.pr-rangs { flex: 3 1 400px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; } .pr-rangs.deux { flex-basis: 612px; }
+.pr-corps .r6-tuiles { flex: 2 1 312px; margin-top: 0; } .pr-corps .r6-tuiles.toutes { flex-basis: 100%; }
+.pr-corps .r6-tuiles:not(.toutes) .r6-tuile { justify-content: center; }
 .pr-rang { display: flex; align-items: center; gap: 18px; padding: 16px 20px; border-radius: 14px; background: var(--fond); border: 1px solid var(--bordure); text-align: left; color: inherit; font-weight: inherit; }
 .pr-rang.actif:not(.seul) { border-color: var(--accent); background: linear-gradient(110deg, rgba(74, 124, 255, .16), var(--fond) 70%); }
 .pr-logo { width: 98px; display: grid; place-items: center; flex: none; } .pr-rang:not(.actif) .pr-logo { opacity: .75; }
