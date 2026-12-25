@@ -483,6 +483,64 @@ pub fn sites_joues(manches: &[MancheLieux], map: &str, partie: &str) -> Vec<(Str
     l
 }
 
+/// Sites relevés sur 225 manches classées : le site probable marche dès la première partie, avant que tes manches ne comptent
+#[rustfmt::skip]
+const SITES_RELEVES: &[(&str, &str, u32)] = &[
+    ("Bank", "2F Executive Lounge<br/>2F CEO Office", 4),
+    ("Bank", "B Lockers<br/>B CCTV Room", 2),
+    ("Border", "2F Armory Lockers<br/>2F Archives", 14),
+    ("Border", "1F Bathroom<br/>1F Tellers", 8),
+    ("Border", "1F Ventilation Room<br/>1F Workshop", 2),
+    ("Chalet", "2F Master Bedroom<br/>2F Office", 7),
+    ("Chalet", "B Wine Cellar<br/>B Snowmobile Garage", 5),
+    ("Chalet", "1F Bar<br/>1F Gaming Room", 1),
+    ("Chalet", "1F Kitchen<br/>1F Dining Room", 1),
+    ("Clubhouse", "B Church<br/>B Arsenal Room", 4),
+    ("Clubhouse", "2F CCTV Room<br/>2F Cash Room", 3),
+    ("Clubhouse", "2F Gym<br/>2F Bedroom", 2),
+    ("Coastline", "1F Kitchen<br/>1F Service Entrance", 3),
+    ("Coastline", "2F Hookah Lounge<br/>2F Billiards Room", 2),
+    ("Consulate", "2F Consul Office<br/>2F Meeting Room", 13),
+    ("Consulate", "B Cafeteria<br/>B Garage", 12),
+    ("Consulate", "1F Exposition Room<br/>1F Piano Room", 1),
+    ("Fortress", "2F Bathroom<br/>2F Commander's Office", 4),
+    ("Fortress", "2F Dormitory<br/>2F Games Room", 2),
+    ("Kafe", "3F Bar<br/>3F Cocktail Lounge", 5),
+    ("Kafe", "1F Kitchen Service<br/>1F Kitchen Cooking", 4),
+    ("Kafe", "2F Reading Room<br/>2F Fireplace Hall", 1),
+    ("Kanal", "B1 Kayaks<br/>B1 Supply Room", 7),
+    ("Kanal", "2F Server Room<br/>2F Radar Room", 6),
+    ("Kanal", "1F Security Room<br/>1F Map Room", 2),
+    ("Lair", "2F Master Office<br/>2F R6 Room", 5),
+    ("Lair", "B Lab Support<br/>B Lab", 5),
+    ("Lair", "1F Bunks<br/>1F Briefing", 1),
+    ("Nighthaven Labs", "2F Command Center<br/>2F Servers", 16),
+    ("Nighthaven Labs", "B Assembly<br/>B Tank", 7),
+    ("Nighthaven Labs", "1F Kitchen<br/>1F Cafeteria", 5),
+    ("Nighthaven Labs", "1F Storage<br/>1F Control Room", 1),
+    ("Oregon", "2F Kids' Dorms<br/>2F Dorms Main Hall", 18),
+    ("Oregon", "B Laundry Room<br/>B Supply Room", 12),
+    ("Oregon", "1F Kitchen<br/>1F Dining Hall", 2),
+    ("Outback", "2F Laundry<br/>2F Piano Room", 3),
+    ("Outback", "2F Party Room<br/>2F Office", 1),
+    ("Villa", "2F Aviator Room<br/>2F Games Room", 19),
+    ("Villa", "2F Trophy Room<br/>2F Statuary Room", 8),
+    ("Villa", "B Art Storage<br/>B Old Office", 7),
+];
+
+/// Les sites relevés, plus ceux de tes manches, le plus joué d'abord
+pub fn sites_connus(manches: &[MancheLieux], map: &str, partie: &str) -> Vec<(String, u32)> {
+    let mut l = sites_joues(manches, map, partie);
+    for (_, site, n) in SITES_RELEVES.iter().filter(|x| x.0 == map) {
+        match l.iter_mut().find(|x| x.0 == *site) {
+            Some(x) => x.1 += n,
+            None => l.push((site.to_string(), *n)),
+        }
+    }
+    l.sort_by_key(|x| std::cmp::Reverse(x.1));
+    l
+}
+
 /// Les sites de la manche à venir, pour le téléphone (mêmes règles que `sitesExclus`, `siteProbable` et `sitesAChoisir` du tableau en jeu)
 #[derive(Serialize, Debug, PartialEq)]
 pub struct ConseilSites {
@@ -505,7 +563,7 @@ pub fn conseil_sites(manches: &[MancheLieux], profil: &str, map: &str, partie: &
             exclus.push(site);
         }
     }
-    let joues = sites_joues(manches, map, partie);
+    let joues = sites_connus(manches, map, partie);
     let probable = joues.iter().find(|x| !exclus.contains(&&x.0)).filter(|_| joues.iter().map(|x| x.1).sum::<u32>() >= 6).map(|x| nom_site(&x.0));
     let mut a_prendre = sites_defendus(manches, profil, map, (partie, manche));
     a_prendre.retain(|s| !s.bloque && s.jouees >= 3 && s.gagnees * 2 >= s.jouees);
@@ -647,15 +705,18 @@ mod tests {
     fn sites_de_la_manche_a_venir() {
         assert_eq!([nom_site("1F Kitchen<br/>1F Cafeteria"), nom_site("B1 Kayaks<br/>B1 Supply Room"), nom_site("B Lab<br/>B Lab Support"), nom_site("1F Bar<br/>2F Office"), nom_site("Big Room")],
             ["Kitchen · Cafeteria", "Kayaks · Supply Room", "Lab · Lab Support", "1F Bar · 2F Office", "Big Room"]);
-        let m = |partie: &str, manche, site: &str, attaque, gagnee| MancheLieux { partie: partie.into(), manche, date_ms: 1, map: "Bank".into(), profil: "x".into(), operateur: "Ash".into(), attaque: Some(attaque), site: Some(site.into()), lieux: vec![], faits: Some(Faits { gagnee: Some(gagnee), ..Default::default() }), lu: LU, mires: Default::default(), echanges: Default::default(), armes: Default::default() };
+        let m = |partie: &str, manche, site: &str, attaque, gagnee| MancheLieux { partie: partie.into(), manche, date_ms: 1, map: "Essai".into(), profil: "x".into(), operateur: "Ash".into(), attaque: Some(attaque), site: Some(site.into()), lieux: vec![], faits: Some(Faits { gagnee: Some(gagnee), ..Default::default() }), lu: LU, mires: Default::default(), echanges: Default::default(), armes: Default::default() };
         let mut l: Vec<_> = (1..=4).map(|i| m("vieille", i, "1F A<br/>1F B", false, true)).collect();
         l.extend([m("vieille", 5, "B C<br/>B D", true, true), m("vieille", 6, "B C<br/>B D", true, false), m("p", 1, "1F A<br/>1F B", true, false)]);
-        let c = conseil_sites(&l, "x", "Bank", "p", 2, Some(true));
+        let c = conseil_sites(&l, "x", "Essai", "p", 2, Some(true));
         assert_eq!((c.probable.as_deref(), c.exclus, c.a_prendre.len()), (Some("C · D"), vec!["A · B".to_string()], 1));
         // Moitié suivante : tout redevient possible ; map inconnue : rien
-        assert_eq!(conseil_sites(&l, "x", "Bank", "p", 4, None).probable.as_deref(), Some("A · B"));
-        let rien = conseil_sites(&l, "x", "Villa", "z", 1, None);
+        assert_eq!(conseil_sites(&l, "x", "Essai", "p", 4, None).probable.as_deref(), Some("A · B"));
+        let rien = conseil_sites(&l, "x", "Inconnue", "z", 1, None);
         assert!(rien.probable.is_none() && rien.exclus.is_empty() && rien.a_prendre.is_empty());
+        // Sans aucune manche à toi, les sites relevés suffisent
+        assert_eq!(conseil_sites(&[], "x", "Villa", "z", 1, None).probable.as_deref(), Some("Aviator Room · Games Room"));
+        assert_eq!(sites_connus(&[], "Villa", "z").iter().map(|x| x.1).sum::<u32>(), 34);
     }
 
     #[test]

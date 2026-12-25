@@ -439,7 +439,7 @@ fn r6_sites(app: AppHandle, profil: String, map: String, partie: String, manche:
 /// Sites les plus joués sur une map, pour deviner celui des adversaires dans le tableau en jeu
 #[tauri::command(async)]
 fn r6_sites_joues(app: AppHandle, map: String, partie: String) -> Vec<(String, u32)> {
-    lieux_r6::sites_joues(&etat(&app).lieux.lock().unwrap().manches, &map, &partie)
+    lieux_r6::sites_connus(&etat(&app).lieux.lock().unwrap().manches, &map, &partie)
 }
 
 /// Lit les replays encore sur le PC pour compléter la carte de chaleur ; renvoie le nombre de manches ajoutées
