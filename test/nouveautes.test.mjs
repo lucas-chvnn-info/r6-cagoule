@@ -14,3 +14,8 @@ test('rien de déjà vu, rien du futur, seulement l\'actuelle si on ne sait pas'
   assert.equal(titres('1.1.0', '1.2.0'), 'ab');
   assert.equal(titres(null, '1.3.0'), 'c');
 });
+test('beaucoup de versions sautées : les corrections laissent la place aux nouveautés', () => {
+  const n = (...l) => Object.fromEntries(l.map((v) => [v, [{ titre: v }]]));
+  assert.deepEqual(nouveautesDepuis(n('1.1.0', '1.2.0', '1.3.0', '1.3.1', '1.4.0', '1.5.0', '1.5.1'), '1.0.0', '1.5.1').map((e) => e.titre), ['1.5.0', '1.4.0', '1.3.0', '1.2.0', '1.1.0']);
+  assert.deepEqual(nouveautesDepuis(n('1.4.0', '1.5.0', '1.5.1'), '1.0.0', '1.5.1').map((e) => e.titre), ['1.5.1', '1.5.0', '1.4.0']);
+});

@@ -16,7 +16,7 @@ import { choisirMoments, trierClips } from './bestof.js';
 import { creerChaleur, pointsDe, resumer } from './chaleur.js';
 import { NIVEAUX, calculer, comparer, resumerR6 } from './trophees.js';
 import { creerTrophees3d } from './trophees3d.js';
-import { detailKill, exploit } from './exploit.js';
+import { detailKill, exploit, situations } from './exploit.js';
 import { MOYENNES, objectif, mesArmes, armesParAgent, conseilArmes, visee, conseilVisee, impact, conseilImpact, conseilTemps, conseilDuels, duels, parTemps } from './impact.js';
 import { agentsSaisonHtml, rappelCle } from './agents-saison.js';
 
@@ -1435,12 +1435,13 @@ function ficheR6(f) {
       <small class="discret">Manche ${f.manche || '?'}${f.attaque === true ? ' · Attaque' : f.attaque === false ? ' · Défense' : ''}${joueur(moi).operateur ? ` · ${esc(joueur(moi).operateur)}` : ''}</small></div>
     <div class="fr-resultat">${score}${resultat}</div></div>`;
   // Kill feed : les kills du clip en premier plan, ceux hors du clip estompés ; clic = aller au moment
+  const reste = situations(f.joueurs, f.kills, moi);
   const kills = (f.kills || [])
-    .map((k) => {
+    .map((k, i) => {
       const t = k.t ?? k.t_ko;
       const mien = k.tueur === moi || k.victime === moi;
       return `<button class="fr-kill${mien ? ' mien' : ''}${t == null ? ' hors' : ''}" ${t != null ? `data-t="${t}"` : 'disabled'} title="${t != null ? 'Voir ce moment' : 'Avant ou après le clip'}">
-        <span class="fr-temps">${t != null ? tempsCourt(t) : '—'}</span>
+        <span class="fr-temps">${t != null ? tempsCourt(t) : reste[i] ? '' : '—'}${reste[i] ? `<small class="${reste[i][0] > reste[i][1] ? 'mieux' : reste[i][0] < reste[i][1] ? 'pire' : ''}" title="Encore en vie après ce kill : ${reste[i][0]} chez toi, ${reste[i][1]} en face">${reste[i].join('v')}</small>` : ''}</span>
         ${op(k.tueur)}${nom(k.tueur)}
         <span class="fr-arme">${k.par ? `<small class="fr-par">${esc(k.par)}</small>` : k.headshot ? '<svg viewBox="0 0 24 24" aria-label="Headshot"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M14 7l5 5-5 5"/></svg>'}${k.ko ? '<small>KO</small>' : ''}</span>
         ${op(k.victime)}${nom(k.victime)}</button>`;
@@ -2339,6 +2340,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.110.0': [
+    { icone: 'duo', titre: 'La situation à chaque kill', texte: 'À côté d\'un clip, le kill feed montre combien il restait de joueurs de chaque côté : 4v3, 2v1…' },
+  ],
   '1.109.0': [
     { icone: 'courbe', titre: 'Un objectif par semaine', texte: 'À l\'accueil, sous « Cette semaine » : ton point faible du moment, à améliorer d\'ici dimanche. Il change chaque lundi.' },
   ],
