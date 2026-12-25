@@ -2327,6 +2327,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.100.1': [
+    { icone: 'recherche', titre: 'Tracker entier sur petit écran', texte: 'En jeu, la fiche du joueur n\'est plus coupée quand Windows agrandit l\'affichage (125 ou 150 %).' },
+  ],
   '1.100.0': [
     { icone: 'recherche', titre: 'Un joueur quitte ?', texte: 'Il est marqué « Parti » dans le tableau en jeu, et le tracker garde son rang et ses saisons.' },
   ],
