@@ -1,12 +1,15 @@
 // Essai de la vraie app sur un vrai Windows (CI) : elle s'ouvre, chaque page s'affiche sans erreur, le tableau de la partie aussi.
 // node scripts/essai-windows.mjs <exe> <dossier des captures>
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import puppeteer from 'puppeteer-core';
 
 const [exe, sortie] = process.argv.slice(2), PORT = 9333, erreurs = [], mesures = {};
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 mkdirSync(sortie, { recursive: true });
+// Comme si Deck Cagoule était installé : le pont local s'ouvre
+mkdirSync(`${process.env.APPDATA}\\ch.lucas-chvnn.deck-cagoule`, { recursive: true });
 const debut = Date.now();
 const app = spawn(exe, [], {
   env: { ...process.env, R6_CAGOULE_ESSAI_PORT: String(PORT) },
@@ -36,6 +39,27 @@ const suivre = (p, nom) => {
   p.on('pageerror', (e) => erreurs.push(`${nom} : ${e.message}`));
   p.on('console', (m) => { if (m.type() === 'error') erreurs.push(`${nom} (console) : ${m.text()}`); });
 };
+
+/** Le pont de Deck Cagoule : la partie affichée dans le tableau, le bouton Clip, et tout refusé sans jeton ou depuis une page web */
+async function essaiPont() {
+  const f = `${process.env.APPDATA}\\ch.lucas-chvnn.r6-cagoule\\pont.json`;
+  const { port, jeton } = await jusqua('Adresse du pont', async () => existsSync(f) && JSON.parse(readFileSync(f, 'utf8')), 15000);
+  const demander = (method, path, corps, headers = { 'X-Jeton': jeton }) => new Promise((ok, non) => {
+    const t = corps ? JSON.stringify(corps) : '';
+    const r = request({ host: '127.0.0.1', port, method, path, headers: { ...headers, 'Content-Length': Buffer.byteLength(t) } }, (s) => { let l = ''; s.setEncoding('utf8'); s.on('data', (x) => (l += x)); s.on('end', () => ok([s.statusCode, JSON.parse(l || 'null')])); });
+    r.on('error', non);
+    r.end(t);
+  });
+  const [, etat] = await demander('GET', '/v1/etat'), [, tableau] = await demander('GET', '/v1/tableau'), avant = Date.now();
+  const [, attente] = await demander('GET', `/v1/attendre?revision=${etat.revision + 1e6}`);
+  const [code, clip] = await demander('POST', '/v1/clip');
+  const refus = [(await demander('GET', '/v1/etat', null, {}))[0], (await demander('GET', '/v1/etat', null, { 'X-Jeton': jeton, Origin: 'https://exemple.ch' }))[0], (await demander('GET', '/v1/rien'))[0], (await demander('POST', '/v1/agents', { joueurs: 'x' }))[0]];
+  mesures.pont = { version: etat.version, revision: attente.revision, attente_ms: Date.now() - avant, joueurs: tableau.manches.at(-1)?.joueurs.length, code, clip, refus };
+  if (mesures.pont.joueurs !== 10) erreurs.push('pont : joueurs absents');
+  // Pas de jeu en cours ici : le clip est refusé, avec la raison
+  if (code !== 200 || clip.ok || !clip.message) erreurs.push('pont : bouton Clip');
+  if (refus.join() !== '401,403,404,400') erreurs.push(`pont : refus ${refus}`);
+}
 
 /** Une partie gardée sur Bank : son plan sur l'accueil, puis un round revu en vidéo */
 async function essaiRounds(p) {
@@ -122,6 +146,8 @@ try {
   await t.screenshot({ path: `${sortie}/00-tableau-tracker.png` });
   mesures.tracker = await t.evaluate(async () => ({ joueurs: document.querySelectorAll('.suivi[data-pseudo]').length, vue: await window.__TAURI__.core.invoke('tableau_vue', { vue: null }) }));
   if (mesures.tracker.joueurs !== 10 || mesures.tracker.vue !== 'tracker') erreurs.push('tableau : vue du tracker incomplète');
+
+  await essaiPont();
 
   // Tauri enlève « index.html » de l'adresse
   const p = await jusqua('Fenêtre principale', async () => (await nav.pages()).find((x) => /^https?:\/\/tauri\.localhost\/(index\.html)?([?#]|$)/.test(x.url())));

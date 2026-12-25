@@ -1,6 +1,6 @@
 [package]
 name = "r6-cagoule"
-version = "1.88.0"
+version = "1.89.0"
 description = "Clips, tracker, coach et replays en 3D pour Rainbow Six Siege"
 authors = ["Lucas Chavanne"]
 license = "MIT"
@@ -29,6 +29,7 @@ windows-sys = { version = "0.61", features = [
   "Win32_System_ProcessStatus",
   "Win32_System_LibraryLoader",
   "Win32_Security",
+  "Win32_Security_Cryptography",
   "Win32_System_SystemInformation",
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",

@@ -26,6 +26,8 @@ mod liens;
 mod lieux_r6;
 mod maj;
 mod partage;
+mod pont;
+mod pont_deck;
 mod ps;
 mod raccourci;
 mod rencontres;
@@ -1018,6 +1020,7 @@ fn main() {
                 jeux::recaler_anciens(&app_clips);
             });
             maj::lancer(app.handle().clone());
+            pont_deck::lancer(app.handle().clone());
             // Touche des clips : la sauvegarde se fait dans son propre fil
             let app_touche = app.handle().clone();
             let raccourci = raccourci::Raccourci::lancer(move || {

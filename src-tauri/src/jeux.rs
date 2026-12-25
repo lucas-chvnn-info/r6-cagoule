@@ -1472,7 +1472,8 @@ pub fn alerte_replays(etat: &Etat) -> Option<String> {
     }
 }
 
-pub fn touche_clips(app: &AppHandle) {
+/// Garde le moment. Ok : ce qui est gardé ; Err : pourquoi rien ne l'est
+pub fn touche_clips(app: &AppHandle) -> Result<String, String> {
     use windows_sys::Win32::System::Diagnostics::Debug::MessageBeep;
     use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONHAND, MB_OK};
     let etat = app.state::<Arc<Etat>>();
@@ -1484,8 +1485,9 @@ pub fn touche_clips(app: &AppHandle) {
         .and_then(|s| s.enregistreur.as_ref().map(|e| (e.dossier.clone(), e.jeu.clone(), s.pseudo_r6.clone())));
     let Some((dossier, jeu, pseudo)) = infos else {
         unsafe { MessageBeep(MB_ICONHAND) };
-        let _ = app.emit("clip_erreur", pourquoi_pas_de_clip(&etat));
-        return;
+        let pourquoi = pourquoi_pas_de_clip(&etat);
+        let _ = app.emit("clip_erreur", &pourquoi);
+        return Err(pourquoi);
     };
     let duree = etat.stock.donnees.lock().unwrap().reglages.clips_duree_s.clamp(10, 180);
     // Dans R6, le compte joué est ajouté au nom : « Rainbow Six Siege · Pseudo 2026-11-17 21h42m05 »
@@ -1497,10 +1499,12 @@ pub fn touche_clips(app: &AppHandle) {
                 s.clips_manuels.push((chemin.clone(), debut, duree));
             }
             signaler_clip(app, &etat.stock, &chemin);
+            Ok(format!("{} s gardées", duree.round()))
         }
         Err(e) => {
             unsafe { MessageBeep(MB_ICONHAND) };
-            let _ = app.emit("clip_erreur", e);
+            let _ = app.emit("clip_erreur", &e);
+            Err(e)
         }
     }
 }

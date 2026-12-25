@@ -2324,6 +2324,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.89.0': [
+    { icone: 'jouer', titre: 'Prêt pour ton téléphone', texte: 'R6 Cagoule sait donner le tracker et le bouton Clip à Deck Cagoule, l\'app en préparation qui fera de ton iPhone un deuxième écran de jeu.' },
+  ],
   '1.88.0': [
     { icone: 'recherche', titre: 'Tes agents de la saison', texte: 'Tracker → Opérateurs : manches gagnées, KD et headshots avec chacun, sur toutes tes parties. Tu vois lequel te fait gagner et lequel te coûte cher.' },
     { icone: 'jouer', titre: 'Clips du serveur plus rapides', texte: 'Tes favoris et tes derniers clips sont aussi gardés sur ton PC, dans la limite choisie dans les réglages des clips. Les copies se font hors des parties.' },
