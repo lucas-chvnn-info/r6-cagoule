@@ -2340,6 +2340,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.115.1': [
+    { icone: 'recherche', titre: 'De vrais bons agents', texte: '« Tes meilleurs ici » ne propose plus un agent avec lequel tu fais moins bien que d\'habitude.' },
+  ],
   '1.115.0': [
     { icone: 'recherche', titre: 'Par où ils arrivent', texte: 'Quand tu défends, le scoreboard en jeu montre les lieux d\'arrivée choisis par les attaquants adverses depuis le début de la partie.' },
   ],

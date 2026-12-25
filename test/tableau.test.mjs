@@ -41,7 +41,7 @@ test('toi sur la map : sans la partie en cours', () => {
 });
 test('tes meilleurs opérateurs : bon camp, bonne map, au moins 3 manches', () => {
   const l = [partie('a', 'Bank', 4, 1, [d('Ash', 2, true), d('Ash', 2, true), d('Ash', 1, false), d('Ace', 0, true), d('Ace', 1, true), d('Ace', 0, true), d('Fuze', 5, false), d('Doc', 3, false, false)]), partie('b', 'Villa', 4, 1, [d('Fuze', 5, false), d('Fuze', 5, false)])];
-  assert.deepEqual(tesMeilleurs(l, 'Bank', true), [{ nom: 'Ash', kd: 2.5, manches: 3 }, { nom: 'Ace', kd: 1 / 3, manches: 3 }]);
+  assert.deepEqual(tesMeilleurs(l, 'Bank', true), [{ nom: 'Ash', kd: 2.5, manches: 3 }]); // Ace, 0,33 de KD : jamais un conseil
   assert.deepEqual(tesMeilleurs([], 'Bank', true), []);
 });
 

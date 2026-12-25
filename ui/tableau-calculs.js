@@ -130,11 +130,12 @@ export function toiSur(parties, map, enCours) {
   return l.length ? { gagnees, perdues: l.length - gagnees } : null;
 }
 
-/** Tes 3 meilleurs opérateurs dans un camp sur cette map : [{ nom, kd, manches }]. 3 manches au moins ; peu de manches pèsent moins. */
+/** Tes 3 meilleurs opérateurs dans un camp sur cette map : [{ nom, kd, manches }]. 3 manches au moins, et 1 de KD ou ta moyenne
+ *  dans ce camp ; peu de manches pèsent moins. */
 export function tesMeilleurs(parties, map, attaque) {
   const camp = manchesJouees(parties).filter((m) => m.attaque === attaque), t = camp.reduce((a, m) => ({ k: a.k + m.kills, d: a.d + (m.mort ? 1 : 0) }), { k: 0, d: 0 }), base = ratio(t.k, t.d);
   const note = (o) => (o.kills + 4 * base) / (o.morts + 4);
-  return grouper(camp.filter((m) => m.map === map), (m) => m.op).filter((o) => o.manches >= 3).sort((a, b) => note(b) - note(a)).slice(0, 3).map((o) => ({ nom: o.nom, kd: ratio(o.kills, o.morts), manches: o.manches }));
+  return grouper(camp.filter((m) => m.map === map), (m) => m.op).filter((o) => o.manches >= 3 && ratio(o.kills, o.morts) >= Math.min(1, base)).sort((a, b) => note(b) - note(a)).slice(0, 3).map((o) => ({ nom: o.nom, kd: ratio(o.kills, o.morts), manches: o.manches }));
 }
 
 /** Première mort de chaque manche : { nous, eux } = premiers kills de chaque équipe, { proie } = l'adversaire tombé en premier
