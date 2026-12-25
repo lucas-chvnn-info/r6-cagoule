@@ -253,6 +253,16 @@ export function mvp(cumul) {
   return c?.k ? nom : null;
 }
 
+/** Record battu dans la partie finie `partie` : « 14 kills » ou « 1620 dégâts », avec l'ancien ; null sinon, ou avec moins de 10 parties suivies.
+ *  `toi` : { k, donnes }. Les kills passent avant les dégâts. */
+export function record(parties, partie, toi) {
+  const l = parties.filter((p) => p.partie !== partie && p.resultat && !p.resultat.partiel);
+  if (l.length < 10 || !toi) return null;
+  const haut = (cle) => Math.max(...l.map((p) => p.resultat[cle] || 0)), kills = haut('kills'), degats = haut('degats');
+  if (toi.k > kills) return { texte: `${toi.k} kills`, avant: kills };
+  return toi.donnes > degats ? { texte: `${toi.donnes} dégâts`, avant: degats } : null;
+}
+
 /** Ta soirée, partie finie comprise : { gagnees, perdues } ; null si c'est la première. `gagnee` : issue de la partie `partie` */
 export function soiree(parties, partie, gagnee, maintenant = Date.now()) {
   const l = derniereSession([{ partie, date_ms: maintenant, resultat: { nous: gagnee ? 1 : 0, eux: gagnee ? 0 : 1 } }, ...parties.filter((p) => p.partie !== partie)]);

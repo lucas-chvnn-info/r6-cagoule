@@ -199,3 +199,14 @@ test('joueur parti : son profil et son agent viennent des manches d’avant', as
   assert.equal(avecPartis([entier]), entier, 'rien à changer : la même manche');
   assert.equal(avecPartis([]), undefined);
 });
+
+test('record battu en fin de partie', async () => {
+  const { record } = await import('../ui/tableau-calculs.js');
+  const l = Array.from({ length: 10 }, (_, i) => ({ partie: `m${i}`, resultat: { kills: i, degats: 100 * i } }));
+  assert.deepEqual(record(l, 'x', { k: 10, donnes: 2000 }), { texte: '10 kills', avant: 9 });
+  assert.deepEqual(record(l, 'x', { k: 9, donnes: 901 }), { texte: '901 dégâts', avant: 900 });
+  assert.equal(record(l, 'x', { k: 9, donnes: 900 }), null);
+  // La partie elle-même est déjà dans l'historique : elle ne compte pas, et il en reste trop peu
+  assert.equal(record(l, 'm3', { k: 99, donnes: 0 }), null);
+  assert.equal(record([...l, { partie: 'p', resultat: { kills: 50, degats: 0, partiel: true } }], 'x', undefined), null);
+});

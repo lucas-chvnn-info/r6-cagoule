@@ -1,6 +1,6 @@
 // Tableau de la partie de R6 (Ctrl+X), d'après les replays des manches déjà jouées : score, K/D/A, HS %, dégâts,
 // opérateurs, joueurs déjà croisés (contre / avec, sur chacun de tes comptes) et groupes (une couleur chacun).
-import { avecPartis, mvp, PARTI, niveauEquipe, soiree, MODES, beteNoire, duel, empreinte, favori, forme, groupesDe, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
+import { avecPartis, mvp, PARTI, record, niveauEquipe, soiree, MODES, beteNoire, duel, empreinte, favori, forme, groupesDe, leursOperateurs, menace, petitCompte, premiersKills, prochaine, rangPour, resultat, sesArmes, sesManches, tesMeilleurs, toiSur } from './tableau-calculs.js';
 import { suiviHtml } from './suivi-jeu.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -229,6 +229,8 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   if (fin != null) infos.push(`<div><small>Partie finie</small><b class="${fin ? 'gagne' : 'perdu'}">${fin ? 'Victoire' : 'Défaite'} ${b.nous} – ${b.eux}</b></div>`);
   const premier = fin == null ? null : mvp(cumul), soir = fin == null ? null : soiree(histo.parties, b.partie, fin);
   if (premier) infos.push(`<div title="Le plus de kills de la partie"><small>MVP</small><b${premier === b.moi ? ' class="gagne"' : ''}>${premier === b.moi ? 'Toi' : esc(premier)}</b></div>`);
+  const battu = fin == null ? null : record(histo.parties, b.partie, cumul[b.moi]);
+  if (battu) infos.push(`<div title="Ton ancien record : ${battu.avant}"><small>Record</small><b class="record">${battu.texte}</b></div>`);
   if (soir) infos.push(`<div title="Tes parties de la session : gagnées – perdues"><small>Ta soirée</small><b>${soir.gagnees} – ${soir.perdues}</b></div>`);
   if (suite) infos.push(`<div><small>Manche ${suite.manche}</small><b>${suite.attaque == null ? 'prolongation' : suite.attaque ? 'tu attaques' : 'tu défends'}</b></div>`);
   const prises = suite && suite.attaque != null ? leursOperateurs(manches, suite.attaque).slice(0, 6) : [];

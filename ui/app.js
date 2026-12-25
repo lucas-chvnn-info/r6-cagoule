@@ -2327,6 +2327,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.102.0': [
+    { icone: 'recherche', titre: 'Record battu', texte: 'À la fin d\'une partie, le scoreboard en jeu te dit si tu viens de battre ton record de kills ou de dégâts.' },
+  ],
   '1.101.0': [
     { icone: 'recherche', titre: 'Retrouver une partie', texte: 'Tracker → Historique : filtre par victoires, défaites, MVP, map, ou par joueur croisé.' },
   ],
