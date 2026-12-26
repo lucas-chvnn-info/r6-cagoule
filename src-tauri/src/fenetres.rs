@@ -46,7 +46,6 @@ pub fn essai_tableau(app: &AppHandle) {
         ..Default::default()
     };
     *app.state::<std::sync::Arc<crate::jeux::Etat>>().degats.lock().unwrap() = vec![manche(1), manche(2)];
-    ouvrir_degats(app);
     basculer_tableau(app, "scores");
     // Refermé comme avec Ctrl+X
     let app = app.clone();
@@ -65,6 +64,8 @@ pub fn essai_tableau(app: &AppHandle) {
         assert!(vue(false), "essai : tableau pas caché");
         montrer_tableau(&app, "scores");
         assert!(vue(true), "essai : tableau pas revenu");
+        // Après : ouvrir le tableau enlève la fenêtre des dégâts
+        ouvrir_degats(&app);
         // Clic molette : le tableau passe devant, puis rend la main. Noté pour l'essai, qui le vérifie.
         std::thread::sleep(std::time::Duration::from_secs(12));
         let prise = prendre_souris(&app) && souris_prise();
@@ -125,22 +126,111 @@ const DEGATS_GARDEE: std::time::Duration = std::time::Duration::from_secs(25);
 /// Dégâts de la manche, à gauche au milieu de l'écran pendant 20 s. Jamais activée, même quand on clique
 /// sur ses boutons (le jeu garde le clavier et ne se réduit pas).
 pub fn ouvrir_degats(app: &AppHandle) {
+    // En train d'être placée : elle reste là, avec son exemple
+    if PLACEMENT.load(Ordering::SeqCst) {
+        return;
+    }
+    creer_degats(app);
+    fermer_degats_dans(app, DEGATS_DUREE);
+}
+
+/// Ouverte depuis les réglages pour choisir sa place : elle attend, avec un exemple
+static PLACEMENT: AtomicBool = AtomicBool::new(false);
+
+pub fn degats_en_placement() -> bool {
+    PLACEMENT.load(Ordering::SeqCst)
+}
+
+/// Place choisie par l'utilisateur (pixels de l'écran), gardée à part des réglages
+fn fichier_place(app: &AppHandle) -> std::path::PathBuf {
+    app.state::<std::sync::Arc<crate::jeux::Etat>>().stock.dossier().join("degats-place.json")
+}
+
+pub fn placer_degats(app: &AppHandle) {
+    fermer_degats(app);
+    PLACEMENT.store(true, Ordering::SeqCst);
+    let app = app.clone();
+    // La fenêtre d'avant finit de se fermer : deux fenêtres ne peuvent pas porter le même nom
+    let _ = std::thread::Builder::new().name("degats-placer".into()).spawn(move || {
+        for _ in 0..40 {
+            if app.get_webview_window("degats").is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        creer_degats(&app);
+    });
+}
+
+pub fn fermer_degats(app: &AppHandle) {
+    PLACEMENT.store(false, Ordering::SeqCst);
+    GENERATION_DEGATS.fetch_add(1, Ordering::SeqCst);
+    if let Some(f) = app.get_webview_window("degats") {
+        let _ = f.destroy();
+    }
+}
+
+/// Glisser la fenêtre à la souris. `etape` : 0 = attrapée, 1 = déplacée, 2 = lâchée (sa place est gardée), 3 = place d'origine
+pub fn glisser_degats(app: &AppHandle, etape: u8) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    static ECART: std::sync::Mutex<(i32, i32)> = std::sync::Mutex::new((0, 0));
+    let Some(f) = app.get_webview_window("degats") else { return };
+    let Ok(h) = f.hwnd() else { return };
+    let h = h.0 as windows_sys::Win32::Foundation::HWND;
+    if etape == 3 {
+        // Vide plutôt qu'effacé : un fichier absent est relu dans sa copie de secours
+        crate::secours::ecrire_serre(&fichier_place(app), &None::<(i32, i32)>);
+        let (x, y) = place_degats(app);
+        let _ = f.set_position(tauri::PhysicalPosition::new(x, y));
+        return;
+    }
+    let (souris, cadre) = unsafe {
+        let (mut p, mut c) = (std::mem::zeroed(), std::mem::zeroed());
+        GetCursorPos(&mut p);
+        GetWindowRect(h, &mut c);
+        (p, c)
+    };
+    let mut ecart = ECART.lock().unwrap();
+    match etape {
+        0 => *ecart = (souris.x - cadre.left, souris.y - cadre.top),
+        1 => unsafe {
+            SetWindowPos(h, HWND_TOPMOST, souris.x - ecart.0, souris.y - ecart.1, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+        },
+        _ => crate::secours::ecrire_serre(&fichier_place(app), &Some((cadre.left, cadre.top))),
+    }
+}
+
+/// Coin de la fenêtre des dégâts : la place choisie si elle est encore sur un écran, sinon à gauche au milieu
+fn place_degats(app: &AppHandle) -> (i32, i32) {
+    let choisie: Option<(i32, i32)> = crate::secours::lire_json(&fichier_place(app));
+    if let Some((x, y)) = choisie {
+        let visible = app.available_monitors().unwrap_or_default().iter().any(|e| {
+            let (p, t) = (e.position(), e.size());
+            // Au moins son en-tête, pour pouvoir la reprendre
+            x + 200 > p.x && x + 100 < p.x + t.width as i32 && y >= p.y - 10 && y + 60 < p.y + t.height as i32
+        });
+        if visible {
+            return (x, y);
+        }
+    }
+    match app.primary_monitor() {
+        Ok(Some(e)) => {
+            let hauteur = DEGATS_TAILLE.1 * e.scale_factor();
+            (e.position().x + (24.0 * e.scale_factor()) as i32, e.position().y + ((e.size().height as f64 - hauteur) / 2.0).max(0.0) as i32)
+        }
+        _ => (24, 160),
+    }
+}
+
+fn creer_degats(app: &AppHandle) {
     // Déjà ouverte : elle se met à jour seule (signal « degats » envoyé avec le nouveau bilan)
     if app.get_webview_window("degats").is_none() {
         let app2 = app.clone();
         let _ = app.run_on_main_thread(move || {
-            let (mut x, mut y) = (24.0, 160.0);
-            if let Ok(Some(ecran)) = app2.primary_monitor() {
-                let echelle = ecran.scale_factor();
-                let p = ecran.position().to_logical::<f64>(echelle);
-                let t = ecran.size().to_logical::<f64>(echelle);
-                x = p.x + 24.0;
-                y = p.y + ((t.height - DEGATS_TAILLE.1) / 2.0).max(0.0);
-            }
+            let (x, y) = place_degats(&app2);
             let f = fenetre(&app2, "degats", WebviewUrl::App("degats.html".into()))
                 .title("R6 Cagoule – dégâts")
                 .inner_size(DEGATS_TAILLE.0, DEGATS_TAILLE.1)
-                .position(x, y)
                 .decorations(false)
                 .transparent(true)
                 .shadow(false)
@@ -153,12 +243,12 @@ pub fn ouvrir_degats(app: &AppHandle) {
                 .visible(false)
                 .build();
             if let Ok(f) = f {
+                let _ = f.set_position(tauri::PhysicalPosition::new(x, y));
                 // Ses boutons ne servent que si le jeu ne tient pas tout l'écran
-                afficher_sans_activer(&f, crate::plein_ecran::occupe());
+                afficher_sans_activer(&f, !degats_en_placement() && crate::plein_ecran::occupe());
             }
         });
     }
-    fermer_degats_dans(app, DEGATS_DUREE);
 }
 
 pub fn garder_degats(app: &AppHandle) {
@@ -262,20 +352,21 @@ fn surveiller_devant(app: &AppHandle) {
 }
 
 pub fn souris_prise() -> bool {
-    JEU.load(Ordering::SeqCst) != 0
+    JEU.load(Ordering::SeqCst) != 0 || crate::souris::active()
 }
 
 /// Clic molette : le tableau passe au premier plan, le jeu lâche donc la souris. Faux si Windows refuse.
+/// En plein écran exclusif, le jeu reste devant : la souris est lue à part (souris.rs).
 pub fn prendre_souris(app: &AppHandle) -> bool {
     use tauri::Emitter;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE};
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
-    // En plein écran exclusif, prendre la main au jeu le réduirait (comme Alt+Tab)
-    if EXCLUSIF.load(Ordering::SeqCst) || crate::plein_ecran::exclusif() {
-        return false;
-    }
     let Some(h) = app.get_webview_window("tableau").and_then(|f| f.hwnd().ok()) else { return false };
     let h = h.0 as windows_sys::Win32::Foundation::HWND;
+    // En plein écran exclusif, prendre la main au jeu le réduirait (comme Alt+Tab)
+    if EXCLUSIF.load(Ordering::SeqCst) || crate::plein_ecran::exclusif() {
+        return crate::souris::prendre(app, h);
+    }
     DEMANDEE.store(true, Ordering::SeqCst);
     traverser(h, false);
     let devant = unsafe {
@@ -310,6 +401,7 @@ pub fn prendre_souris(app: &AppHandle) -> bool {
 /// Rend la souris au jeu. `devant` : remettre aussi sa fenêtre au premier plan (non si l'utilisateur est parti ailleurs)
 pub fn rendre_souris(app: &AppHandle, devant: bool) {
     use tauri::Emitter;
+    crate::souris::lacher();
     let jeu = JEU.swap(0, Ordering::SeqCst);
     if jeu == 0 {
         return;
@@ -354,6 +446,8 @@ pub fn basculer_tableau(app: &AppHandle, vue: &'static str) {
 pub fn montrer_tableau(app: &AppHandle, vue: &'static str) {
     vue_tableau(Some(vue));
     if !VISIBLE.swap(true, Ordering::SeqCst) {
+        // Ouvrir le tableau enlève la fenêtre des dégâts : en plein écran, elle ne peut pas être cliquée
+        fermer_degats(app);
         EXCLUSIF.store(crate::plein_ecran::exclusif(), Ordering::SeqCst);
         DEMANDEE.store(false, Ordering::SeqCst);
         surveiller_devant(app);

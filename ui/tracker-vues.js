@@ -165,7 +165,7 @@ export function detailPartie(p, lieux = []) {
 /** Points par courbe de progression */
 export const pointsRang = (c) => c.points.map((p) => ({ v: p.points, titre: jour(p.ms), sous: nomRang(p.rang, p.saison) }));
 export const pointsProgres = (l, cle) => l.map((p) => ({ v: cle === 'kd' ? p.kd : 100 * p.victoires, titre: jour(p.date_ms), sous: p.map || '' }));
-export const rangCourbe = (c) => `${logoRang(c.points.at(-1).rang, c.saison, 26)}<b>${c.points.at(-1).points}</b><span class="${c.ecart < 0 ? 'moins' : 'plus'}">${c.ecart > 0 ? '+' : ''}${c.ecart}</span>`;
+export const rangCourbe = (c) => `${logoRang(c.points.at(-1).rang, c.saison, 20)}<b>${c.points.at(-1).points}</b><span class="${c.ecart < 0 ? 'moins' : 'plus'}">${c.ecart > 0 ? '+' : ''}${c.ecart}</span>`;
 
 /** Flex et solo/duo côte à côte. Le meilleur des deux n'est marqué qu'à partir de 5 parties de chaque côté */
 export function deuxClassements({ flex, solo_duo: duo }) {
@@ -180,7 +180,7 @@ export function deuxClassements({ flex, solo_duo: duo }) {
 export function tableauClassement(l, mode = '') {
   return `<h2>Toi et tes potes${mode === 'solo_duo' ? ' en solo/duo' : l.some((j) => j.stats.solo_duo) ? ' en flex' : ''}</h2><div class="tk-classement"><div class="entete"><span></span><span>Joueur</span><span>Rang</span><span>Points</span><span>KD</span><span>Victoires</span></div>
     ${l.map((j, i) => `<${j.moi ? 'div class="moi"' : `button data-duo="${esc(j.profil)}" data-nom="${esc(j.pseudo)}" title="Comparer"`}><span class="place">${i + 1}</span><strong>${esc(j.pseudo)}</strong>
-      <span class="r6-rang">${j.points ? logoPlace(j.stats, j.stats.saison, 34) : logoRang(0, j.stats.saison, 34)}</span><span>${j.points || '–'}</span><span>${j.parties ? j.kd.toFixed(2) : '–'}</span><span>${j.victoires == null ? '–' : `${Math.round(100 * j.victoires)} %`}</span></${j.moi ? 'div' : 'button'}>`).join('')}</div>`;
+      <span class="r6-rang">${j.points ? logoPlace(j.stats, j.stats.saison, 23) : logoRang(0, j.stats.saison, 23)}</span><span>${j.points || '–'}</span><span>${j.parties ? j.kd.toFixed(2) : '–'}</span><span>${j.victoires == null ? '–' : `${Math.round(100 * j.victoires)} %`}</span></${j.moi ? 'div' : 'button'}>`).join('')}</div>`;
 }
 export const comparaison = (l, lui) => `<div class="tk-duel"><div class="entete"><b>Toi</b><span></span><b>${esc(lui)}</b></div>${l.map((x) => `<div><b class="${x.mieux === 'toi' ? 'mieux' : ''}">${x.toi}</b><span>${x.nom}</span><b class="${x.mieux === 'lui' ? 'mieux' : ''}">${x.lui}</b></div>`).join('')}</div>`;
 

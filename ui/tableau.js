@@ -18,7 +18,7 @@ const nomme = (l) => l.map((x) => `${esc(x.pseudo)}${x.n ? ` (${x.n} partie${x.n
 
 // Rang : son logo seul (rangs.js), le nom au survol
 function badge(id, saison, r = null) {
-  return `<span class="rang">${r ? logoPlace(r, saison, 29) + texteLegende(r.legende) : logoRang(id, saison, 29)}</span>`;
+  return `<span class="rang">${r ? logoPlace(r, saison, 20) + texteLegende(r.legende) : logoRang(id, saison, 20)}</span>`;
 }
 
 // Ton historique, relu une fois par partie (il ne change qu'à la fin)
@@ -108,9 +108,8 @@ async function chargerSuivi(b, pseudo) {
   }
 }
 let recu = null, souris = false;
-// R6 en plein écran exclusif : lui prendre la souris couperait son image, le tableau se parcourt au clavier
-let exclusif = false;
-const aideSouris = () => (exclusif ? '↑ ↓ Entrée : voir un joueur' : souris ? 'Clic molette : retour au jeu' : 'Clic molette : souris');
+let survolSuffit = false; // R6 en plein écran : il reçoit aussi les clics, le survol suffit donc à choisir
+const aideSouris = () => (!souris ? 'Clic molette : souris' : survolSuffit ? 'Passe la souris dessus, sans cliquer' : 'Clic molette : retour au jeu');
 const redessiner = () => { if (recu) rendre(recu); };
 function changerVue(v) {
   if (v === vue) return;
@@ -248,7 +247,7 @@ function rendre({ manches, rencontres, ubisoft = {}, ubisoft_connecte: ubiOk = f
   const total = (e, cle) => b.joueurs.filter((j) => j.equipe === e).reduce((s, j) => s + (cumul[j.pseudo][cle] || 0), 0);
   const [nous, eux] = [monEquipe, 1 - monEquipe].map((e) => niveauEquipe(b.joueurs.filter((j) => j.equipe === e).map((j) => (ubiOk ? ubisoft[j.pseudo] : null))));
   const paire = (nom, f) => `<div class="a">${nom}<b>${f(nous)}</b></div><div class="b">${nom}<b>${f(eux)}</b></div>`;
-  const niveaux = (nous.rang && eux.rang ? paire('Rang moyen', (n) => logoRang(n.rang, n.saison, 24)) : '') + (nous.kd != null && eux.kd != null ? paire('KD moyen', (n) => n.kd.toFixed(2)) : '');
+  const niveaux = (nous.rang && eux.rang ? paire('Rang moyen', (n) => logoRang(n.rang, n.saison, 17)) : '') + (nous.kd != null && eux.kd != null ? paire('KD moyen', (n) => n.kd.toFixed(2)) : '');
   const totaux = `<div class="totaux">${b.debut ? '' : `
     <div class="a">Kills<b>${total(monEquipe, 'k')}</b></div><div class="b">Kills<b>${total(1 - monEquipe, 'k')}</b></div>
     <div class="a">Dégâts<b>${total(monEquipe, 'donnes')}</b></div><div class="b">Dégâts<b>${total(1 - monEquipe, 'donnes')}</b></div>`}${niveaux}</div>`;
@@ -348,7 +347,7 @@ async function ouvrirFiche(pseudo) {
   const r = etat.rencontres[pseudo];
   const parts = s ? s.victoires + s.defaites + s.abandons : 0;
   const tuile = (t, v, d = '') => `<div class="tuile"><small>${t}</small><b>${v}</b>${d ? `<small>${d}</small>` : ''}</div>`;
-  const rang = (id) => `<span class="fiche-rang">${id ? logoRang(id, s?.saison ?? 0, 30) : '–'}</span>`;
+  const rang = (id) => `<span class="fiche-rang">${id ? logoRang(id, s?.saison ?? 0, 21) : '–'}</span>`;
   fiche.hidden = false;
   fiche.innerHTML = `
     <div class="fiche-tete">${s ? logoPlace(s, s.saison, 58) : icone(j.operateur)}<div><h3>${esc(pseudo)}</h3>
@@ -398,8 +397,65 @@ window.__TAURI__.event.listen('tableau_touche', ({ payload }) => {
 window.__TAURI__.event.listen('tableau_souris', ({ payload }) => {
   souris = !!payload;
   document.body.classList.toggle('souris', souris);
+  if (!souris) cacherCurseur();
   const aide = document.querySelector('.molette');
   if (aide) aide.textContent = aideSouris();
+});
+// R6 en plein écran : la souris est lue par l'app et le tableau dessine son curseur (hors de <body>, qui peut être rétréci)
+const curseur = document.createElement('div'), bulle = document.createElement('div');
+curseur.id = 'curseur';
+bulle.id = 'bulle';
+curseur.innerHTML = '<svg viewBox="0 0 20 28"><path d="M2 1 L2 22 L7 17.5 L10.5 26 L14 24.5 L10.5 16.5 L17.5 16 Z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+let minuterieBulle = 0, minuterieChoix = 0, vise = '';
+function cacherCurseur() {
+  clearTimeout(minuterieBulle);
+  clearTimeout(minuterieChoix);
+  survolSuffit = false;
+  vise = '';
+  curseur.remove();
+  bulle.remove();
+  document.querySelectorAll('.survol').forEach((x) => x.classList.remove('survol'));
+}
+function montrerBulle(x, y, cible) {
+  const titre = cible?.closest('[title]')?.title;
+  if (!titre || !souris) return;
+  bulle.textContent = titre;
+  document.documentElement.append(bulle);
+  const r = bulle.getBoundingClientRect();
+  bulle.style.left = `${Math.max(4, Math.min(x + 14, innerWidth - r.width - 4))}px`;
+  bulle.style.top = `${y + 26 + r.height > innerHeight ? y - r.height - 8 : y + 24}px`;
+}
+window.__TAURI__.event.listen('tableau_curseur', ({ payload: [px, py, clics, roulette] }) => {
+  if (!souris) return;
+  const x = px / devicePixelRatio, y = py / devicePixelRatio, cible = document.elementFromPoint(x, y);
+  if (!curseur.isConnected) document.documentElement.append(curseur);
+  if (!survolSuffit) {
+    survolSuffit = true;
+    const aide = document.querySelector('.molette');
+    if (aide) aide.textContent = aideSouris();
+  }
+  curseur.style.transform = `translate(${x}px, ${y}px)`;
+  const ligne = cible?.closest('[data-vue], .suivi[data-pseudo], .joueur.cliquable, button') || null;
+  for (const e of document.querySelectorAll('.survol')) if (e !== ligne) e.classList.remove('survol');
+  ligne?.classList.add('survol');
+  // Un instant sur un onglet ou un joueur le choisit, une seule fois tant qu'on y reste (la page peut s'être redessinée dessous)
+  const cle = !ligne ? '' : ligne.dataset.vue ? `vue ${ligne.dataset.vue}` : ligne.dataset.pseudo ? `joueur ${ligne.dataset.pseudo}` : '';
+  if (cle !== vise) {
+    vise = cle;
+    clearTimeout(minuterieChoix);
+    const deja = !cle || ligne.dataset.vue === vue || (ligne.dataset.pseudo === choisi && (vue === 'tracker' || ficheOuverte));
+    if (!deja) minuterieChoix = setTimeout(() => { const e = document.elementFromPoint(x, y)?.closest('[data-vue], [data-pseudo]'); (e || ligne).click(); }, 280);
+  }
+  clearTimeout(minuterieBulle);
+  bulle.remove();
+  if (roulette) {
+    let e = cible;
+    while (e && !(e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement;
+    e?.scrollBy(0, -roulette);
+  }
+  if (clics) clearTimeout(minuterieChoix);
+  if (clics) cible?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+  else minuterieBulle = setTimeout(() => montrerBulle(x, y, cible), 450);
 });
 // Pas de défilement automatique au clic molette
 document.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
@@ -440,7 +496,6 @@ async function afficher() {
   const cle = empreinte([r, histo.cle, retenu.points, mesSites.liste, mesSites.exclus, mesSites.probable]);
   if (cle === dernier) return;
   dernier = cle;
-  exclusif = !!r.exclusif;
   // Une erreur d'affichage se voit, au lieu de laisser le texte du début toute la partie
   try {
     rendre(recu = { manches: r.manches || [], rencontres: r.rencontres || {}, ubisoft: r.ubisoft || {}, ubisoft_connecte: !!r.ubisoft_connecte, lobby: r.lobby || null, attente: r.attente || null });

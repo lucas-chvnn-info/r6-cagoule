@@ -81,7 +81,7 @@ function rendre(b) {
         <button data-manche="-1"${indice > 0 ? '' : ' disabled'} title="Manche d'avant">‹</button>
         <span>Manche ${b.manche}${b.map ? ' · ' + esc(b.map) : ''}</span>
         <button data-manche="1"${indice < manches.length - 1 ? '' : ' disabled'} title="Manche suivante">›</button></div>
-      <div class="onglets">${[1, 2, 3].map((n) => `<button data-page="${n}">${n}</button>`).join('')}</div></div>
+      <div class="onglets">${[1, 2, 3].map((n) => `<button data-page="${n}">${n}</button>`).join('')}<button class="fermer" title="Fermer">✕</button></div></div>
     <div class="page" data-page="1">${p1}</div><div class="page" data-page="2">${p2}</div><div class="page" data-page="3">${p3}</div>`;
 }
 
@@ -106,8 +106,30 @@ function dessiner() {
   montrer(page);
 }
 
-let montree = '';
+const fenetre = (action) => invoke('degats_fenetre', { action }).catch(() => false);
+
+// Exemple montré pendant qu'on choisit sa place, depuis les réglages
+function exemple() {
+  const j = (pseudo, equipe, operateur, inflige, recu, kills = 0) => ({ pseudo, equipe, operateur, inflige, recu, kills });
+  const joueurs = [j('Toi', 0, 'Ash', 210, 60, 2), ...['Thermite', 'Twitch', 'Sledge', 'Thatcher'].map((o, i) => j(`Coéquipier ${i + 1}`, 0, o, 90 - 20 * i, 40)), ...['Doc', 'Jäger', 'Mute', 'Bandit', 'Rook'].map((o, i) => j(`Adversaire ${i + 1}`, 1, o, 110 - 20 * i, 60))];
+  return { partie: 'exemple', manche: 1, map: 'Exemple', moi: 'Toi', joueurs, coups: [] };
+}
+function placer() {
+  manches = [exemple()];
+  indice = 0;
+  dessiner();
+  const carte = document.getElementById('carte');
+  carte.classList.add('visible');
+  const d = document.createElement('div');
+  d.className = 'placer';
+  d.innerHTML = '<span>Glisse-la par le haut</span><button data-place="fermer">Garder ici</button><button data-place="origine">Place d\'origine</button>';
+  document.body.append(d);
+}
+
+let montree = '', placement = null;
 async function afficher() {
+  placement ??= await fenetre('');
+  if (placement) return montree || (montree = 'exemple', placer());
   const r = await invoke('degats_manches').catch(() => null);
   if (!r?.manches?.length) return;
   // « degats » arrive aussi quand des rangs sont reçus : la même manche ne repart pas de la page 1
@@ -127,12 +149,15 @@ async function afficher() {
 
 // Un clic (page ou manche) arrête le défilement et garde la fenêtre ouverte
 function interagir() {
+  if (placement) return;
   clearInterval(defile);
   invoke('degats_garder');
   programmerSortie(24000);
 }
 
 document.addEventListener('click', (e) => {
+  const place = e.target.closest('[data-place]')?.dataset.place;
+  if (place || e.target.closest('.fermer')) return fenetre(place || 'fermer');
   const n = e.target.closest('.onglets button')?.dataset.page;
   const pas = e.target.closest('.manche button:not([disabled])')?.dataset.manche;
   if (n) {
@@ -144,6 +169,28 @@ document.addEventListener('click', (e) => {
     return;
   }
   interagir();
+});
+
+// Glisser par l'en-tête ; sa place est gardée pour les prochaines manches
+document.addEventListener('pointerdown', (e) => {
+  const haut = e.target.closest('.haut');
+  if (!haut || e.button || e.target.closest('button')) return;
+  haut.setPointerCapture(e.pointerId);
+  haut.classList.add('tenue');
+  let enRoute = fenetre('attraper'), attend = false;
+  const suivre = () => {
+    if (attend) return;
+    attend = true;
+    enRoute = enRoute.then(() => fenetre('glisser')).finally(() => (attend = false));
+  };
+  const lacher = () => {
+    haut.removeEventListener('pointermove', suivre);
+    haut.classList.remove('tenue');
+    enRoute.then(() => fenetre('glisser')).then(() => fenetre('lacher'));
+    interagir();
+  };
+  haut.addEventListener('pointermove', suivre);
+  haut.addEventListener('lostpointercapture', lacher, { once: true });
 });
 
 window.__TAURI__.event.listen('degats', afficher);

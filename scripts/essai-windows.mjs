@@ -127,7 +127,7 @@ try {
   const trouver = (fichier) => async () => (await nav.pages()).find((p) => p.url().includes(fichier));
 
   // Fenêtre de fin de manche : elle se ferme seule au bout de 20 s
-  const d = await jusqua('Fenêtre de fin de manche', trouver('degats.html'), 20000);
+  const d = await jusqua('Fenêtre de fin de manche', trouver('degats.html'), 40000);
   suivre(d, 'fin de manche');
   mesures.fin_de_manche = await jusqua('Pages de fin de manche', () => d.evaluate(() => document.querySelectorAll('.page').length), 10000);
   await pause(500);

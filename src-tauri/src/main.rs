@@ -35,6 +35,7 @@ mod rencontres;
 mod replays_r6;
 mod rounds;
 mod secours;
+mod souris;
 mod steam_comptes;
 mod systeme;
 mod ubisoft;
@@ -626,6 +627,22 @@ fn degats_garder(app: AppHandle) {
     fenetres::garder_degats(&app);
 }
 
+/// Fenêtre des dégâts : « placer » (depuis les réglages), « fermer », « placement » (est-elle en train d'être placée ?),
+/// « attraper », « glisser », « lacher », « origine »
+#[tauri::command]
+fn degats_fenetre(app: AppHandle, action: String) -> bool {
+    match action.as_str() {
+        "placer" => fenetres::placer_degats(&app),
+        "fermer" => fenetres::fermer_degats(&app),
+        "attraper" => fenetres::glisser_degats(&app, 0),
+        "glisser" => fenetres::glisser_degats(&app, 1),
+        "lacher" => fenetres::glisser_degats(&app, 2),
+        "origine" => fenetres::glisser_degats(&app, 3),
+        _ => {}
+    }
+    fenetres::degats_en_placement()
+}
+
 /// Fenêtre Windows de choix d'un dossier (le chemin choisi est seulement renvoyé, pas encore gardé)
 #[tauri::command(async)]
 fn clips_parcourir(app: AppHandle) -> Option<String> {
@@ -1122,6 +1139,7 @@ fn main() {
             ubisoft_connecter,
             ubisoft_deconnecter,
             degats_garder,
+            degats_fenetre,
             clips_parcourir,
             clips_dossier_regler,
             partage_regler,

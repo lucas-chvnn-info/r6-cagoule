@@ -266,6 +266,8 @@ for (const [id, champ] of Object.entries(INTERRUPTEURS))
     sauverReglages();
   });
 
+$('#degats-placer').addEventListener('click', () => invoke('degats_fenetre', { action: 'placer' }));
+
 /* ---------- Accueil ---------- */
 
 const accueil = { parties: [], recul: 0, semaine: null, compte: null, stats: null, statsLe: 0, clips: [], clipsLe: 0, demande: 0, plan: '', jeu: null, lues: new Map() };
@@ -349,14 +351,14 @@ function afficherRang() {
   if (coupe || !c) return void (zone.innerHTML = '');
   const { x, file, chiffres: r } = choisir(liste, accueil.vue);
   if (!x) {
-    zone.innerHTML = `<div class="ac-anneau vide">${logoRang(0, 0, 74)}</div><strong class="ac-rang-nom">${esc(c.pseudo)}</strong><span class="discret">${accueil.statsLe ? "Stats indisponibles pour l'instant" : 'Chargement des stats…'}</span>`;
+    zone.innerHTML = `<div class="ac-anneau vide">${logoRang(0, 0, 54)}</div><strong class="ac-rang-nom">${esc(c.pseudo)}</strong><span class="discret">${accueil.statsLe ? "Stats indisponibles pour l'instant" : 'Chargement des stats…'}</span>`;
     return;
   }
   const { part, reste } = progresRang(r.rang, r.points), parts = r.victoires + r.defaites + r.abandons;
   zone.innerHTML = `<span class="ac-saison">${esc(nomSaison(x.saison, x.nom))}</span>
     <button class="ac-anneau" id="ac-profil" title="${reste ? `Encore ${reste} points pour la division suivante` : 'Voir mon profil'}">
       <svg viewBox="-14 -14 148 148" aria-hidden="true"><circle cx="60" cy="60" r="70" class="hud-graduations"/><path d="M60 -4 A64 64 0 0 1 124 60 M60 124 A64 64 0 0 1 -4 60" class="hud-arcs"/><circle cx="60" cy="60" r="52" class="ac-fond"/><circle cx="60" cy="60" r="52" class="ac-valeur" pathLength="100" stroke-dasharray="${Math.round(part * 100)} 100"/></svg>
-      ${logoPlace(r, x.saison, 78)}</button>
+      ${logoPlace(r, x.saison, 56)}</button>
     <strong class="ac-rang-nom">${r.rang ? `${r.points} points` : 'Non classé'}</strong>
     <span class="discret">${esc(c.pseudo)}</span>
     ${x.solo_duo ? `<div class="choix-duree ac-files">${[['flex', 'Flex', x], ['solo_duo', 'Solo/duo', x.solo_duo]].map(([f, nom, y]) => `<button data-file="${f}"${f === file ? ' class="actif"' : ''} aria-pressed="${f === file}" title="${nomRang(y.rang, x.saison)} · ${y.points} points">${logoRang(y.rang, x.saison, 15)}${nom}</button>`).join('')}</div>` : ''}
@@ -2341,6 +2343,11 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.122.0': [
+    { icone: 'jouer', titre: 'La souris dans le tableau, même en plein écran', texte: 'Clic molette, puis passe la souris sur Scoreboard, Tracker ou un joueur : en plein écran, pas besoin de cliquer (R6 reçoit aussi tes clics). Un second clic molette rend la souris au jeu.' },
+    { icone: 'cube', titre: 'La fenêtre des dégâts se déplace', texte: 'Réglages → Rainbow Six → Placer la fenêtre des dégâts. En jeu, ouvrir le scoreboard l\'enlève. Ses colonnes sont aussi remises d\'aplomb.' },
+    { icone: 'courbe', titre: 'Logos de rang plus petits', texte: 'Partout : scoreboard, tracker, accueil et profil.' },
+  ],
   '1.121.0': [
     { icone: 'recherche', titre: 'Les stats de tous les joueurs arrivent', texte: 'Quand la source est surchargée, l\'app insiste jusqu\'à ce que tout le monde soit là, au lieu d\'abandonner après quatre essais.' },
     { icone: 'jouer', titre: 'Moins de trous dans les clips', texte: 'Quand Windows coupe la capture (Alt+Tab, changement d\'écran), elle repart tout de suite au lieu d\'attendre 8 secondes.' },

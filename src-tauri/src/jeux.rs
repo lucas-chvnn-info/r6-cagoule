@@ -530,7 +530,12 @@ fn suivre_touches(app: &AppHandle, pid: u32) {
             let visible = fenetres::tableau_visible();
             let bas = !visible || raccourci::enfoncee(0x04);
             let clic = bas && !std::mem::replace(&mut molette, bas);
-            if fenetres::souris_prise() {
+            if crate::souris::active() {
+                // Plein écran exclusif : le jeu est resté devant. Le clic molette qui la rend est vu par souris.rs
+                if raccourci::premier_plan() != pid {
+                    fenetres::rendre_souris(&app, false);
+                }
+            } else if fenetres::souris_prise() {
                 let devant = raccourci::premier_plan();
                 if devant != std::process::id() {
                     // Parti dans une autre fenêtre, ou revenu au jeu par lui-même
@@ -538,7 +543,7 @@ fn suivre_touches(app: &AppHandle, pid: u32) {
                 } else if clic {
                     fenetres::rendre_souris(&app, true);
                 }
-            } else if clic && raccourci::premier_plan() == pid {
+            } else if clic && !crate::souris::vient_de_finir() && raccourci::premier_plan() == pid {
                 fenetres::prendre_souris(&app);
             }
             match tenue {

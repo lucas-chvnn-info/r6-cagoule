@@ -88,7 +88,10 @@
     .top { color: #ff6b9d; font-weight: 700; white-space: nowrap; } .legende { color: #f5d36c; font-weight: 700; white-space: nowrap; } .rang .legende { display: block; font-size: 10px; line-height: 1.1; } .sj-ligne.sous { border: 0; height: 21px; color: var(--discret); } .sj-ligne.sous > span:nth-child(-n+3) { text-align: center; } 
     .logo-place { position: relative; display: inline-block; line-height: 0; } .logo-place b { position: absolute; left: 50%; top: 61%; transform: translate(-50%, -50%); color: #fff; line-height: 1; font-family: Bahnschrift, "Arial Narrow", "Segoe UI", sans-serif; font-stretch: condensed; font-weight: 700; font-variant-numeric: tabular-nums; } .logo-place.r3 b { top: 42.5%; }
     .molette { margin-left: auto; margin-right: 16px; color: var(--discret); font-size: 11.5px; white-space: nowrap; } .souris .molette { color: var(--accent); }
-    .souris .suivi[data-pseudo]:not(.choisi):hover, .souris .joueur.cliquable:hover { background: rgba(255, 255, 255, .05); }
+    .souris .suivi[data-pseudo]:not(.choisi):is(:hover, .survol), .souris .joueur.cliquable:is(:hover, .survol) { background: rgba(255, 255, 255, .05); }
+    .souris [data-vue].survol { color: #fff; }
+    #curseur { position: fixed; left: 0; top: 0; z-index: 99; pointer-events: none; width: 20px; height: 28px; margin: -1px 0 0 -2px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .6)); }
+    #bulle { position: fixed; z-index: 98; pointer-events: none; max-width: 320px; padding: 6px 9px; border-radius: 7px; background: #2b2d33; border: 1px solid #44474f; color: #e8eaed; font: 12px/1.35 "Segoe UI", system-ui, sans-serif; white-space: pre-line; }
     .vers-tracker { position: sticky; bottom: 0; display: block; width: 100%; margin-top: 12px; padding: 8px; border: 0; border-radius: 8px; background: #26334f; color: var(--texte); font: inherit; font-weight: 600; cursor: pointer; }
     .fiche-aide { display: block; margin-top: 14px; color: var(--discret); font-size: 11.5px; }
     .pied { margin-top: auto; padding: 9px 20px; color: var(--discret); font-size: 12px; border-top: 1px solid var(--ligne); }
