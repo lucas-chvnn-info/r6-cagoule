@@ -670,12 +670,13 @@ fn chute(etats: &[(u32, u32)]) -> Option<(Option<u32>, u32)> {
     Some((ko, mort))
 }
 
-/// Date les kills au dixième de seconde (tick du fil des kills) et mesure les secondes que le chrono ne compte pas
-pub fn dater(donnees: &[u8], m: &mut crate::replays_r6::Manche) {
-    let Some(f) = Flux::ouvrir(donnees) else { return };
+/// Date les kills au dixième de seconde (tick du fil des kills) et mesure les secondes que le chrono ne compte pas.
+/// Renvoie la mort de chaque joueur d'après son état : connue même sans tueur
+pub fn dater(donnees: &[u8], m: &mut crate::replays_r6::Manche) -> HashMap<String, f64> {
+    let Some(f) = Flux::ouvrir(donnees) else { return HashMap::new() };
     let h = horloge(&f);
     if h.len() < 3 {
-        return;
+        return HashMap::new();
     }
     let date = |place: usize| f.tick(place).and_then(|t| ecoule_precis(&h, t));
     let vies = vies(&f);
@@ -705,6 +706,7 @@ pub fn dater(donnees: &[u8], m: &mut crate::replays_r6::Manche) {
         })
         .collect();
     m.affiche = affichage(&h, &sauts_chrono(f.b), m);
+    vies.into_iter().filter_map(|(nom, v)| Some((nom, ecoule_precis(&h, chute(&v.etats)?.1)?))).collect()
 }
 
 /// Chrono affiché à l'écran pendant la manche : (secondes réelles depuis son début, secondes restantes), pour le

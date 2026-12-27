@@ -257,6 +257,9 @@ pub struct Manche {
     /// Secondes réelles que le chrono ne compte pas (passage à l'action, pose du désamorceur) :
     /// (secondes de jeu écoulées à ce moment, secondes perdues)
     pub pauses: Vec<(u32, f64)>,
+    /// Ma mort d'après l'état du joueur : connue même sans tueur (chute, ma propre grenade), absente du fil des kills
+    #[serde(skip)]
+    pub ma_mort: Option<f64>,
     /// Chrono affiché à l'écran : (secondes réelles, secondes restantes), voir degats_r6::affichage
     #[serde(skip)]
     pub affiche: Vec<(f64, u32)>,
@@ -513,6 +516,7 @@ fn lire_interne(fichier: &[u8], limite: usize) -> Result<(Manche, Vec<u8>), Stri
         fin_ms: 0,
         debut_ms: 0,
         pauses: Vec::new(),
+        ma_mort: None,
         affiche: Vec::new(),
         scores_avant: [0; 2],
         scores: [0; 2],
@@ -528,9 +532,7 @@ fn lire_interne(fichier: &[u8], limite: usize) -> Result<(Manche, Vec<u8>), Stri
     manche.debut_ms = prop("starttime").and_then(|v| v.parse().ok()).unwrap_or(0);
     let donnees = decompresser(&fichier[c.pos..], limite)?;
     lire_paquets(&donnees, &mut manche, !profil_moi.is_empty());
-    if limite == usize::MAX {
-        crate::degats_r6::dater(&donnees, &mut manche);
-    }
+    let morts = if limite == usize::MAX { crate::degats_r6::dater(&donnees, &mut manche) } else { Default::default() };
     manche.joueurs.retain(|j| !j.pseudo.is_empty());
     for j in &mut manche.joueurs {
         j.operateur = nom_operateur(j.operateur_id).map(String::from).or_else(|| nom_lisible(&j.role_entete));
@@ -541,6 +543,7 @@ fn lire_interne(fichier: &[u8], limite: usize) -> Result<(Manche, Vec<u8>), Stri
         .iter()
         .find(|j| (!profil_moi.is_empty() && j.profil == profil_moi) || (id_moi != 0 && j.id_entete == id_moi))
         .map(|j| j.pseudo.clone());
+    manche.ma_mort = manche.moi.as_ref().and_then(|m| morts.get(m)).copied();
     manche.mon_equipe_entete = manche.joueurs.iter().find(|j| (!profil_moi.is_empty() && j.profil == profil_moi) || (id_moi != 0 && j.id_entete == id_moi)).filter(|j| j.id_entete != 0).map(|j| j.equipe);
     Ok((manche, donnees))
 }
@@ -768,6 +771,18 @@ pub fn duree_clip(m: &Manche, ecriture: std::time::SystemTime, maintenant: std::
     (depuis + 15).clamp(20, 240)
 }
 
+/// Secondes gardées après ma mort : la chute, et de quoi voir qui m'a eu
+const APRES_MA_MORT_S: f64 = 5.0;
+
+/// Fin du clip automatique : peu après ma mort, sans la suite passée à regarder les autres (ou après mon dernier
+/// kill s'il vient plus tard : piège, grenade). None : en vie jusqu'au bout, le clip va jusqu'à la fin de la manche.
+pub fn fin_clip(m: &Manche, ecriture: std::time::SystemTime) -> Option<std::time::SystemTime> {
+    let moi = m.moi.as_ref()?;
+    let mort = m.kills.iter().find(|k| &k.victime == moi).map(|k| k.t).or(m.ma_mort)?;
+    let dernier = m.mes_kills().iter().map(|k| k.t).fold(mort, f64::max);
+    instant(m, dernier, ecriture)?.checked_add(std::time::Duration::from_secs_f64(APRES_MA_MORT_S))
+}
+
 /// Chemin des replays réglé dans un GameSettings.ini (ligne dont la clé parle de « replay » et la valeur est un dossier)
 pub fn chemin_replay_ini(texte: &str) -> Option<std::path::PathBuf> {
     texte.lines().find_map(|l| {
@@ -921,6 +936,7 @@ mod tests {
             fin_ms: 0,
             debut_ms: 0,
             pauses: vec![],
+            ma_mort: None,
             affiche: vec![],
             scores_avant: [0; 2],
             scores: [0; 2],
@@ -1012,6 +1028,26 @@ mod tests {
         m.pauses = vec![(45, 1.0)];
         assert_eq!(instant(&m, 30.0, ecriture).unwrap(), UNIX_EPOCH + Duration::from_millis(1_000_030_000));
         assert_eq!(instant(&m, 60.5, ecriture).unwrap(), UNIX_EPOCH + Duration::from_millis(1_000_061_500));
+    }
+
+    #[test]
+    fn clip_arrete_apres_ma_mort() {
+        use std::time::UNIX_EPOCH;
+        let fin = |m: &Manche| fin_clip(m, UNIX_EPOCH).map(|t| t.duration_since(UNIX_EPOCH).unwrap().as_secs_f64() - 1000.0);
+        let mut m = manche(&[("Cagoule", 150), ("Cagoule", 140), ("Ennemi", 90)], 0, 10);
+        m.debut_ms = 1_000_000;
+        let t = |m: &Manche, i: usize| m.kills[i].t;
+        // En vie jusqu'au bout : tout est gardé
+        assert_eq!(fin(&m), None);
+        m.kills[2].victime = "Cagoule".into();
+        assert_eq!(fin(&m), Some(t(&m, 2) + APRES_MA_MORT_S));
+        // Un piège qui tue après ma mort reste dans le clip
+        m.kills[1].t = t(&m, 2) + 12.0;
+        assert_eq!(fin(&m), Some(t(&m, 1) + APRES_MA_MORT_S));
+        // Mort sans tueur
+        m.kills.truncate(1);
+        m.ma_mort = Some(100.0);
+        assert_eq!(fin(&m), Some(100.0 + APRES_MA_MORT_S));
     }
 
     #[test]

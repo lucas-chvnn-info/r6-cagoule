@@ -870,7 +870,7 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                 return crate::clips::noter(&etat.stock, &format!("{nom} : {kills} kills, pas dans les clips auto choisis"));
             };
             let secondes = crate::replays_r6::duree_clip(&manche, modifie, SystemTime::now());
-            match crate::clips::sauver(&etat.stock, &tampon, &jeu, secondes, Some(&titre)) {
+            match crate::clips::sauver(&etat.stock, &tampon, &jeu, secondes, crate::replays_r6::fin_clip(&manche, modifie), Some(&titre)) {
                 Ok(crate::clips::Sauve { chemin, duree, debut }) => {
                     crate::clips::noter(&etat.stock, &format!("{nom} : clip auto « {titre} » ({duree:.0} s) → {}", chemin.display()));
                     if let Some(calage) = caler_clip(&etat.stock, &chemin, &manche, modifie, debut, duree) {
@@ -1483,7 +1483,7 @@ pub fn touche_clips(app: &AppHandle) -> Result<String, String> {
     let duree = etat.stock.donnees.lock().unwrap().reglages.clips_duree_s.clamp(10, 180);
     // Dans R6, le compte joué est ajouté au nom : « Rainbow Six Siege · Pseudo 2026-11-17 21h42m05 »
     let titre = pseudo.map(|p| format!("{jeu} · {p} {}", crate::clips::date_texte()));
-    match crate::clips::sauver(&etat.stock, &dossier, &jeu, duree, titre.as_deref()) {
+    match crate::clips::sauver(&etat.stock, &dossier, &jeu, duree, None, titre.as_deref()) {
         Ok(crate::clips::Sauve { chemin, duree, debut }) => {
             unsafe { MessageBeep(MB_OK) };
             if let Some(s) = etat.session.lock().unwrap().as_mut() {

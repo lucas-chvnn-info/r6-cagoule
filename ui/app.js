@@ -2304,6 +2304,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.124.0': [
+    { icone: 'jouer', titre: 'Les clips s\'arrêtent à ta mort', texte: 'Un clip automatique se coupe 5 secondes après ta mort, au lieu de continuer sur tes coéquipiers jusqu\'à la fin de la manche. Si tu survis, il va jusqu\'au bout.' },
+  ],
   '1.123.0': [
     { icone: 'recherche', titre: 'Le tracker, seulement dans l\'app', texte: 'Ton profil, ton rang et la recherche de joueurs marchent tout de suite, sans rien activer.' },
     { icone: 'jouer', titre: 'Plus rien par-dessus R6', texte: 'Le scoreboard, le tracker en jeu et la fenêtre des dégâts sont retirés, avec leurs touches : Ctrl + X, F7 et Tab sont rendues au jeu.' },

@@ -887,6 +887,17 @@ fn instant_image(base: &str, pts: Option<u64>) -> Option<SystemTime> {
     UNIX_EPOCH.checked_add(Duration::from_micros(base))?.checked_add(Duration::from_secs_f64(t.max(0.0)))
 }
 
+/// Durée d'un clip qui doit s'arrêter à `fin`, d'après l'heure de sa première image. Une heure incohérente
+/// (tampon d'une autre partie) ne coupe rien.
+fn duree_coupee(duree: f64, premiere: Option<SystemTime>, fin: Option<SystemTime>) -> f64 {
+    premiere
+        .zip(fin)
+        .and_then(|(p, f)| f.duration_since(p).ok())
+        .map(|d| d.as_secs_f64())
+        .filter(|d| *d >= 1.0 && duree - d < 15.0)
+        .map_or(duree, |d| d.min(duree))
+}
+
 /// Zone du chrono de R6 dans un passage du clip : images grises de chrono_video, à la suite (vide si illisible).
 /// `filtre` : FILTRE, ou FILTRE_LARGE pour chercher le chrono dans tout le haut de l'écran
 pub fn images_chrono(stock: &Stockage, clip: &Path, debut: f64, duree: f64, filtre: &str) -> Vec<u8> {
@@ -1009,10 +1020,17 @@ impl Drop for Provisoire {
 }
 
 /// Sauvegarde les `secondes` dernières secondes de la partie (en morceaux entiers : le clip commence sur une image
-/// complète, le son aligné dessus). Renvoie le chemin du clip et sa durée réelle.
-pub fn sauver(stock: &Stockage, dossier_tampon: &Path, jeu: &str, secondes: u32, titre: Option<&str>) -> Result<Sauve, String> {
+/// complète, le son aligné dessus). `fin` : arrête le clip à cet instant au lieu de maintenant.
+/// Renvoie le chemin du clip et sa durée réelle.
+pub fn sauver(stock: &Stockage, dossier_tampon: &Path, jeu: &str, secondes: u32, fin: Option<SystemTime>, titre: Option<&str>) -> Result<Sauve, String> {
     let demande = SystemTime::now();
-    let morceaux = morceaux_recents(dossier_tampon, secondes);
+    let mut morceaux = morceaux_recents(dossier_tampon, secondes);
+    // L'heure d'un morceau est celle de sa dernière image : celui qui contient `fin` est gardé, coupé plus bas
+    let garde = |m: &PathBuf| fin.is_none_or(|f| fs::metadata(m).and_then(|x| x.modified()).is_ok_and(|t| t <= f + Duration::from_secs(MORCEAU_S as u64 + 1)));
+    let fin = fin.filter(|_| morceaux.iter().any(garde));
+    if fin.is_some() {
+        morceaux.retain(garde);
+    }
     if morceaux.is_empty() {
         return Err("Rien d'enregistré pour l'instant".into());
     }
@@ -1090,9 +1108,11 @@ pub fn sauver(stock: &Stockage, dossier_tampon: &Path, jeu: &str, secondes: u32,
             None => cmd.args(["-c:a", "copy", "-bsf:a", "aac_adtstoasc"]),
         };
     }
-    // Garde-fou : le clip s'arrête avec l'image, même si un son a dérapé (jamais de clip de plusieurs heures)
+    // Garde-fou : le clip s'arrête avec l'image, même si un son a dérapé (jamais de clip de plusieurs heures),
+    // ou à l'instant demandé
+    let premiere = fs::read_to_string(dossier_tampon.join("base.txt")).ok().and_then(|b| instant_image(&b, pts_image));
     if let Some(d) = duree_image {
-        cmd.args(["-t", &format!("{:.3}", d + 0.1)]);
+        cmd.args(["-t", &format!("{:.3}", duree_coupee(d + 0.1, premiere, fin))]);
     }
     let statut = cmd
         .args(["-avoid_negative_ts", "make_zero", "-movflags", "+faststart"])
@@ -1117,12 +1137,11 @@ pub fn sauver(stock: &Stockage, dossier_tampon: &Path, jeu: &str, secondes: u32,
         mettre_en_attente(stock, &sortie);
     }
     let duree = if duree > 0.0 { duree } else { secondes as f64 };
-    let debut = fs::read_to_string(dossier_tampon.join("base.txt"))
-        .ok()
-        .and_then(|b| instant_image(&b, pts_image))
+    let derniere = fin.unwrap_or(demande);
+    let debut = premiere
         // Garde-fou : un horodatage incohérent (tampon d'une autre partie) ne doit pas déplacer les repères
-        .filter(|t| demande.duration_since(*t).is_ok_and(|d| (d.as_secs_f64() - duree).abs() < 15.0))
-        .or_else(|| demande.checked_sub(Duration::from_secs_f64(duree)))
+        .filter(|t| derniere.duration_since(*t).is_ok_and(|d| (d.as_secs_f64() - duree).abs() < 15.0))
+        .or_else(|| derniere.checked_sub(Duration::from_secs_f64(duree)))
         .unwrap_or(demande);
     Ok(Sauve { chemin: sortie, duree, debut })
 }
@@ -2264,6 +2283,18 @@ fn remplacer_original(stock: &Stockage, original: &Path, montage: &Path) -> Path
 mod tests {
     use super::*;
 
+    #[test]
+    fn clip_coupe_a_l_instant_demande() {
+        let t = |s: u64| Some(UNIX_EPOCH + Duration::from_secs(s));
+        assert_eq!(duree_coupee(60.0, t(1000), None), 60.0);
+        assert_eq!(duree_coupee(60.0, t(1000), t(1050)), 50.0);
+        assert_eq!(duree_coupee(60.0, t(1000), t(1061)), 60.0);
+        // Heure inconnue ou incohérente : rien n'est coupé
+        assert_eq!(duree_coupee(60.0, None, t(1050)), 60.0);
+        assert_eq!(duree_coupee(60.0, t(1000), t(1002)), 60.0);
+        assert_eq!(duree_coupee(60.0, t(1000), t(1020)), 60.0);
+    }
+
     /// Un clip abîmé fait écrire des milliers d'erreurs à FFmpeg : l'export ne doit pas rester bloqué sur le tuyau plein
     #[test]
     fn beaucoup_d_erreurs_ne_bloquent_pas_l_export() {
@@ -2339,7 +2370,7 @@ mod tests {
             .collect();
         // Sons gardés ouverts jusqu'à la sauvegarde, comme pendant une vraie partie
         let sorties: Vec<_> = fils.into_iter().map(|f| f.join().unwrap()).collect();
-        let clip = sauver(stock, dossier, "Test pistes", 4, None);
+        let clip = sauver(stock, dossier, "Test pistes", 4, None, None);
         drop(sorties);
         let _ = enfant.kill();
         let mut erreur = String::new();
@@ -2419,11 +2450,20 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        let clip = sauver(&stock, &dossier, "Test R6 Cagoule", 4, None);
+        let clip = sauver(&stock, &dossier, "Test R6 Cagoule", 4, None, None);
+        // Le même, arrêté 3 s avant maintenant (clip auto : peu après la mort)
+        let voulue = SystemTime::now() - Duration::from_secs(3);
+        let coupe = sauver(&stock, &dossier, "Test coupe", 9, Some(voulue), None);
         let _ = enfant.kill();
         let mut erreur = String::new();
         let _ = enfant.stderr.take().unwrap().read_to_string(&mut erreur);
         let Sauve { chemin: clip, duree, debut: premiere } = clip.unwrap_or_else(|e| panic!("{e} / FFmpeg : {erreur}"));
+        let coupe = coupe.expect("clip arrêté plus tôt");
+        let fin = coupe.debut + Duration::from_secs_f64(coupe.duree);
+        let ecart = fin.duration_since(voulue).map_or_else(|e| -e.duration().as_secs_f64(), |d| d.as_secs_f64());
+        println!("Clip coupé : {:.2} s, fin à {ecart:+.2} s de l'instant demandé", coupe.duree);
+        // L'encodage peut avoir du retard, mais rien après l'instant demandé
+        assert!(coupe.duree >= 1.0 && ecart < 0.5, "clip coupé : {} s, fin à {ecart} s", coupe.duree);
         // Première image datée : la sauvegarde vient d'avoir lieu, `duree` secondes après elle (à l'encodage près)
         let age = premiere.elapsed().unwrap().as_secs_f64();
         println!("Clip de {duree:.2} s, première image il y a {age:.2} s");
