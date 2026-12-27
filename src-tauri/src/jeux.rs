@@ -1,4 +1,4 @@
-// Surveillance des parties en arrière-plan : clips, replays de R6, dégâts, tableau.
+// Surveillance des parties en arrière-plan : clips, replays de R6, historique.
 // Un seul fil qui dort la plupart du temps : un instantané des processus toutes les 4 s.
 
 use crate::config::{est_exe_r6, Stockage};
@@ -47,11 +47,6 @@ pub struct Etat {
     pub conflit: Mutex<Option<crate::voisin::Conflit>>,
     /// Touche de sauvegarde des clips (raccourci global)
     pub raccourci: Mutex<Option<crate::raccourci::Raccourci>>,
-    /// Tableau de la partie de R6 (enregistrée seulement pendant le jeu : Ctrl+X reste « couper » ailleurs)
-    pub touche_tableau: Mutex<Option<crate::raccourci::Raccourci>>,
-    pub touche_tracker: Mutex<Option<crate::raccourci::Raccourci>>,
-    /// ↑ ↓ Entrée pour naviguer dans le tableau : (touche, virtual-key), prises seulement tant qu'il est ouvert
-    pub touches_navigation: Mutex<Vec<(crate::raccourci::Raccourci, u32)>>,
     /// Dégâts de la dernière manche de R6 (fenêtre de fin de manche)
     /// Dégâts des manches de R6 lues depuis le lancement (fenêtre de fin de manche : la dernière et celles d'avant)
     pub degats: Mutex<Vec<crate::degats_r6::Bilan>>,
@@ -79,13 +74,10 @@ fn mes_profils(etat: &Etat) -> Vec<String> {
 /// Stats Ubisoft de profils, depuis le cache (20 min, 4 pour tes comptes) ou la source : le compte Ubisoft perso s'il y en a un,
 /// sinon le serveur R6 Cagoule. Chaque saison reçue est aussi gardée sur le PC. None = rien reçu (nom caché…).
 pub fn stats_ubisoft(etat: &Etat, joueurs: &[(String, String)]) -> Result<std::collections::HashMap<String, Option<crate::ubisoft::StatsUbi>>, String> {
-    let (actif, perso, serveur) = {
+    let (perso, serveur) = {
         let r = &etat.stock.donnees.lock().unwrap().reglages;
-        (r.tracker_r6, r.ubisoft_pseudo.is_some(), r.tracker_serveur.clone())
+        (r.ubisoft_pseudo.is_some(), r.tracker_serveur.clone())
     };
-    if !actif {
-        return Err("Le tracker est désactivé.".into());
-    }
     let joueurs: Vec<(String, String)> = joueurs.iter().filter(|(p, _)| !p.is_empty() && !p.starts_with("pseudo:")).map(|(p, n)| (p.to_lowercase(), n.clone())).collect();
     let profils: Vec<String> = joueurs.iter().map(|(p, _)| p.clone()).collect();
     let miens = mes_profils(etat);
@@ -141,9 +133,6 @@ pub fn rafraichir_ubisoft(app: &AppHandle, joueurs: Vec<(String, String)>) {
     // Dernière liste demandée : une nouvelle partie pendant un chargement n'attend pas la suivante
     static VOULUS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
     let etat = app.state::<Arc<Etat>>();
-    if !etat.stock.donnees.lock().unwrap().reglages.tracker_r6 {
-        return;
-    }
     if stats_manquantes(&etat, &joueurs).is_empty() {
         return;
     }
@@ -475,103 +464,7 @@ pub fn appliquer_touche(e: &Etat) -> bool {
     r.changer(touche.modificateurs, if actif { touche.vk } else { 0 })
 }
 
-/// Touches du tableau et du tracker : prises pendant une partie de R6, rendues sinon.
-/// Faux pour celle qu'une autre appli utilise déjà : (tableau, tracker)
-pub fn appliquer_touches_tableau(e: &Etat) -> (bool, bool) {
-    let en_jeu = e.session.lock().unwrap().as_ref().is_some_and(|s| est_exe_r6(&s.exe));
-    let (actif, tableau, tracker) = {
-        let d = e.stock.donnees.lock().unwrap();
-        (d.reglages.tableau_r6 && en_jeu, d.reglages.tableau_touche.clone(), d.reglages.tracker_touche.clone())
-    };
-    let prendre = |r: &Mutex<Option<crate::raccourci::Raccourci>>, touche: &crate::config::Touche| {
-        let r = r.lock().unwrap();
-        let Some(r) = r.as_ref() else { return false };
-        // Tab et souris : lues par `suivre_touches`, jamais prises au jeu
-        if crate::raccourci::a_maintenir(touche.modificateurs, touche.vk) {
-            r.changer(0, 0);
-            return true;
-        }
-        // Hors partie, la touche est prise puis rendue : une touche déjà utilisée se voit dès le réglage
-        let ok = r.changer(touche.modificateurs, touche.vk);
-        if !actif {
-            r.changer(0, 0);
-        }
-        ok
-    };
-    (prendre(&e.touche_tableau, &tableau), prendre(&e.touche_tracker, &tracker))
-}
-
-/// Touches à maintenir (Tab, boutons de côté de la souris) : le tableau est là tant qu'elles sont enfoncées dans le jeu.
-/// Le jeu les reçoit aussi. Un fil pendant la partie, presque à l'arrêt si aucune touche de ce genre n'est choisie.
-fn suivre_touches(app: &AppHandle, pid: u32) {
-    use crate::{fenetres, raccourci};
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let e = app.state::<std::sync::Arc<Etat>>().inner().clone();
-        let mut tenue: Option<u32> = None;
-        let mut cache: Option<Instant> = None;
-        let mut touches: Vec<(u32, &'static str)> = Vec::new();
-        let mut molette = true;
-        for tour in 0u64.. {
-            // Réglages relus deux fois par seconde : une touche changée en pleine partie marche tout de suite
-            if tour % 20 == 0 || (touches.is_empty() && !fenetres::tableau_visible()) {
-                if e.session.lock().unwrap().as_ref().is_none_or(|s| s.pid != pid) {
-                    break;
-                }
-                let d = e.stock.donnees.lock().unwrap();
-                let r = &d.reglages;
-                touches = [(&r.tableau_touche, "scores"), (&r.tracker_touche, "tracker")]
-                    .into_iter()
-                    .filter(|(t, _)| r.tableau_r6 && raccourci::a_maintenir(t.modificateurs, t.vk))
-                    .map(|(t, v)| (t.vk, v))
-                    .collect();
-            }
-            // Clic molette, tableau ouvert : la souris passe au tableau, un second clic la rend au jeu
-            let visible = fenetres::tableau_visible();
-            let bas = !visible || raccourci::enfoncee(0x04);
-            let clic = bas && !std::mem::replace(&mut molette, bas);
-            if crate::souris::active() {
-                // Plein écran exclusif : le jeu est resté devant. Le clic molette qui la rend est vu par souris.rs
-                if raccourci::premier_plan() != pid {
-                    fenetres::rendre_souris(&app, false);
-                }
-            } else if fenetres::souris_prise() {
-                let devant = raccourci::premier_plan();
-                if devant != std::process::id() {
-                    // Parti dans une autre fenêtre, ou revenu au jeu par lui-même
-                    fenetres::rendre_souris(&app, false);
-                } else if clic {
-                    fenetres::rendre_souris(&app, true);
-                }
-            } else if clic && !crate::souris::vient_de_finir() && raccourci::premier_plan() == pid {
-                fenetres::prendre_souris(&app);
-            }
-            match tenue {
-                // Souris au tableau : il reste là même si la touche est relâchée
-                Some(_) if fenetres::souris_prise() => {}
-                Some(vk) if !raccourci::enfoncee(vk) || raccourci::premier_plan() != pid => {
-                    fenetres::cacher_tableau(&app);
-                    (tenue, cache) = (None, Some(Instant::now()));
-                }
-                None => {
-                    if let Some((vk, vue)) = touches.iter().find(|(vk, _)| raccourci::enfoncee(*vk)).filter(|_| raccourci::premier_plan() == pid) {
-                        fenetres::montrer_tableau(&app, vue);
-                        (tenue, cache) = (Some(*vk), None);
-                    } else if cache.is_some_and(|t| t.elapsed() > Duration::from_secs(90)) {
-                        // Plus servi depuis un moment : sa mémoire est rendue au jeu (sauf s'il a été rouvert par une autre touche)
-                        fenetres::oublier_tableau_cache(&app);
-                        cache = None;
-                    }
-                }
-                _ => {}
-            }
-            std::thread::sleep(Duration::from_millis(if touches.is_empty() && tenue.is_none() && !visible { 250 } else { 25 }));
-        }
-    });
-}
-
 fn demarrer(app: &AppHandle, etat: &Etat, profil: &crate::config::Profil, pid: u32, exe: &str) {
-    let r6 = est_exe_r6(exe);
     *etat.session.lock().unwrap() = Some(EnCours {
         profil: profil.nom.clone(),
         exe: exe.to_string(),
@@ -590,22 +483,6 @@ fn demarrer(app: &AppHandle, etat: &Etat, profil: &crate::config::Profil, pid: u
         clips_erreur: None,
         dossiers_replays: Vec::new(),
     });
-    if r6 {
-        suivre_touches(app, pid);
-    }
-    if r6 && etat.stock.donnees.lock().unwrap().reglages.tableau_r6 {
-        let (nom, nom_tracker) = {
-            let r = &etat.stock.donnees.lock().unwrap().reglages;
-            (r.tableau_touche.nom.clone(), r.tracker_touche.nom.clone())
-        };
-        let (pris, pris_tracker) = appliquer_touches_tableau(etat);
-        if let Some(s) = etat.session.lock().unwrap().as_mut() {
-            s.actions.push(if pris { format!("Tableau de la partie : {nom}") } else { format!("{nom} déjà utilisé par une autre appli (stats.cc ?) : tableau sans touche") });
-            if !pris_tracker {
-                s.actions.push(format!("{nom_tracker} déjà utilisé par une autre appli : tracker sans touche"));
-            }
-        }
-    }
     lancer_clips_si_besoin(app, etat, pid);
     crate::fenetres::infobulle(app, &format!("R6 Cagoule : {}", profil.nom));
     let _ = app.emit("jeu", etat.info_jeu());
@@ -614,12 +491,6 @@ fn demarrer(app: &AppHandle, etat: &Etat, profil: &crate::config::Profil, pid: u
 /// Fin de partie (ou fermeture de l'app) : l'enregistrement s'arrête et les touches sont rendues.
 pub fn terminer(app: &AppHandle, etat: &Etat) {
     let Some(s) = etat.session.lock().unwrap().take() else { return };
-    for t in [&etat.touche_tableau, &etat.touche_tracker] {
-        if let Some(r) = t.lock().unwrap().as_ref() {
-            r.changer(0, 0);
-        }
-    }
-    crate::fenetres::fermer_tableau(app);
     crate::fenetres::infobulle(app, "R6 Cagoule");
     drop(s);
     let _ = app.emit("jeu", None::<InfoJeu>);
@@ -845,16 +716,13 @@ fn garder_video(etat: &Etat, tampon: &std::path::Path, partie: &str, manche: &cr
     }
 }
 
-/// Fins de manche dans R6 : le replay (.rec) de chaque manche est lu pour la fenêtre des dégâts et les clips
+/// Fins de manche dans R6 : le replay (.rec) de chaque manche est lu pour l'historique du tracker et les clips
 /// automatiques (2 kills ou plus du joueur donnent un clip « 3K · Ace · Clubhouse » qui part 15 s avant le premier kill)
 fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
-    // Suivi R6 (désactivé par défaut) : la fenêtre des dégâts, le tableau Ctrl+X ou le tracker ont besoin des
-    // dégâts de chaque manche, et les joueurs dès le début de la partie quand le jeu les écrit
-    let (clips_auto, rounds, suivi) = {
+    let (clips_auto, rounds) = {
         let r = &etat.stock.donnees.lock().unwrap().reglages;
-        (r.clips_auto, r.rounds_video, [r.tableau_r6, r.tracker_r6, r.degats_fin_manche])
+        (r.clips_auto, r.rounds_video)
     };
-    let degats = suivi.contains(&true);
     let infos = {
         let session = etat.session.lock().unwrap();
         session.as_ref().filter(|s| est_exe_r6(&s.exe)).map(|s| {
@@ -862,10 +730,6 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
         })
     };
     let Some((depuis, vus, enregistrement)) = infos else { return };
-    noter_suivi(etat, pid, suivi);
-    if enregistrement.is_none() && !degats {
-        return;
-    }
     // Dossiers des replays cherchés une fois par partie (puis tant qu'aucun n'existe : R6 le crée à la première manche)
     let dossiers = {
         let deja = etat.session.lock().unwrap().as_ref().map(|s| s.dossiers_replays.clone()).unwrap_or_default();
@@ -891,13 +755,11 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
             deja
         }
     };
-    if degats {
-        relire_anciennes_parties(app, etat, pid, &dossiers);
-    }
+    relire_anciennes_parties(app, etat, pid, &dossiers);
     for (fichier, modifie) in crate::replays_r6::manches_recentes(&dossiers, depuis) {
         // Fichier encore en cours d'écriture : on attendra le prochain passage, mais on essaie d'y lire le lobby
         let age = SystemTime::now().duration_since(modifie).unwrap_or_default();
-        if !vus.contains(&fichier) && age < Duration::from_secs(4) && degats {
+        if !vus.contains(&fichier) && age < Duration::from_secs(4) {
             lire_lobby(app, etat, pid, &fichier);
         }
         if vus.contains(&fichier) || age < Duration::from_secs(4) {
@@ -922,25 +784,18 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
             // Partagé entre le calcul des dégâts et la fiche des clips
             let flux = Arc::new(flux);
             let partie_dossier = fichier.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            // D'abord les joueurs et les kills, même suivi coupé (quelques ms) : le tableau n'attend aucun calcul
+            // D'abord les joueurs et les kills (quelques ms) : le téléphone (Deck Cagoule) n'attend aucun calcul
             let rapide = crate::degats_r6::bilan_rapide(&flux, &manche, &partie_dossier);
-            let joueurs: Vec<_> = rapide.joueurs.iter().map(|j| (j.profil.clone(), j.pseudo.clone())).collect();
             let lobby = match etat.session.lock().unwrap().as_ref().and_then(|s| s.lobby_essais.get(&fichier).copied()) {
                 Some(u8::MAX) => "lu avant la fin".to_string(),
                 n => format!("{} essai(s)", n.unwrap_or(0)),
             };
-            crate::clips::noter(&etat.stock, &format!("{nom} : manche {} lue, {} joueurs au tableau (lobby : {lobby})", manche.manche, joueurs.len()));
+            crate::clips::noter(&etat.stock, &format!("{nom} : manche {} lue, {} joueurs (lobby : {lobby})", manche.manche, rapide.joueurs.len()));
             publier(&etat, rapide.clone());
             let _ = app.emit("degats", ());
-            if degats {
-                // Les stats et les dégâts, chacun à part : ni l'un ni l'autre ne peut retarder le clip
-                {
-                    let (app, manche, partie) = (app.clone(), manche.clone(), partie_dossier.clone());
-                    let _ = thread::Builder::new().name("suivi".into()).spawn(move || {
-                        rafraichir_ubisoft(&app, joueurs);
-                        suivre_partie(&app, &partie, &manche);
-                    });
-                }
+            {
+                // Les dégâts à part : ils ne peuvent pas retarder le clip
+                suivre_partie(&app, &partie_dossier, &manche);
                 let (app, manche, nom, flux, partie) = (app.clone(), manche.clone(), nom.clone(), flux.clone(), partie_dossier.clone());
                 let _ = thread::Builder::new().name("degats".into()).spawn(move || calculer_degats(&app, &manche, &flux, rapide, partie, &nom));
             }
@@ -1035,16 +890,6 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
     }
 }
 
-/// État du suivi (tableau, tracker, dégâts), noté au journal au début de la partie et à chaque changement
-fn noter_suivi(etat: &Etat, pid: u32, suivi: [bool; 3]) {
-    static NOTE: Mutex<Option<(u32, [bool; 3])>> = Mutex::new(None);
-    if NOTE.lock().unwrap().replace((pid, suivi)) == Some((pid, suivi)) {
-        return;
-    }
-    let mot = |a: bool| if a { "activé" } else { "coupé" };
-    crate::clips::noter(&etat.stock, &format!("Suivi de la partie : tableau {}, tracker {}, dégâts de fin de manche {}. Optimisations du plein écran de Windows : {}", mot(suivi[0]), mot(suivi[1]), mot(suivi[2]), if crate::plein_ecran::coupees() { "coupées" } else { "en place" }));
-}
-
 /// Range une manche dans le tableau de la partie, à la place de sa première version si elle y est déjà
 fn publier(etat: &Etat, b: crate::degats_r6::Bilan) {
     let mut liste = etat.degats.lock().unwrap();
@@ -1128,9 +973,6 @@ fn calculer_degats(app: &AppHandle, manche: &crate::replays_r6::Manche, flux: &[
     // L'historique est à jour : les pages ouvertes le relisent
     publier(&etat, b);
     let _ = app.emit("degats", ());
-    if lus && etat.stock.donnees.lock().unwrap().reglages.degats_fin_manche {
-        crate::fenetres::ouvrir_degats(app);
-    }
 }
 
 /// Travail fait à la sortie d'un bloc, par n'importe lequel de ses `return`
@@ -1171,7 +1013,6 @@ fn lire_lobby(app: &AppHandle, etat: &Etat, pid: u32, fichier: &std::path::Path)
                     s.lobby_essais.insert(fichier.clone(), u8::MAX);
                 }
                 crate::clips::noter(&etat.stock, &format!("{nom} : lobby lu pendant la manche ({} joueurs, {taille} octets)", l.joueurs.len()));
-                rafraichir_ubisoft(&app, l.joueurs.iter().map(|j| (j.profil.clone(), j.pseudo.clone())).collect());
                 *etat.lobby.lock().unwrap() = Some(l);
                 let _ = app.emit("degats", ());
             }
@@ -1590,15 +1431,8 @@ fn signaler_clip(app: &AppHandle, stock: &crate::config::Stockage, chemin: &std:
     }
 }
 
-/// Pourquoi le tableau en jeu est vide (None = la première manche n'est pas finie)
+/// Pourquoi la partie en cours n'a pas encore de joueurs, pour le téléphone (None = la première manche n'est pas finie)
 pub fn attente_replays(etat: &Etat) -> Option<&'static str> {
-    let actif = {
-        let r = &etat.stock.donnees.lock().unwrap().reglages;
-        r.tableau_r6 || r.tracker_r6 || r.degats_fin_manche
-    };
-    if !actif {
-        return Some("Le suivi est coupé. Active-le dans R6 Cagoule : Réglages → Rainbow Six.");
-    }
     let session = etat.session.lock().unwrap();
     let s = session.as_ref().filter(|s| est_exe_r6(&s.exe))?;
     if !s.replays_vus.is_empty() {

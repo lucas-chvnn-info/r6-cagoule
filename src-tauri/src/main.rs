@@ -27,7 +27,6 @@ mod lieux_r6;
 mod maj;
 mod partage;
 mod pont;
-mod plein_ecran;
 mod pont_deck;
 mod ps;
 mod raccourci;
@@ -35,7 +34,6 @@ mod rencontres;
 mod replays_r6;
 mod rounds;
 mod secours;
-mod souris;
 mod steam_comptes;
 mod systeme;
 mod ubisoft;
@@ -162,73 +160,19 @@ fn reglages_set(app: AppHandle, reglages: Reglages) {
     e.stock.donnees.lock().unwrap().reglages = reglages;
     e.stock.sauver();
     appliquer_touche(&e);
-    jeux::appliquer_touches_tableau(&e);
 }
 
 const TOUCHE_SEULE: &str = "Choisis une touche F1 à F12, ou une touche avec Ctrl, Alt ou Maj : une lettre seule bloquerait ta frappe.";
 
-/// Touche qui ouvre le tableau (ou le tracker) en jeu ; prise en compte tout de suite, même en pleine partie
-#[tauri::command(async)]
-fn tableau_regler(app: AppHandle, touche: config::Touche, tracker: bool) -> Res<()> {
-    if touche.modificateurs == 0 && !raccourci::seule_permise(touche.vk) && !raccourci::a_maintenir(0, touche.vk) {
-        return Err("Choisis Tab, une touche F1 à F12, un bouton de côté de la souris, ou une touche avec Ctrl, Alt ou Maj.".into());
-    }
-    let e = etat(&app);
-    let mettre = |t: config::Touche| {
-        let mut d = e.stock.donnees.lock().unwrap();
-        std::mem::replace(if tracker { &mut d.reglages.tracker_touche } else { &mut d.reglages.tableau_touche }, t)
-    };
-    {
-        let r = &e.stock.donnees.lock().unwrap().reglages;
-        if r.clips_touche.meme(&touche) {
-            return Err("C'est déjà la touche des clips. Choisis-en une autre.".into());
-        }
-        if (if tracker { &r.tableau_touche } else { &r.tracker_touche }).meme(&touche) {
-            return Err(format!("C'est déjà la touche du {}. Choisis-en une autre.", if tracker { "scoreboard" } else { "tracker" }));
-        }
-    }
-    let ancienne = mettre(touche);
-    let (tableau_ok, tracker_ok) = jeux::appliquer_touches_tableau(&e);
-    if !(if tracker { tracker_ok } else { tableau_ok }) {
-        mettre(ancienne);
-        jeux::appliquer_touches_tableau(&e);
-        return Err("Cette touche est déjà utilisée par une autre appli (stats.cc, Discord…). Choisis-en une autre.".into());
-    }
-    e.stock.sauver();
-    Ok(())
-}
-
-/// Vue de la fenêtre en jeu : « scores » ou « tracker ». Avec `vue`, la change (clic sur un onglet).
-#[tauri::command]
-fn tableau_vue(vue: Option<String>) -> &'static str {
-    fenetres::vue_tableau(vue.as_deref())
-}
-
-/// Saisons passées des joueurs de la partie (tracker en jeu)
-#[tauri::command(async)]
+/// Saisons passées des joueurs de la partie, pour le téléphone (Deck Cagoule)
 fn r6_saisons_joueurs(app: AppHandle, profils: Vec<String>) -> std::collections::HashMap<String, Vec<ubisoft::StatsUbi>> {
-    let e = etat(&app);
-    let base = {
-        let r = &e.stock.donnees.lock().unwrap().reglages;
-        if !r.tracker_r6 {
-            return Default::default();
-        }
-        r.tracker_serveur.clone()
-    };
+    let base = etat(&app).stock.donnees.lock().unwrap().reglages.tracker_serveur.clone();
     ubisoft::saisons_joueurs(&base, &profils)
 }
 
-/// Agents les plus joués de la saison des joueurs de la partie (tracker en jeu)
-#[tauri::command(async)]
+/// Agents les plus joués de la saison des joueurs de la partie, pour le téléphone (Deck Cagoule)
 fn r6_agents(app: AppHandle, joueurs: Vec<(String, String)>) -> Res<std::collections::HashMap<String, serde_json::Value>> {
-    let e = etat(&app);
-    let base = {
-        let r = &e.stock.donnees.lock().unwrap().reglages;
-        if !r.tracker_r6 {
-            return Err("Le tracker est désactivé.".into());
-        }
-        r.tracker_serveur.clone()
-    };
+    let base = etat(&app).stock.donnees.lock().unwrap().reglages.tracker_serveur.clone();
     ubisoft::agents_joueurs(&base, &joueurs)
 }
 
@@ -236,9 +180,6 @@ fn r6_agents(app: AppHandle, joueurs: Vec<(String, String)>) -> Res<std::collect
 #[tauri::command(async)]
 fn r6_agents_saison(app: AppHandle, profil: String, pseudo: String) -> Res<serde_json::Value> {
     let r = etat(&app).stock.donnees.lock().unwrap().reglages.clone();
-    if !r.tracker_r6 {
-        return Err("Le tracker est désactivé.".into());
-    }
     ubisoft::agents_saison(&r.tracker_serveur, &profil, &pseudo)
 }
 
@@ -248,9 +189,6 @@ fn r6_cle(app: AppHandle) -> Option<serde_json::Value> {
     let e = etat(&app);
     let r = e.stock.donnees.lock().unwrap().reglages.clone();
     let comptes = e.rencontres.lock().unwrap().comptes();
-    if !r.tracker_r6 {
-        return None;
-    }
     comptes.iter().take(4).filter_map(|c| ubisoft::etat_cle(&r.tracker_serveur, &c.profil)).next()
 }
 
@@ -322,8 +260,7 @@ fn autoriser_dossiers_clips(app: &AppHandle) {
     let _ = app.asset_protocol_scope().allow_directory(clips::miniatures(&e.stock), false);
 }
 
-/// Dégâts des manches de la dernière partie de R6, dans l'ordre (lus par la fenêtre de fin de manche)
-#[tauri::command]
+/// Manches de la dernière partie de R6, dans l'ordre, pour le téléphone (Deck Cagoule)
 fn degats_manches(app: AppHandle) -> DegatsPartie {
     let e = etat(&app);
     let mut manches: Vec<degats_r6::Bilan> = {
@@ -367,9 +304,8 @@ fn degats_manches(app: AppHandle) -> DegatsPartie {
         })
         .collect();
     // Stats Ubisoft (déjà en cache ; les manquantes sont demandées en arrière-plan)
-    let ubisoft_connecte = e.stock.donnees.lock().unwrap().reglages.tracker_r6;
     let mut ubisoft = std::collections::HashMap::new();
-    if ubisoft_connecte {
+    {
         jeux::rafraichir_ubisoft(&app, joueurs.iter().map(|j| (j.1.clone(), j.0.clone())).collect());
         let cache = e.ubisoft.lock().unwrap();
         for (pseudo, p, _) in &joueurs {
@@ -379,7 +315,7 @@ fn degats_manches(app: AppHandle) -> DegatsPartie {
         }
     }
     let attente = if manches.is_empty() && lobby.is_none() { jeux::attente_replays(&e) } else { None };
-    DegatsPartie { manches, lobby, rencontres, ubisoft, ubisoft_connecte, attente, exclusif: fenetres::ouvert_en_exclusif() }
+    DegatsPartie { manches, lobby, rencontres, ubisoft, ubisoft_connecte: true, attente }
 }
 
 /// Page Rainbow Six : tes comptes (d'après tes replays)
@@ -413,36 +349,11 @@ fn r6_bilan(app: AppHandle, profil: String) -> rencontres::BilanCompte {
     etat(&app).rencontres.lock().unwrap().bilan_compte(&profil)
 }
 
-/// Tes duels contre chaque opérateur adverse : nom → (kills, morts)
-#[tauri::command(async)]
-fn r6_duels(app: AppHandle, profil: String) -> std::collections::BTreeMap<String, (u32, u32)> {
-    let profil = profil.to_lowercase();
-    lieux_r6::duels(etat(&app).lieux.lock().unwrap().manches.iter().filter(|m| m.profil == profil))
-}
-
 /// Lieux de tes kills et morts, manche par manche, pour un de tes comptes
 #[tauri::command(async)]
 fn r6_lieux(app: AppHandle, profil: String) -> Vec<lieux_r6::MancheLieux> {
     let profil = profil.to_lowercase();
     etat(&app).lieux.lock().unwrap().manches.iter().filter(|m| m.profil == profil && (!m.lieux.is_empty() || m.faits.is_some())).cloned().collect()
-}
-
-/// Les mêmes, pour une seule partie : le tableau en jeu n'a pas à charger tout l'historique
-#[tauri::command(async)]
-fn r6_lieux_partie(app: AppHandle, partie: String) -> Vec<lieux_r6::MancheLieux> {
-    etat(&app).lieux.lock().unwrap().manches.iter().filter(|m| m.partie == partie).cloned().collect()
-}
-
-/// Tes manches en défense sur une map, site par site, pour choisir le prochain dans le tableau en jeu
-#[tauri::command(async)]
-fn r6_sites(app: AppHandle, profil: String, map: String, partie: String, manche: u32) -> Vec<lieux_r6::SiteDefendu> {
-    lieux_r6::sites_defendus(&etat(&app).lieux.lock().unwrap().manches, &profil, &map, (&partie, manche))
-}
-
-/// Sites les plus joués sur une map, pour deviner celui des adversaires dans le tableau en jeu
-#[tauri::command(async)]
-fn r6_sites_joues(app: AppHandle, map: String, partie: String) -> Vec<(String, u32)> {
-    lieux_r6::sites_connus(&etat(&app).lieux.lock().unwrap().manches, &map, &partie)
 }
 
 /// Lit les replays encore sur le PC pour compléter la carte de chaleur ; renvoie le nombre de manches ajoutées
@@ -540,26 +451,21 @@ fn r6_stats(app: AppHandle, joueurs: Vec<(String, String)>) -> Res<std::collecti
 #[tauri::command(async)]
 fn r6_saisons(app: AppHandle, profil: String) -> Vec<ubisoft::StatsUbi> {
     let e = etat(&app);
-    let serveur = {
-        let r = &e.stock.donnees.lock().unwrap().reglages;
-        r.tracker_r6.then(|| r.tracker_serveur.clone())
-    };
+    let base = e.stock.donnees.lock().unwrap().reglages.tracker_serveur.clone();
     let mut toutes: std::collections::BTreeMap<u32, ubisoft::StatsUbi> = ubisoft::saisons(e.stock.dossier(), &profil).into_iter().map(|s| (s.saison, s)).collect();
-    if let Some(base) = serveur {
-        for s in ubisoft::saisons_serveur(&base, &profil) {
-            // Même saison des deux côtés : la photo la plus avancée, sans perdre le solo/duo
-            match toutes.entry(s.saison) {
-                std::collections::btree_map::Entry::Vacant(e) => {
-                    e.insert(s);
-                }
-                std::collections::btree_map::Entry::Occupied(mut e) => {
-                    let a = e.get_mut();
-                    if s.victoires + s.defaites >= a.victoires + a.defaites {
-                        let (duo, legende) = (a.solo_duo.take(), a.legende.take());
-                        *a = s;
-                        a.solo_duo = a.solo_duo.take().or(duo);
-                        a.legende = a.legende.take().or(legende);
-                    }
+    for s in ubisoft::saisons_serveur(&base, &profil) {
+        // Même saison des deux côtés : la photo la plus avancée, sans perdre le solo/duo
+        match toutes.entry(s.saison) {
+            std::collections::btree_map::Entry::Vacant(e) => {
+                e.insert(s);
+            }
+            std::collections::btree_map::Entry::Occupied(mut e) => {
+                let a = e.get_mut();
+                if s.victoires + s.defaites >= a.victoires + a.defaites {
+                    let (duo, legende) = (a.solo_duo.take(), a.legende.take());
+                    *a = s;
+                    a.solo_duo = a.solo_duo.take().or(duo);
+                    a.legende = a.legende.take().or(legende);
                 }
             }
         }
@@ -571,13 +477,10 @@ fn r6_saisons(app: AppHandle, profil: String) -> Vec<ubisoft::StatsUbi> {
 #[tauri::command(async)]
 fn r6_chercher(app: AppHandle, pseudo: String) -> Res<Vec<(String, String)>> {
     let e = etat(&app);
-    let (actif, perso, serveur) = {
+    let (perso, serveur) = {
         let r = &e.stock.donnees.lock().unwrap().reglages;
-        (r.tracker_r6, r.ubisoft_pseudo.is_some(), r.tracker_serveur.clone())
+        (r.ubisoft_pseudo.is_some(), r.tracker_serveur.clone())
     };
-    if !actif {
-        return Err("Le tracker est désactivé.".into());
-    }
     if perso {
         ubisoft::chercher(&pseudo)
     } else {
@@ -617,30 +520,6 @@ struct DegatsPartie {
     ubisoft_connecte: bool,
     /// Tableau vide : pourquoi, si ce n'est pas seulement la première manche qui se joue
     attente: Option<&'static str>,
-    /// Le jeu possède l'écran : le tableau ne peut pas lui prendre la souris
-    exclusif: bool,
-}
-
-/// La fenêtre des dégâts reste ouverte plus longtemps (clic sur une de ses pages)
-#[tauri::command]
-fn degats_garder(app: AppHandle) {
-    fenetres::garder_degats(&app);
-}
-
-/// Fenêtre des dégâts : « placer » (depuis les réglages), « fermer », « placement » (est-elle en train d'être placée ?),
-/// « attraper », « glisser », « lacher », « origine »
-#[tauri::command]
-fn degats_fenetre(app: AppHandle, action: String) -> bool {
-    match action.as_str() {
-        "placer" => fenetres::placer_degats(&app),
-        "fermer" => fenetres::fermer_degats(&app),
-        "attraper" => fenetres::glisser_degats(&app, 0),
-        "glisser" => fenetres::glisser_degats(&app, 1),
-        "lacher" => fenetres::glisser_degats(&app, 2),
-        "origine" => fenetres::glisser_degats(&app, 3),
-        _ => {}
-    }
-    fenetres::degats_en_placement()
 }
 
 /// Fenêtre Windows de choix d'un dossier (le chemin choisi est seulement renvoyé, pas encore gardé)
@@ -836,9 +715,6 @@ fn clips_regler(app: AppHandle, actif: bool, duree_s: u32, touche: config::Touch
     let e = etat(&app);
     let ancien = {
         let mut d = e.stock.donnees.lock().unwrap();
-        if d.reglages.tableau_touche.meme(&touche) || d.reglages.tracker_touche.meme(&touche) {
-            return Err("Cette touche ouvre déjà le tableau ou le tracker en jeu. Choisis-en une autre.".into());
-        }
         let ancien = (d.reglages.clips, d.reglages.clips_duree_s, d.reglages.clips_touche.clone());
         d.reglages.clips = actif;
         d.reglages.clips_duree_s = duree_s.clamp(10, 180);
@@ -1032,9 +908,6 @@ fn main() {
                 session: Mutex::new(None),
                 conflit: Mutex::new(None),
                 raccourci: Mutex::new(None),
-                touche_tableau: Mutex::new(None),
-                touche_tracker: Mutex::new(None),
-                touches_navigation: Mutex::new(Vec::new()),
                 degats: Mutex::new(Vec::new()),
                 lobby: Mutex::new(None),
                 degats_historique: Mutex::new(Default::default()),
@@ -1077,25 +950,11 @@ fn main() {
             });
             let e = app.state::<Arc<Etat>>().inner().clone();
             *e.raccourci.lock().unwrap() = raccourci;
-            let app_tableau = app.handle().clone();
-            *e.touche_tableau.lock().unwrap() = raccourci::Raccourci::lancer(move || fenetres::basculer_tableau(&app_tableau, "scores"));
-            let app_tracker = app.handle().clone();
-            *e.touche_tracker.lock().unwrap() = raccourci::Raccourci::lancer(move || fenetres::basculer_tableau(&app_tracker, "tracker"));
-            // Navigation dans le tableau : ↑, ↓, Entrée → signal « tableau_touche » à sa fenêtre
-            for (vk, nom) in [(0x26u32, "haut"), (0x28, "bas"), (0x0D, "entree")] {
-                let app_nav = app.handle().clone();
-                if let Some(r) = raccourci::Raccourci::lancer(move || {
-                    use tauri::Emitter;
-                    let _ = app_nav.emit_to("tableau", "tableau_touche", nom);
-                }) {
-                    e.touches_navigation.lock().unwrap().push((r, vk));
-                }
-            }
             appliquer_touche(&e);
             autoriser_dossiers_clips(app.handle());
             #[cfg(debug_assertions)]
             if std::env::var("R6_CAGOULE_ESSAI_PORT").is_ok() {
-                fenetres::essai_tableau(app.handle());
+                fenetres::essai_partie(app.handle());
             }
             Ok(())
         })
@@ -1112,17 +971,12 @@ fn main() {
             reglages_get,
             reglages_set,
             clips_etat,
-            degats_manches,
             r6_comptes,
             r6_parties,
             r6_historique,
             r6_points,
             r6_bilan,
             r6_lieux,
-            r6_lieux_partie,
-            r6_sites,
-            r6_sites_joues,
-            r6_duels,
             r6_lieux_relire,
             r6_session,
             r6_replays,
@@ -1138,8 +992,6 @@ fn main() {
             r6_chercher,
             ubisoft_connecter,
             ubisoft_deconnecter,
-            degats_garder,
-            degats_fenetre,
             clips_parcourir,
             clips_dossier_regler,
             partage_regler,
@@ -1154,10 +1006,6 @@ fn main() {
             clips_pistes,
             clips_installer,
             clips_regler,
-            tableau_regler,
-            tableau_vue,
-            r6_saisons_joueurs,
-            r6_agents,
             r6_agents_saison,
             r6_cle,
             clips_locaux,

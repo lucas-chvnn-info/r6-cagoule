@@ -109,6 +109,15 @@ export function filtrerParties(parties, { issue = '', map = '', joueur = '' } = 
 }
 
 /** Scores d'une partie, les meilleurs d'abord : kills, puis dégâts, puis le moins de morts */
+/** Modes de jeu, comme on les lit */
+export const MODES = { flex: 'Classée flex', solo_duo: 'Classée solo/duo', classee: 'Classée', rapide: 'Partie rapide', normale: 'Non classée', perso: 'Partie perso' };
+
+/** Ce qu'un joueur a fait dans une partie passée : « 9 / 4 / 2 », null si son score n'a pas été gardé */
+export function sonScore(partie, profil) {
+  const s = partie.resultat?.scores?.find((x) => x.profil === profil?.toLowerCase());
+  return s ? `${s.kills} / ${s.morts} / ${s.assists}` : null;
+}
+
 export const classer = (scores = []) => [...scores].sort((a, b) => b.kills - a.kills || b.degats - a.degats || a.morts - b.morts);
 /** As-tu fait le plus de kills des dix joueurs ? */
 export const estMvp = (p) => { const l = classer(p.resultat?.scores)[0]; return !!l?.kills && l.profil === p.moi; };

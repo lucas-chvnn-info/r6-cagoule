@@ -5,9 +5,8 @@
 Clips, tracker et coach pour Rainbow Six Siege, sur Windows. Gratuit, pour moi et mes potes.
 
 - **Clips** : une touche garde les 30 dernières secondes à 3 minutes, et les multi-kills se gardent tout seuls. Lecteur avec découpe, format vertical, best of automatique, partage par lien et Discord.
-- **Tracker** : rang, pic, KD, victoires, saisons, duos, opérateurs et maps, d'après tes parties et les stats publiques d'Ubisoft.
+- **Tracker** : ton profil et celui de n'importe quel joueur : rang, pic, KD, victoires, saisons, duos, opérateurs et maps, d'après tes parties et les stats publiques d'Ubisoft.
 - **Coach** : la map à bannir, l'endroit où tu meurs trop souvent, ton impact dans les manches.
-- **En jeu** : tableau de la partie avec Ctrl+X, dégâts infligés et reçus à la fin de chaque manche.
 - **Trophées** en 3D.
 
 Tout vient des fichiers « Match Replay » que le jeu écrit lui-même sur ton PC. R6 Cagoule ne touche ni au jeu, ni à sa mémoire, et n'installe aucun pilote.

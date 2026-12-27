@@ -32,7 +32,7 @@ const appeler = (p, nom, args) => p.evaluate((n, a) => window.__TAURI__.core.inv
 const lire = (a, nom) => { try { return JSON.parse(readFileSync(`${a.dossier}\\${nom}`, 'utf8')); } catch { return null; } };
 
 const PARTIES = 14, PROFIL = '11111111-2222-3333-4444-555555555555', CLIPS = 'C:\\Mes clips';
-const veut = { clips: true, clips_duree_s: 60, clips_auto: true, clips_auto_kills: [3, 4, 5], clips_dossier: CLIPS, tracker_r6: true, tableau_r6: true, degats_fin_manche: true };
+const veut = { clips: true, clips_duree_s: 60, clips_auto: true, clips_auto_kills: [3, 4, 5], clips_dossier: CLIPS };
 
 /** Ce que R6 Cagoule doit avoir repris */
 async function controler(p, quand, conflitVoulu) {

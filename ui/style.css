@@ -861,8 +861,6 @@ kbd { font: 600 12px/1 inherit; padding: 3px 7px; border-radius: 6px; background
 .r6-duo .ecart { font-size: 12px; text-align: right; color: var(--discret); }
 .r6-duo .ecart.plus { color: var(--vert); }
 .r6-duo .ecart.moins { color: var(--rouge); }
-.r6-active { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.r6-active small { display: block; margin-top: 2px; }
 
 /* Recherche rapide (Ctrl+K) */
 .btn-recherche { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 14px; padding: 9px 12px; border-radius: 10px; background: var(--fond); border: 1px solid var(--bordure); color: var(--discret); font: inherit; font-size: 13px; cursor: pointer; transition: border-color .2s, color .2s; }
@@ -1390,7 +1388,6 @@ button.r6-saison { cursor: pointer; } button.r6-saison:hover:not(:disabled) { ba
 .ac-vignette img { width: 22px; height: 22px; }
 .ac-session .ac-partie { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; } .ac-partie strong, .ac-partie small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ac-partie small { color: var(--discret); font-size: 12.5px; }
 .ac-session .tb-r6-partie > b { font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; } .ac-session .gagnee > b { color: var(--accent-clair); } .ac-session .perdue > b { color: var(--rouge); }
-.ac-suivi { margin-top: 10px; }
 @media (max-width: 1180px) { .ac-hero.sans-rang { grid-template-columns: minmax(0, 1fr); } }
 
 /* Tes duels : d'où viennent les tirs, et à quelle distance */

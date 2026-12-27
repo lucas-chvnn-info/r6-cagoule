@@ -24,7 +24,7 @@ jobs:
       - name: Tests Rust (sur un vrai Windows)
         run: cargo test --manifest-path src-tauri/Cargo.toml -- --nocapture
 
-  # L'app s'ouvre pour de vrai : chaque page et le tableau en jeu sont affichés et photographiés
+  # L'app s'ouvre pour de vrai : chaque page est affichée et photographiée
   essai:
     runs-on: windows-latest
     steps:

@@ -14,7 +14,7 @@ test('tableau des scores : deux équipes, les meilleurs d’abord, un seul MVP',
 });
 
 test('score d’un joueur recroisé', async () => {
-  const { sonScore } = await import('../ui/tableau-calculs.js');
+  const { sonScore } = await import('../ui/tracker.js');
   const p = { resultat: { scores: [{ profil: 'ab', kills: 9, morts: 4, assists: 2 }] } };
   assert.equal(sonScore(p, 'AB'), '9 / 4 / 2');
   assert.equal(sonScore(p, 'cd'), null);

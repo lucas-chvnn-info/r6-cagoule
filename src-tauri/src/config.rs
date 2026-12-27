@@ -9,17 +9,8 @@ use std::sync::Mutex;
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Reglages {
-    /// Fenêtre des dégâts à la fin de chaque manche de Rainbow Six Siege
-    pub degats_fin_manche: bool,
-    /// Tableau de la partie de Rainbow Six (seulement pendant le jeu), et sa touche : Ctrl+X au départ
-    pub tableau_r6: bool,
-    pub tableau_touche: Touche,
-    /// Deuxième touche : la même fenêtre, ouverte sur le tracker des joueurs (F7 au départ)
-    pub tracker_touche: Touche,
     /// Pseudo du compte Ubisoft connecté pour les rangs (les identifiants restent dans Windows)
     pub ubisoft_pseudo: Option<String>,
-    /// Tracker R6 : stats Ubisoft des joueurs (tableau, fiche, page Rainbow Six)
-    pub tracker_r6: bool,
     /// Serveur des stats Ubisoft (r6-api), utilisé sans compte Ubisoft perso
     pub tracker_serveur: String,
     pub maj_auto: bool,
@@ -69,12 +60,6 @@ pub struct Touche {
     pub nom: String,
 }
 
-impl Touche {
-    pub fn meme(&self, autre: &Touche) -> bool {
-        (self.modificateurs, self.vk) == (autre.modificateurs, autre.vk)
-    }
-}
-
 impl Default for Touche {
     fn default() -> Self {
         Self { modificateurs: 0, vk: 0x77, nom: "F8".into() }
@@ -83,7 +68,7 @@ impl Default for Touche {
 
 impl Default for Reglages {
     fn default() -> Self {
-        Self { degats_fin_manche: false, tableau_r6: false, tableau_touche: Touche { modificateurs: 2, vk: 0x58, nom: "Ctrl + X".into() }, tracker_touche: Touche { modificateurs: 0, vk: 0x76, nom: "F7".into() }, ubisoft_pseudo: None, tracker_r6: false, tracker_serveur: "https://r6.lucas-chvnn.ch".into(), maj_auto: true, assistant_fait: false, clips: false, autres_jeux: false, clips_duree_s: 30, clips_touche: Touche::default(), clips_auto: true, clips_auto_kills: vec![2, 3, 4, 5], rounds_video: false, rounds_go: 20, clips_dossier: None, clips_copies_go: 5, clips_qualite: "haute".into(), clips_ips: 60, partage_dossier: None, partage_url: None, partage_discord: None, discord_auto_kills: vec![], clips_sons: vec!["pc".into()], sauvegarde_code: None }
+        Self { ubisoft_pseudo: None, tracker_serveur: "https://r6.lucas-chvnn.ch".into(), maj_auto: true, assistant_fait: false, clips: false, autres_jeux: false, clips_duree_s: 30, clips_touche: Touche::default(), clips_auto: true, clips_auto_kills: vec![2, 3, 4, 5], rounds_video: false, rounds_go: 20, clips_dossier: None, clips_copies_go: 5, clips_qualite: "haute".into(), clips_ips: 60, partage_dossier: None, partage_url: None, partage_discord: None, discord_auto_kills: vec![], clips_sons: vec!["pc".into()], sauvegarde_code: None }
     }
 }
 

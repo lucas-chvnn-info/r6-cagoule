@@ -162,7 +162,7 @@ mod tests {
         let stock = Stockage::ouvrir(apres.clone());
         {
             let d = stock.donnees.lock().unwrap();
-            assert!(d.reglages.clips && d.reglages.tableau_r6 && d.reglages.autres_jeux);
+            assert!(d.reglages.clips && d.reglages.autres_jeux);
             assert_eq!(d.reglages.clips_duree_s, 60);
             assert_eq!(d.reglages.clips_dossier.as_deref(), Some("X:\\Clips"));
             assert!(d.reglages.sauvegarde_code.is_none());

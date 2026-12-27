@@ -1,4 +1,4 @@
-// Essai de la vraie app sur un vrai Windows (CI) : elle s'ouvre, chaque page s'affiche sans erreur, le tableau de la partie aussi.
+// Essai de la vraie app sur un vrai Windows (CI) : elle s'ouvre, chaque page s'affiche sans erreur, le pont de Deck Cagoule répond.
 // node scripts/essai-windows.mjs <exe> <dossier des captures>
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -15,8 +15,7 @@ const app = spawn(exe, [], {
   env: { ...process.env, R6_CAGOULE_ESSAI_PORT: String(PORT) },
   stdio: ['inherit', 'pipe', 'inherit'],
 });
-let sortieApp = '';
-app.stdout.on('data', (d) => { sortieApp += d; process.stdout.write(d); });
+app.stdout.on('data', (d) => process.stdout.write(d));
 let fini = false;
 app.on('exit', (c) => { if (!fini) { console.error(`L'app s'est fermée toute seule (code ${c})`); process.exit(1); } });
 
@@ -40,7 +39,7 @@ const suivre = (p, nom) => {
   p.on('console', (m) => { if (m.type() === 'error') erreurs.push(`${nom} (console) : ${m.text()}`); });
 };
 
-/** Le pont de Deck Cagoule : la partie affichée dans le tableau, le bouton Clip, et tout refusé sans jeton ou depuis une page web */
+/** Le pont de Deck Cagoule : la partie en cours, le bouton Clip, et tout refusé sans jeton ou depuis une page web */
 async function essaiPont() {
   const f = `${process.env.APPDATA}\\ch.lucas-chvnn.r6-cagoule\\pont.json`;
   const { port, jeton } = await jusqua('Adresse du pont', async () => existsSync(f) && JSON.parse(readFileSync(f, 'utf8')), 15000);
@@ -124,46 +123,13 @@ async function essaiRounds(p) {
 
 try {
   const nav = await jusqua('Interface', () => puppeteer.connect({ browserURL: `http://127.0.0.1:${PORT}`, defaultViewport: null }));
-  const trouver = (fichier) => async () => (await nav.pages()).find((p) => p.url().includes(fichier));
-
-  // Fenêtre de fin de manche : elle se ferme seule au bout de 20 s
-  const d = await jusqua('Fenêtre de fin de manche', trouver('degats.html'), 40000);
-  suivre(d, 'fin de manche');
-  mesures.fin_de_manche = await jusqua('Pages de fin de manche', () => d.evaluate(() => document.querySelectorAll('.page').length), 10000);
-  await pause(500);
-  await d.screenshot({ path: `${sortie}/00-fin-de-manche.png` });
-  if (mesures.fin_de_manche !== 3) erreurs.push('fenêtre de fin de manche incomplète');
-
-  // Tableau de la partie (Ctrl+X), ouvert au démarrage par l'essai
-  const t = await jusqua('Tableau', trouver('tableau.html'));
-  suivre(t, 'tableau');
-  await jusqua('Joueurs du tableau', () => t.evaluate(() => document.querySelectorAll('.joueur').length === 10));
-  await pause(1000);
-  ecran('00-tableau-ecran');
-  await t.screenshot({ path: `${sortie}/00-tableau.png` });
-  mesures.tableau = await t.evaluate(() => ({ taille: [innerWidth, innerHeight], mode: document.querySelector('.mode')?.textContent, soins: document.querySelectorAll('.soin').length, deborde: document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.joueur')].some((x) => x.scrollWidth > x.clientWidth + 1) }));
-  if (mesures.tableau.mode !== 'Classée solo/duo') erreurs.push('tableau : mode de jeu absent');
-  // Fiche d'un adversaire : ses manches s'affichent
-  await t.evaluate(() => document.querySelector('.joueur[data-pseudo="Essai_6"]').click());
-  await pause(700);
-  await t.screenshot({ path: `${sortie}/00-tableau-fiche.png` });
-  mesures.fiche = await t.evaluate(() => document.querySelectorAll('#fiche:not([hidden]) .ses-manches > div').length);
-  if (mesures.fiche !== 2) erreurs.push('tableau : fiche du joueur incomplète');
-
-  // Tracker en jeu : l'onglet, les 10 joueurs, puis retour au scoreboard
-  await t.evaluate(() => document.querySelector('[data-vue="tracker"]').click());
-  await pause(900);
-  await t.screenshot({ path: `${sortie}/00-tableau-tracker.png` });
-  mesures.tracker = await t.evaluate(async () => ({ joueurs: document.querySelectorAll('.suivi[data-pseudo]').length, vue: await window.__TAURI__.core.invoke('tableau_vue', { vue: null }) }));
-  if (mesures.tracker.joueurs !== 10 || mesures.tracker.vue !== 'tracker') erreurs.push('tableau : vue du tracker incomplète');
-
-  await essaiPont();
 
   // Tauri enlève « index.html » de l'adresse
   const p = await jusqua('Fenêtre principale', async () => (await nav.pages()).find((x) => /^https?:\/\/tauri\.localhost\/(index\.html)?([?#]|$)/.test(x.url())));
   suivre(p, 'app');
   await jusqua('Menu', () => p.evaluate(() => !!document.querySelector('button[data-page]') && document.querySelector('#splash')?.classList.contains('fini') !== false));
   mesures.ouverture_ms = Date.now() - debut;
+  await essaiPont();
   await pause(1500);
   await p.screenshot({ path: `${sortie}/01-premiere-ouverture.png` });
   await p.evaluate(() => document.querySelectorAll('.fenetre').forEach((f) => (f.hidden = true)));
@@ -186,10 +152,9 @@ try {
   mesures.messages = await p.evaluate(() => [...document.querySelectorAll('.toast, #toast')].map((t) => t.textContent.trim()).filter(Boolean));
   ecran('99-ecran');
   mesures.fenetre_ouverte = poids(10);
-  await jusqua('Fermeture du tableau', async () => !(await trouver('tableau.html')()), 40000);
-  // Clic molette : le tableau a pris le premier plan, puis l'a rendu
-  mesures.souris = sortieApp.match(/ESSAI souris (.*)/)?.[1] || 'absente';
-  if (!/prise=true rendue=true/.test(mesures.souris)) erreurs.push(`tableau : souris ${mesures.souris}`);
+  // Rien d'autre que la fenêtre principale : l'app n'affiche rien par-dessus le jeu
+  mesures.fenetres = (await nav.pages()).map((x) => x.url());
+  if (mesures.fenetres.length !== 1) erreurs.push(`fenêtres en trop : ${mesures.fenetres.join(' ')}`);
   // Fenêtre fermée : l'app reste près de l'horloge et ne doit presque rien prendre
   ps(`(Get-Process -Id ${app.pid}).CloseMainWindow()`);
   await pause(15000);

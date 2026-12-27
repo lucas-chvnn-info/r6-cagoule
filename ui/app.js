@@ -4,8 +4,7 @@ import { bilan, derniereSession, lundi, semaine, progresRang } from './accueil.j
 import { conseils } from './coach.js';
 import { fondMap, planDe } from './maps.js';
 import { ouvrirRounds } from './video-rounds.js';
-import { clipsDe, contreOperateurs, estMvp, filtrerParties, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series, parSite, nomSite } from './tracker.js';
-import { MODES, sonScore } from './tableau-calculs.js';
+import { MODES, sonScore, clipsDe, contreOperateurs, estMvp, filtrerParties, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series, parSite, nomSite } from './tracker.js';
 import { equipeHtml, placeEquipe } from './equipe.js';
 import { choisir, nomSaison, profilHtml, saisonEnCours, saisonsDe, saisonsHtml } from './profil.js';
 import { detailsCourts, genreClip, texteClip, parFrequence, parJour, partiesParJour } from './jours.js';
@@ -252,10 +251,9 @@ async function sauverReglages() {
   planifierSauvegarde();
 }
 
-const INTERRUPTEURS = { '#degats-fin-manche': 'degats_fin_manche', '#tableau-r6': 'tableau_r6', '#tracker-r6': 'tracker_r6', '#maj-auto': 'maj_auto', '#clips-auto': 'clips_auto', '#rounds-video': 'rounds_video' };
+const INTERRUPTEURS = { '#maj-auto': 'maj_auto', '#clips-auto': 'clips_auto', '#rounds-video': 'rounds_video' };
 function afficherReglages() {
   for (const [id, champ] of Object.entries(INTERRUPTEURS)) $(id).checked = reglages[champ];
-  afficherToucheTableau();
   afficherAutresJeux();
   afficherUbisoft();
   afficherSauvegarde();
@@ -266,7 +264,6 @@ for (const [id, champ] of Object.entries(INTERRUPTEURS))
     sauverReglages();
   });
 
-$('#degats-placer').addEventListener('click', () => invoke('degats_fenetre', { action: 'placer' }));
 
 /* ---------- Accueil ---------- */
 
@@ -345,10 +342,10 @@ function afficherEnregistreur() {
 $('#ac-enregistreur').addEventListener('click', () => ouvrirReglages('clips'));
 
 function afficherRang() {
-  const c = accueil.compte, zone = $('#ac-rang'), liste = saisonsDe(accueil.stats), coupe = !reglages.tracker_r6;
+  const c = accueil.compte, zone = $('#ac-rang'), liste = saisonsDe(accueil.stats);
   // Rien à montrer : la map et ta session prennent la place
-  $('.ac-hero').classList.toggle('sans-rang', coupe || !c);
-  if (coupe || !c) return void (zone.innerHTML = '');
+  $('.ac-hero').classList.toggle('sans-rang', !c);
+  if (!c) return void (zone.innerHTML = '');
   const { x, file, chiffres: r } = choisir(liste, accueil.vue);
   if (!x) {
     zone.innerHTML = `<div class="ac-anneau vide">${logoRang(0, 0, 54)}</div><strong class="ac-rang-nom">${esc(c.pseudo)}</strong><span class="discret">${accueil.statsLe ? "Stats indisponibles pour l'instant" : 'Chargement des stats…'}</span>`;
@@ -369,17 +366,10 @@ $('#ac-rang').addEventListener('click', (e) => {
   const f = e.target.closest('[data-file]');
   if (f) { accueil.vue = { file: f.dataset.file }; afficherRang(); }
 });
-function activerSuivi() {
-  Object.assign(reglages, { tracker_r6: true, tableau_r6: true, degats_fin_manche: true });
-  sauverReglages();
-  afficherReglages();
-  toast('Suivi Rainbow Six activé');
-}
-
 /** Stats Ubisoft du compte joué en dernier : au plus une demande toutes les 5 minutes */
 async function chargerRang(demande) {
   const c = accueil.compte;
-  if (!c || !reglages.tracker_r6 || (accueil.statsDe === c.profil && Date.now() - accueil.statsLe < 300000)) return;
+  if (!c || (accueil.statsDe === c.profil && Date.now() - accueil.statsLe < 300000)) return;
   if (accueil.statsDe !== c.profil) accueil.stats = null;
   accueil.statsDe = c.profil;
   const r = await invoke('r6_stats', { joueurs: [[c.profil, c.pseudo]] }).catch(() => null);
@@ -404,7 +394,7 @@ function afficherSession(replays = accueil.replays || new Set()) {
   const b = bilan(l);
   zone.innerHTML = `<h2>Dernière session</h2><span class="tb-etiquette">${quand(l.at(-1).date_ms)}</span>
     <div class="ac-score"><b class="gagnee">${b.gagnees}</b><i>–</i><b class="perdue">${b.perdues}</b>${b.kd != null ? `<span><b>${b.kd.toFixed(2)}</b><small>KD</small></span><span><b>${b.kills}</b><small>kills</small></span>` : ''}${pointsSession(l, accueil.ecarts || new Map()).map((x) => `<span><b class="${x.points < 0 ? 'perdue' : 'gagnee'}">${signe(x.points)}</b><small>${x.mode === 'flex' ? 'flex' : 'solo/duo'}</small></span>`).join('')}</div>
-    ${l.slice(0, 5).map((p) => lignePartie(p)).join('')}${reglages.tracker_r6 ? '' : '<button class="petit ac-suivi" id="ac-suivi" title="Rangs, KD et points de tes parties">Afficher mon rang</button>'}`;
+    ${l.slice(0, 5).map((p) => lignePartie(p)).join('')}`;
 }
 const heure = (ms) => new Date(ms).toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' });
 const signe = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}`;
@@ -416,7 +406,6 @@ function lignePartie(p) {
   return r.partiel ? `<div class="tb-r6-partie ${issue}">${contenu}</div>` : `<button class="tb-r6-partie ${issue}" data-detail="${esc(p.partie)}" title="Voir le détail">${contenu}</button>`;
 }
 $('#ac-session').addEventListener('click', (e) => {
-  if (e.target.closest('#ac-suivi')) { activerSuivi(); return chargerTableau(); }
   const b = e.target.closest('[data-detail]');
   if (!b) return;
   // Le tracker s'ouvre sur cette partie, dépliée
@@ -560,13 +549,10 @@ const trophees = { scene: null, etat: [], choisi: null };
 async function lireTrophees() {
   const clips = clipsListe.length ? clipsListe : accueil.clips.length ? accueil.clips : await invoke('clips_liste').catch(() => []);
   const parties = accueil.parties.length ? accueil.parties : await invoke('r6_session', { depuisMs: 0 }).catch(() => []);
-  let r6 = null;
-  if (reglages?.tracker_r6) {
-    const comptes = await invoke('r6_comptes').catch(() => []);
-    const lire = (cmd, rien) => Promise.all(comptes.map((c) => invoke(cmd, { profil: c.profil }).catch(() => rien)));
-    const [bilans, manches] = await Promise.all([lire('r6_bilan', null), lire('r6_lieux', [])]);
-    r6 = resumerR6(bilans, manches.flat()) || { gagnees: 0, kills: 0, maps: 0, operateurs: 0 };
-  }
+  const comptes = await invoke('r6_comptes').catch(() => []);
+  const lire = (cmd, rien) => Promise.all(comptes.map((c) => invoke(cmd, { profil: c.profil }).catch(() => rien)));
+  const [bilans, manches] = await Promise.all([lire('r6_bilan', null), lire('r6_lieux', [])]);
+  const r6 = resumerR6(bilans, manches.flat()) || { gagnees: 0, kills: 0, maps: 0, operateurs: 0 };
   const etat = calculer({ parties, clips, r6 });
   let vus = null;
   try { vus = JSON.parse(localStorage.getItem('trophees')); } catch {}
@@ -595,9 +581,9 @@ function choisirTrophee(id) {
   trophees.scene?.montrer(t);
   document.querySelectorAll('#tr-grille .tr-tuile').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === t.id));
   $('#tr-fiche').innerHTML = `<div class="p3-entre"><small class="tr-niveau n${t.niveau}">${t.niveau ? NIVEAUX[t.niveau - 1] : 'Pas encore gagné'}</small><h2>${esc(t.titre)}</h2><p class="discret">${esc(t.texte)}</p>
-    ${t.ferme ? '<p>Active le suivi Rainbow Six dans les réglages pour le débloquer.</p>' : `<p class="tr-valeur"><strong>${nombreTr(t.valeur)}</strong> ${esc(t.valeur < 2 ? t.unite.replace(/s$/, '') : t.unite)}</p>
+    <p class="tr-valeur"><strong>${nombreTr(t.valeur)}</strong> ${esc(t.valeur < 2 ? t.unite.replace(/s$/, '') : t.unite)}</p>
     <div class="tr-paliers">${t.paliers.map((p, i) => `<div class="n${i + 1}${t.niveau > i ? ' gagne' : ''}" title="${NIVEAUX[i]} : ${nombreTr(p)} ${esc(t.unite)}"><i style="--p:${t.niveau > i ? 100 : t.niveau === i ? Math.round(t.progres * 100) : 0}%"></i><span>${nombreTr(p)}</span></div>`).join('')}</div>
-    <p class="discret">${t.prochain == null ? 'Niveau maximum atteint.' : `Encore ${nombreTr(Math.max(0, t.prochain - t.valeur))} pour le niveau ${NIVEAUX[t.niveau]}.`}</p>`}</div>`;
+    <p class="discret">${t.prochain == null ? 'Niveau maximum atteint.' : `Encore ${nombreTr(Math.max(0, t.prochain - t.valeur))} pour le niveau ${NIVEAUX[t.niveau]}.`}</p></div>`;
 }
 async function chargerTrophees() {
   trophees.ouvert = true;
@@ -607,7 +593,7 @@ async function chargerTrophees() {
   // Les plus beaux d'abord, puis ceux qui sont les plus proches
   trophees.etat = etat.sort((a, b) => b.niveau - a.niveau || a.ferme - b.ferme || b.progres - a.progres);
   $('#tr-total').textContent = `${etat.reduce((n, t) => n + t.niveau, 0)} sur ${etat.length * NIVEAUX.length}`;
-  $('#tr-grille').innerHTML = etat.map((t) => `<button class="tr-tuile n${t.niveau}" data-id="${t.id}" aria-pressed="false"><img alt="" width="92" height="92" hidden><strong>${esc(t.titre)}</strong><small>${t.ferme ? 'Suivi R6 coupé' : t.prochain == null ? 'Niveau maximum' : `${nombreTr(t.valeur)} / ${nombreTr(t.prochain)}`}</small><i style="--p:${Math.round(t.progres * 100)}%"></i></button>`).join('');
+  $('#tr-grille').innerHTML = etat.map((t) => `<button class="tr-tuile n${t.niveau}" data-id="${t.id}" aria-pressed="false"><img alt="" width="92" height="92" hidden><strong>${esc(t.titre)}</strong><small>${t.prochain == null ? 'Niveau maximum' : `${nombreTr(t.valeur)} / ${nombreTr(t.prochain)}`}</small><i style="--p:${Math.round(t.progres * 100)}%"></i></button>`).join('');
   if (!trophees.scene) {
     try {
       const scene = await creerTrophees3d($('#tr-scene'), etat);
@@ -1108,9 +1094,8 @@ $('#clips-duree').addEventListener('click', (e) => {
 /** Touches utilisables seules (comme côté moteur) : F1–F24, Pause, Arrêt défil, Inser, Début, Fin, Page, pavé numérique */
 const toucheSeulePermise = (vk) => (vk >= 0x70 && vk <= 0x87) || [0x13, 0x91, 0x2d, 0x24, 0x23, 0x21, 0x22].includes(vk) || (vk >= 0x60 && vk <= 0x6f);
 
-/** Un bouton qui attend la prochaine touche : `valider(touche)` l'enregistre, `afficher()` remet son nom.
- *  `maintenir` : Tab et les boutons de côté de la souris sont permis (le tableau reste là tant qu'on appuie) */
-function choisirTouche(bouton, afficher, valider, maintenir = false) {
+/** Un bouton qui attend la prochaine touche : `valider(touche)` l'enregistre, `afficher()` remet son nom. */
+function choisirTouche(bouton, afficher, valider) {
   if (bouton.classList.contains('ecoute')) return;
   bouton.classList.add('ecoute');
   bouton.textContent = 'Appuie sur une touche…';
@@ -1120,13 +1105,7 @@ function choisirTouche(bouton, afficher, valider, maintenir = false) {
     bouton.classList.remove('ecoute');
     afficher();
   };
-  const ailleurs = async (ev) => {
-    if (maintenir && (ev.button === 3 || ev.button === 4)) {
-      ev.preventDefault();
-      finir();
-      await valider({ modificateurs: 0, vk: ev.button + 2, nom: `Souris ${ev.button + 1}` });
-      return afficher();
-    }
+  const ailleurs = (ev) => {
     if (!bouton.contains(ev.target)) finir();
   };
   const ecouter = async (ev) => {
@@ -1137,8 +1116,8 @@ function choisirTouche(bouton, afficher, valider, maintenir = false) {
     if (ev.key === 'Escape') return;
     const modificateurs = (ev.altKey ? 1 : 0) | (ev.ctrlKey ? 2 : 0) | (ev.shiftKey ? 4 : 0);
     const vk = ev.keyCode;
-    if (!modificateurs && !toucheSeulePermise(vk) && !(maintenir && vk === 9)) {
-      toast(maintenir ? 'Choisis Tab, une touche F1 à F12, un bouton de côté de la souris, ou une touche avec Ctrl, Alt ou Maj.' : 'Choisis une touche F1 à F12, ou une touche avec Ctrl, Alt ou Maj : une lettre seule bloquerait ta frappe.', 7000);
+    if (!modificateurs && !toucheSeulePermise(vk)) {
+      toast('Choisis une touche F1 à F12, ou une touche avec Ctrl, Alt ou Maj : une lettre seule bloquerait ta frappe.', 7000);
       return;
     }
     const nomTouche = ev.code.startsWith('Numpad') ? `Pavé ${ev.code.slice(6)}` : ev.key.length === 1 ? ev.key.toUpperCase() : ev.key;
@@ -1154,22 +1133,6 @@ $('#clips-touche').addEventListener('click', (e) =>
   choisirTouche(e.currentTarget, afficherClips, async (touche) => {
     if (await reglerClips({ touche })) toast(`Touche des clips : ${touche.nom}`);
   }));
-
-const aMaintenir = (t) => !t.modificateurs && [9, 5, 6].includes(t.vk);
-const toucheTableau = () => reglages?.tableau_touche?.nom || 'Ctrl + X';
-const afficherToucheTableau = () => {
-  $('#tableau-touche').textContent = toucheTableau();
-  $('#tracker-touche').textContent = reglages?.tracker_touche?.nom || 'F7';
-};
-for (const [id, champ, nom] of [['#tableau-touche', 'tableau_touche', 'scoreboard'], ['#tracker-touche', 'tracker_touche', 'tracker']])
-  $(id).addEventListener('click', (e) =>
-    choisirTouche(e.currentTarget, afficherToucheTableau, async (touche) => {
-      try {
-        await appel('tableau_regler', { touche, tracker: champ === 'tracker_touche' });
-        reglages[champ] = touche;
-        toast(`Touche du ${nom} en jeu : ${touche.nom}${aMaintenir(touche) ? ', à maintenir' : ''}`);
-      } catch { /* appel() a déjà dit pourquoi */ }
-    }, true));
 
 /** Vidéo des rounds : place choisie, place prise, et ce que ça représente */
 async function afficherRounds(debit) {
@@ -2127,7 +2090,7 @@ async function majConso() {
 
 /* ---------- Assistant de premier lancement ---------- */
 
-const assistant = { etape: 0, clips: true, auto: true, suivi: false, autres: false, demarrage: true, fini: false };
+const assistant = { etape: 0, clips: true, auto: true, autres: false, demarrage: true, fini: false };
 
 const ETAPES_ASSISTANT = [
   {
@@ -2141,7 +2104,6 @@ const ETAPES_ASSISTANT = [
       <div class="interrupteurs">
         ${bascule('clips', 'Enregistrer mes parties', `${esc(reglages.clips_touche?.nom || 'F8')} garde ce qui vient de se passer.`)}
         ${bascule('auto', 'Garder mes multi-kills tout seul', 'Les 3K, 4K et ACE deviennent des clips à la fin de la manche.')}
-        ${bascule('suivi', 'Suivre mes parties', `Rangs des joueurs, dégâts de fin de manche et tableau avec ${esc(toucheTableau())}.`)}
         ${bascule('autres', 'Enregistrer aussi mes autres jeux', '')}
         ${bascule('demarrage', 'Lancer avec Windows', 'Il reste discret : quelques Mo de mémoire.')}
       </div>`,
@@ -2165,7 +2127,7 @@ function afficherAssistant() {
 async function ouvrirAssistant() {
   Object.assign(assistant, { etape: 0, fini: false });
   // Relancé plus tard : on part des réglages actuels
-  if (reglages.assistant_fait) Object.assign(assistant, { clips: reglages.clips, auto: reglages.clips_auto, suivi: reglages.tracker_r6, autres: reglages.autres_jeux, demarrage: $('#demarrage-auto').checked });
+  if (reglages.assistant_fait) Object.assign(assistant, { clips: reglages.clips, auto: reglages.clips_auto, autres: reglages.autres_jeux, demarrage: $('#demarrage-auto').checked });
   $('#assistant').hidden = false;
   afficherAssistant();
 }
@@ -2216,8 +2178,7 @@ async function executerAssistant() {
     clipsEtat = await invoke('clips_etat');
   });
   await etape('Tes réglages', async () => {
-    const suivi = assistant.suivi;
-    Object.assign(reglages, { clips_auto: assistant.auto, tracker_r6: suivi, tableau_r6: suivi, degats_fin_manche: suivi, autres_jeux: assistant.autres });
+    Object.assign(reglages, { clips_auto: assistant.auto, autres_jeux: assistant.autres });
     await invoke('reglages_set', { reglages });
     const actif = assistant.clips && !!clipsEtat?.installe;
     await invoke('clips_regler', { actif, dureeS: reglages.clips_duree_s, touche: reglages.clips_touche });
@@ -2343,6 +2304,11 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.123.0': [
+    { icone: 'recherche', titre: 'Le tracker, seulement dans l\'app', texte: 'Ton profil, ton rang et la recherche de joueurs marchent tout de suite, sans rien activer.' },
+    { icone: 'jouer', titre: 'Plus rien par-dessus R6', texte: 'Le scoreboard, le tracker en jeu et la fenêtre des dégâts sont retirés, avec leurs touches : Ctrl + X, F7 et Tab sont rendues au jeu.' },
+    { icone: 'courbe', titre: 'Ton historique continue', texte: 'Tes parties, tes kills et tes dégâts sont toujours gardés après chaque manche, dans Tracker → Historique.' },
+  ],
   '1.122.0': [
     { icone: 'jouer', titre: 'La souris dans le tableau, même en plein écran', texte: 'Clic molette, puis passe la souris sur Scoreboard, Tracker ou un joueur : en plein écran, pas besoin de cliquer (R6 reçoit aussi tes clics). Un second clic molette rend la souris au jeu.' },
     { icone: 'cube', titre: 'La fenêtre des dégâts se déplace', texte: 'Réglages → Rainbow Six → Placer la fenêtre des dégâts. En jeu, ouvrir le scoreboard l\'enlève. Ses colonnes sont aussi remises d\'aplomb.' },
@@ -2918,19 +2884,6 @@ const datePartieR6 = (ms) => new Date(ms).toLocaleString('fr-CH', { day: 'numeri
 async function afficherProfilR6() {
   const c = r6.choisi;
   const message = $('#r6-message'), profil = $('#r6-profil');
-  // Suivi R6 désactivé (par défaut) : un bouton pour tout activer
-  if (!reglages.tracker_r6 && !reglages.tableau_r6 && !reglages.degats_fin_manche) {
-    viderTracker();
-    message.hidden = false;
-    message.innerHTML = `<div class="r6-active"><div><strong>Suivi Rainbow Six désactivé</strong>
-      <small class="discret">Dégâts de fin de manche, tableau en jeu, rangs et historique des joueurs.</small></div>
-      <button id="btn-r6-activer" class="principal">Activer</button></div>`;
-    $('#btn-r6-activer').addEventListener('click', () => {
-      activerSuivi();
-      afficherProfilR6();
-    });
-    return;
-  }
   if (!c) {
     viderTracker();
     message.hidden = false;
@@ -2952,21 +2905,18 @@ async function afficherProfilR6() {
   afficherDuosR6(c.moi, demande);
   // Stats Ubisoft
   let stats, note = '';
-  if (!reglages.tracker_r6) note = 'Le tracker est désactivé (Réglages → Rainbow Six).';
-  else {
-    profil.hidden = false;
-    profil.innerHTML = `<div class="r6-tete"><div><h2>${esc(c.pseudo)}</h2><small class="discret">Chargement des stats…</small></div></div>`;
-    try {
-      stats = (await invoke('r6_stats', { joueurs: [[c.profil, c.pseudo]] }))[c.profil.toLowerCase()];
-      if (stats === null) note = 'Aucune stat pour ce joueur (nom caché ?).';
-      else if (stats === undefined) note = 'Stats momentanément indisponibles (le service est chargé) : réessaie dans une minute.';
-    } catch (err) {
-      note = String(err);
-    }
+  profil.hidden = false;
+  profil.innerHTML = `<div class="r6-tete"><div><h2>${esc(c.pseudo)}</h2><small class="discret">Chargement des stats…</small></div></div>`;
+  try {
+    stats = (await invoke('r6_stats', { joueurs: [[c.profil, c.pseudo]] }))[c.profil.toLowerCase()];
+    if (stats === null) note = 'Aucune stat pour ce joueur (nom caché ?).';
+    else if (stats === undefined) note = 'Stats momentanément indisponibles (le service est chargé) : réessaie dans une minute.';
+  } catch (err) {
+    note = String(err);
   }
   if (demande !== r6.demande) return;
   const s = stats || null;
-  const gardees = reglages.tracker_r6 ? await invoke('r6_saisons', { profil: c.profil }).catch(() => []) : [];
+  const gardees = await invoke('r6_saisons', { profil: c.profil }).catch(() => []);
   if (demande !== r6.demande) return;
   Object.assign(r6, { stats: s, note, sousTitre: c.moi ? 'Ton compte' : parties.length ? `Croisé ${parties.length} fois` : 'Jamais croisé', liste: saisonsDe(s, gardees), dessous: '' });
   // Un autre joueur : votre bilan, puis ses chiffres face aux tiens
@@ -3478,7 +3428,6 @@ async function afficherDuosR6(moi, demande) {
 }
 /** Classement avec tes coéquipiers les plus fréquents (stats de la saison) */
 async function afficherPotes(duos, demande) {
-  if (!reglages.tracker_r6) return;
   const moi = r6.choisi, l = [...duos].sort((a, b) => b.parties - a.parties).slice(0, 7);
   const stats = await invoke('r6_stats', { joueurs: [moi, ...l].map((j) => [j.profil, j.pseudo]) }).catch(() => ({}));
   if (demande !== r6.demande) return;
@@ -3766,7 +3715,7 @@ async function restaurerSauvegarde({ assistant: depuisAssistant = false, code = 
       await lireVignettes();
     }
     afficherReglages();
-    if (depuisAssistant) Object.assign(assistant, { clips: reglages.clips, auto: reglages.clips_auto, suivi: reglages.tracker_r6, autres: reglages.autres_jeux });
+    if (depuisAssistant) Object.assign(assistant, { clips: reglages.clips, auto: reglages.clips_auto, autres: reglages.autres_jeux });
     toast('Réglages récupérés');
   } catch (err) {
     toast(String(err), 7000);
@@ -3803,7 +3752,7 @@ const MOTS_PAGES = {
   r6: 'rainbow six siege tracker rang ranked kd duo stats degats coach carte chaleur replay historique parties manche match map video rounds joueur',
   clips: 'video enregistrer medal replay montage partage discord touche f8 best of',
   trophees: 'succes medailles recompenses objectifs',
-  reglages: 'parametres options sauvegarde code mise a jour demarrage windows ubisoft ctrl+x touche raccourci tableau tracker en jeu',
+  reglages: 'parametres options sauvegarde code mise a jour demarrage windows ubisoft touche raccourci',
 };
 // Index des éléments fixes de l'interface, pris avant que les listes dynamiques ne se remplissent
 const indexFixe = [];
