@@ -27,9 +27,6 @@ pub struct Reglages {
     pub clips_auto: bool,
     /// Nombres de kills qui déclenchent un clip automatique (2, 3, 4 ; 5 = ACE ; 1 = exploits : flick ou tir parfait)
     pub clips_auto_kills: Vec<u8>,
-    /// Garder la vidéo de chaque manche de R6 ; place au plus, en Go
-    pub rounds_video: bool,
-    pub rounds_go: u32,
     /// Dossier des clips choisi (dossier réseau possible), sinon Vidéos\FPS Cagoule
     pub clips_dossier: Option<String>,
     /// Copies des clips sur ce PC quand leur dossier est sur un serveur : place au plus (Go), 0 = aucune
@@ -68,7 +65,7 @@ impl Default for Touche {
 
 impl Default for Reglages {
     fn default() -> Self {
-        Self { ubisoft_pseudo: None, tracker_serveur: "https://r6.lucas-chvnn.ch".into(), maj_auto: true, assistant_fait: false, clips: false, autres_jeux: false, clips_duree_s: 30, clips_touche: Touche::default(), clips_auto: true, clips_auto_kills: vec![2, 3, 4, 5], rounds_video: false, rounds_go: 20, clips_dossier: None, clips_copies_go: 5, clips_qualite: "haute".into(), clips_ips: 60, partage_dossier: None, partage_url: None, partage_discord: None, discord_auto_kills: vec![], clips_sons: vec!["pc".into()], sauvegarde_code: None }
+        Self { ubisoft_pseudo: None, tracker_serveur: "https://r6.lucas-chvnn.ch".into(), maj_auto: true, assistant_fait: false, clips: false, autres_jeux: false, clips_duree_s: 30, clips_touche: Touche::default(), clips_auto: true, clips_auto_kills: vec![2, 3, 4, 5], clips_dossier: None, clips_copies_go: 5, clips_qualite: "haute".into(), clips_ips: 60, partage_dossier: None, partage_url: None, partage_discord: None, discord_auto_kills: vec![], clips_sons: vec!["pc".into()], sauvegarde_code: None }
     }
 }
 

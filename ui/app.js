@@ -3,7 +3,6 @@ import { resumerSemaine, dessinerSemaineCarte } from './carte-semaine.js';
 import { bilan, derniereSession, lundi, semaine, progresRang } from './accueil.js';
 import { conseils } from './coach.js';
 import { fondMap, planDe } from './maps.js';
-import { ouvrirRounds } from './video-rounds.js';
 import { MODES, sonScore, clipsDe, contreOperateurs, estMvp, filtrerParties, duMode, gains, pointsSession, parClassement, pointsDuMode, bilanDe, calendrier, classement, comparer as comparerJoueurs, courbePoints, dansPeriode, face, fiche, joueEn, manchesJouees, parMoment, prochainRang, progression, rivaux, records, series, parSite, nomSite } from './tracker.js';
 import { equipeHtml, placeEquipe } from './equipe.js';
 import { choisir, nomSaison, profilHtml, saisonEnCours, saisonsDe, saisonsHtml } from './profil.js';
@@ -251,7 +250,7 @@ async function sauverReglages() {
   planifierSauvegarde();
 }
 
-const INTERRUPTEURS = { '#maj-auto': 'maj_auto', '#clips-auto': 'clips_auto', '#rounds-video': 'rounds_video' };
+const INTERRUPTEURS = { '#maj-auto': 'maj_auto', '#clips-auto': 'clips_auto' };
 function afficherReglages() {
   for (const [id, champ] of Object.entries(INTERRUPTEURS)) $(id).checked = reglages[champ];
   afficherAutresJeux();
@@ -719,7 +718,6 @@ function afficherReglagesClips() {
   const debit = { standard: 12, haute: 20, ultra: 40 }[reglages.clips_qualite] || 20;
   $('#clips-poids').textContent = `≈ ${Math.round((debit * 60) / 8 + 1)} Mo par minute`;
   document.querySelectorAll('#clips-kills button').forEach((b) => b.classList.toggle('actif', (reglages.clips_auto_kills || []).includes(Number(b.dataset.kills))));
-  afficherRounds(debit);
   const sons = (reglages.clips_sons || ['pc']).filter((s) => s !== 'discord');
   document.querySelectorAll('#clips-sons button').forEach((b) => b.classList.toggle('actif', sons.includes(b.dataset.son)));
   $('#clips-sons-aide').textContent = sons.length > 1 ? 'Jeu et micro sur deux pistes : volumes réglables dans l\'éditeur' : sons.length ? 'Discord est compris dans le son du jeu' : 'Clips sans son';
@@ -1133,26 +1131,6 @@ $('#clips-touche').addEventListener('click', (e) =>
   choisirTouche(e.currentTarget, afficherClips, async (touche) => {
     if (await reglerClips({ touche })) toast(`Touche des clips : ${touche.nom}`);
   }));
-
-/** Vidéo des rounds : place choisie, place prise, et ce que ça représente */
-async function afficherRounds(debit) {
-  const oui = !!reglages.rounds_video, go = reglages.rounds_go || 20;
-  $('#rounds-video').checked = oui;
-  $('#rounds-place').hidden = !oui;
-  document.querySelectorAll('#rounds-go button').forEach((b) => b.classList.toggle('actif', Number(b.dataset.go) === go));
-  $('#rounds-aide').textContent = oui ? `≈ ${Math.round((go * 1024) / ((debit * 210) / 8))} rounds` : '';
-  if (!oui) return;
-  const [n, octets] = await invoke('r6_videos_place').catch(() => null) || [0, 0];
-  if (n) $('#rounds-aide').textContent += ` · ${n} gardé${n > 1 ? 's' : ''} (${(octets / 2 ** 30).toFixed(1).replace('.', ',')} Go)`;
-}
-$('#rounds-video').addEventListener('change', () => { afficherClips(); if (reglages.rounds_video && clipsEtat?.enregistrement) toast('Tes rounds seront gardés dès ta prochaine partie.'); });
-$('#rounds-go').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-go]');
-  if (!b) return;
-  reglages.rounds_go = Number(b.dataset.go);
-  sauverReglages();
-  afficherClips();
-});
 
 $('#clips-copies-go').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-go]');
@@ -2304,6 +2282,9 @@ const ICONES_NOUVEAUTES = {
 
 // Par version, les plus récentes d'abord : { icone, titre, texte }
 const NOUVEAUTES = {
+  '1.125.0': [
+    { icone: 'jouer', titre: 'Plus de vidéos de manches entières', texte: 'Elles prenaient des dizaines de Go sur ton PC. L\'app n\'en enregistre plus ; tes clips, tes stats et ton historique ne changent pas.' },
+  ],
   '1.124.0': [
     { icone: 'jouer', titre: 'Les clips s\'arrêtent à ta mort', texte: 'Un clip automatique se coupe 5 secondes après ta mort, au lieu de continuer sur tes coéquipiers jusqu\'à la fin de la manche. Si tu survis, il va jusqu\'au bout.' },
   ],
@@ -3157,12 +3138,10 @@ async function afficherHistorique(c, demande) {
   verifierVide();
   if (histo.hidden) return;
   const tour = (tk.tour = (tk.tour || 0) + 1);
-  const videos = (tk.videos = await invoke('r6_videos').catch(() => ({})));
   if (tk.ouverte && !clipsListe.length) tk.clipsTous = await invoke('clips_liste').then(avecImages).catch(() => []);
   // Compte changé, ou filtre changé entre-temps (frappe rapide) : l'affichage suivant s'en charge
   if (demande !== r6.demande || tour !== tk.tour) return;
   const ecarts = c.moi ? gains(tk.toutes, tk.points || []) : new Map(), points = (p) => { const e = ecarts.get(p.partie); return e ? ` <small class="tk-gain ${e > 0 ? 'plus' : 'moins'}" title="Points classés">${e > 0 ? '+' : '−'}${Math.abs(e)}</small>` : ''; };
-  const boutonVideo = (p) => (videos[p.partie] ? `<button class="petit r6-video" data-rounds="${esc(p.partie)}" data-titre="${esc(`${p.map || 'Rainbow Six'} · ${datePartieR6(p.date_ms)}`)}" title="Revoir tes rounds en vidéo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-3v9l-5-3"/></svg></button>` : '');
   const ligne = (p) => {
     const r = p.resultat;
     const date = `<span class="discret">${new Date(p.date_ms).toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' })}</span>`;
@@ -3175,14 +3154,14 @@ async function afficherHistorique(c, demande) {
       const ouverte = p.partie === tk.ouverte;
       return `<div class="r6-partie ${issue}" data-detail="${esc(p.partie)}" title="Voir le détail"><button class="tk-ouvrir" aria-expanded="${ouverte}" aria-label="Détail de la partie">${date}</button>${carte}
         <b>${r ? `${r.nous} – ${r.eux}` : ''}${points(p)}</b><span>${complet ? `${r.kills} / ${r.morts} / ${r.assists}${mvpHtml(p)}` : ''}</span>
-        <span>${complet ? r.degats + ' dégâts' : ''}</span><span class="r6-ops">${ops}</span>${boutonVideo(p)}</div>${ouverte ? `<div class="tk-detail">${detailPartie(p, tk.lieux.filter((m) => m.partie === p.partie))}${clipsHtml(p)}</div>` : ''}`;
+        <span>${complet ? r.degats + ' dégâts' : ''}</span><span class="r6-ops">${ops}</span></div>${ouverte ? `<div class="tk-detail">${detailPartie(p, tk.lieux.filter((m) => m.partie === p.partie))}${clipsHtml(p)}</div>` : ''}`;
     }
     const lui = p.joueurs.find((j) => j.profil === c.profil.toLowerCase());
     const issue = !p.resultat ? '' : p.resultat.nous > p.resultat.eux ? 'gagnee' : p.resultat.nous < p.resultat.eux ? 'perdue' : '';
     // Son score a été gardé : la partie s'ouvre comme les tiennes
     const sien = p.resultat?.scores?.find((s) => s.profil === c.profil.toLowerCase()), ouverte = !!sien && p.partie === tk.ouverte;
     return `<div class="r6-partie ${issue}"${sien ? ` data-detail="${esc(p.partie)}" title="Voir le détail"` : ''}>${sien ? `<button class="tk-ouvrir" aria-expanded="${ouverte}" aria-label="Détail de la partie">${date}</button>` : date}${carte}<b>${lui?.avec ? 'Avec toi' : 'Contre toi'}</b>
-      <span>${p.resultat ? `${p.resultat.nous} – ${p.resultat.eux}` : ''}</span>${sien ? `<span title="Ses kills / morts / assists">${sonScore(p, c.profil)}</span><span class="r6-ops">${sien.ops.slice(-3).map((o) => icone(o)).join('')}</span>` : `<span class="discret">sur ${esc(p.moi_pseudo)}</span><span></span>`}${boutonVideo(p)}</div>${ouverte ? `<div class="tk-detail">${detailPartie(p, tk.lieux.filter((m) => m.partie === p.partie))}${clipsHtml(p)}</div>` : ''}`;
+      <span>${p.resultat ? `${p.resultat.nous} – ${p.resultat.eux}` : ''}</span>${sien ? `<span title="Ses kills / morts / assists">${sonScore(p, c.profil)}</span><span class="r6-ops">${sien.ops.slice(-3).map((o) => icone(o)).join('')}</span>` : `<span class="discret">sur ${esc(p.moi_pseudo)}</span><span></span>`}</div>${ouverte ? `<div class="tk-detail">${detailPartie(p, tk.lieux.filter((m) => m.partie === p.partie))}${clipsHtml(p)}</div>` : ''}`;
   };
   // Le bilan d'un jour compte toutes ses parties, même celles sous « Voir plus »
   const vues = new Set(parties), jours = partiesParJour(toutes, ecarts).filter((j) => j.parties.some((p) => vues.has(p)));
@@ -3215,22 +3194,14 @@ $('#tk-filtre-map').addEventListener('change', (e) => filtrerHistorique({ map: e
 $('#tk-filtre-joueur').addEventListener('input', (e) => filtrerHistorique({ joueur: e.target.value }));
 
 $('#r6-historique').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-rounds]'), joueur = e.target.closest('[data-joueur]'), partie = e.target.closest('[data-detail]'), clip = tk.clips?.[e.target.closest('[data-clip]')?.dataset.clip];
+  const joueur = e.target.closest('[data-joueur]'), partie = e.target.closest('[data-detail]'), clip = tk.clips?.[e.target.closest('[data-clip]')?.dataset.clip];
   if (clip) { allerA('clips'); return ouvrirEditeur(clip); }
-  if (b) return revoirRounds(b.dataset.rounds, b.dataset.titre);
   if (joueur) { choisirJoueurR6(joueur.dataset.joueur, joueur.dataset.nom); return $('#r6-tracker').scrollIntoView(); }
   if (e.target.closest('[data-plus]')) tk.vues += 40;
   else if (partie) tk.ouverte = tk.ouverte === partie.dataset.detail ? '' : partie.dataset.detail;
   else return;
   afficherHistorique(r6.choisi, r6.demande).then(() => partie && document.querySelector(`[data-detail="${CSS.escape(partie.dataset.detail)}"] .tk-ouvrir`)?.focus());
 });
-
-/** Les rounds d'une partie, en vraie vidéo (réglage « Garder mes rounds ») */
-function revoirRounds(partie, titre) {
-  const manches = tk.videos?.[partie];
-  if (!manches?.length) return toast("Ces vidéos n'ont pas été gardées.");
-  ouvrirRounds({ titre, manches, source: async (manche) => { const v = await invoke('r6_video', { partie, manche }); return v && window.__TAURI__.core.convertFileSrc(v.chemin); } });
-}
 
 // Conseils du coach : un clic mène à la map concernée dans la carte de chaleur
 let coachListe = [];

@@ -252,8 +252,6 @@ fn autoriser_dossiers_clips(app: &AppHandle) {
     for d in clips::dossiers_clips(&e.stock) {
         let _ = app.asset_protocol_scope().allow_directory(&d, true);
     }
-    let _ = std::fs::create_dir_all(rounds::racine(&e.stock));
-    let _ = app.asset_protocol_scope().allow_directory(rounds::racine(&e.stock), true);
     let _ = std::fs::create_dir_all(copies::dossier(&e.stock));
     let _ = app.asset_protocol_scope().allow_directory(copies::dossier(&e.stock), false);
     // Miniatures de la galerie, lues comme des images
@@ -395,24 +393,6 @@ fn r6_replays(app: AppHandle) -> Vec<String> {
 #[tauri::command(async)]
 fn r6_partie_lue(app: AppHandle, partie: String) -> Option<serde_json::Value> {
     jeux::partie_lue(&etat(&app), &partie)
-}
-
-/// Vidéos de rounds gardées : partie → manches
-#[tauri::command(async)]
-fn r6_videos(app: AppHandle) -> std::collections::BTreeMap<String, Vec<u32>> {
-    rounds::videos_gardees(&rounds::racine(&etat(&app).stock))
-}
-
-/// Vidéo gardée d'une manche : { chemin, origine, pauses, duree }, ou rien
-#[tauri::command(async)]
-fn r6_video(app: AppHandle, partie: String, manche: u32) -> Option<serde_json::Value> {
-    rounds::video(&rounds::racine(&etat(&app).stock), &partie, manche)
-}
-
-/// Place prise par les vidéos des rounds : (nombre, octets)
-#[tauri::command(async)]
-fn r6_videos_place(app: AppHandle) -> (usize, u64) {
-    rounds::place_prise(&rounds::racine(&etat(&app).stock))
 }
 
 /// Sauvegarde des réglages : `id` = empreinte du code (64 hex), `donnees` = réglages chiffrés dans l'interface (base64)
@@ -981,9 +961,6 @@ fn main() {
             r6_session,
             r6_replays,
             r6_partie_lue,
-            r6_videos,
-            r6_video,
-            r6_videos_place,
             sauvegarde_envoyer,
             sauvegarde_lire,
             r6_duos,

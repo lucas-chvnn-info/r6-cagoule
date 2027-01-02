@@ -695,38 +695,14 @@ pub fn garder_manches(app: &AppHandle) {
     }
 }
 
-/// Vidéo d'une manche entière, prise dans le tampon de l'enregistreur et calée sur le chrono
-fn garder_video(etat: &Etat, tampon: &std::path::Path, partie: &str, manche: &crate::replays_r6::Manche, modifie: SystemTime) {
-    use crate::replays_r6::{instant, reel};
-    let (racine, go) = (crate::rounds::racine(&etat.stock), etat.stock.donnees.lock().unwrap().reglages.rounds_go.clamp(5, 500) as u64);
-    let (Some(debut), Some(fin)) = (instant(manche, 0.0, modifie), instant(manche, 0.0, modifie).and_then(|d| d.checked_add(Duration::from_secs_f64(reel(manche, manche.ecoule_fin as f64) + 4.0)))) else { return };
-    let Some(sortie) = crate::rounds::chemin_video(&racine, partie, manche.manche) else { return };
-    // Jamais au point de remplir le disque
-    if crate::clips::place_libre(&racine).is_some_and(|l| l < 15 << 30) {
-        return crate::clips::noter(&etat.stock, "Vidéo du round non gardée : moins de 15 Go libres sur le disque");
-    }
-    match crate::clips::sauver_manche(&etat.stock, tampon, debut, fin, &sortie) {
-        Ok(s) => {
-            let Some((origine, cale)) = caler_clip(&etat.stock, &s.chemin, manche, modifie, s.debut, s.duree) else { return };
-            crate::rounds::noter_video(&racine, partie, manche.manche, origine, &manche.pauses, s.duree, cale);
-            let retirees = crate::rounds::menage(&racine, go << 30);
-            crate::clips::noter(&etat.stock, &format!("Manche {} : vidéo du round gardée ({:.0} s){}", manche.manche, s.duree, if retirees > 0 { format!(", {retirees} ancienne(s) retirée(s)") } else { String::new() }));
-        }
-        Err(e) => crate::clips::noter(&etat.stock, &format!("Manche {} : vidéo du round non gardée ({e})", manche.manche)),
-    }
-}
-
 /// Fins de manche dans R6 : le replay (.rec) de chaque manche est lu pour l'historique du tracker et les clips
 /// automatiques (2 kills ou plus du joueur donnent un clip « 3K · Ace · Clubhouse » qui part 15 s avant le premier kill)
 fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
-    let (clips_auto, rounds) = {
-        let r = &etat.stock.donnees.lock().unwrap().reglages;
-        (r.clips_auto, r.rounds_video)
-    };
+    let clips_auto = etat.stock.donnees.lock().unwrap().reglages.clips_auto;
     let infos = {
         let session = etat.session.lock().unwrap();
         session.as_ref().filter(|s| est_exe_r6(&s.exe)).map(|s| {
-            (s.debut_systeme, s.replays_vus.clone(), s.enregistreur.as_ref().filter(|_| clips_auto || rounds).map(|e| (e.dossier.clone(), e.jeu.clone())))
+            (s.debut_systeme, s.replays_vus.clone(), s.enregistreur.as_ref().filter(|_| clips_auto).map(|e| (e.dossier.clone(), e.jeu.clone())))
         })
     };
     let Some((depuis, vus, enregistrement)) = infos else { return };
@@ -849,14 +825,6 @@ fn surveiller_replays(app: &AppHandle, etat: &Etat, pid: u32) {
                     crate::clips::ecrire_fiche_r6(&etat.stock, &clip, &fiche_r6(&manche, bilan().as_ref(), calage, secondes));
                     ranger_vue(&clip);
                 }
-            }
-            // Le clip d'abord (il est attendu), puis la vidéo du round
-            let _round = Apres(rounds.then(|| {
-                let (app, tampon, partie, manche) = (app.clone(), tampon.clone(), partie_dossier.clone(), manche.clone());
-                move || garder_video(&app.state::<Arc<Etat>>(), &tampon, &partie, &manche, modifie)
-            }));
-            if !clips_auto {
-                return;
             }
             // Seulement les multi-kills choisis (2K, 3K, 4K, ACE) ; 1 : les exploits, même avec un seul kill
             let kills = manche.mes_kills().len().min(5) as u8;

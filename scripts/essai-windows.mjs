@@ -70,10 +70,10 @@ async function essaiPont() {
   if (refus.join() !== '401,403,404,400') erreurs.push(`pont : refus ${refus}`);
 }
 
-/** Une partie gardée sur Bank : son plan sur l'accueil, puis un round revu en vidéo */
+/** Une partie gardée sur Bank : son plan sur l'accueil */
 async function essaiRounds(p) {
   const partie = 'Match-2026-12-01_20-00-00-1', dossier = `${process.env.APPDATA}\\ch.lucas-chvnn.r6-cagoule\\rounds\\${partie}`, m = (mesures.rounds = {});
-  const appeler = (nom, a) => p.evaluate((n, x) => window.__TAURI__.core.invoke(n, x), nom, a), clic = (q) => p.evaluate((x) => document.querySelector(x).click(), q);
+  const clic = (q) => p.evaluate((x) => document.querySelector(x).click(), q);
   mkdirSync(dossier, { recursive: true });
   writeFileSync(`${dossier}\\R01.json`, JSON.stringify({ v: 2, map: 'Bank', manche: 1, joueurs: [], morts: [] }));
   writeFileSync(`${dossier}\\partie.json`, JSON.stringify({ mode: 'flex', manches: 1, nous: 4, eux: 1, operateur: 'Ash', map: 'Bank' }));
@@ -86,39 +86,6 @@ async function essaiRounds(p) {
   }), 20000);
   await pause(1000);
   await p.screenshot({ path: `${sortie}/20-plan-accueil.png` });
-  // Vidéo d'essai de 3 s, faite par la fenêtre et rangée comme un round
-  const film = await p.evaluate(async () => {
-    const type = 'video/mp4;codecs=avc1.42E01E';
-    if (!MediaRecorder.isTypeSupported(type)) return null;
-    const c = Object.assign(document.createElement('canvas'), { width: 640, height: 360 }), x = c.getContext('2d'), r = new MediaRecorder(c.captureStream(30), { mimeType: type }), l = [];
-    r.ondataavailable = (e) => l.push(e.data);
-    const fin = new Promise((ok) => (r.onstop = ok));
-    let n = 0;
-    const image = setInterval(() => { x.fillStyle = `hsl(${(n += 6)} 70% 50%)`; x.fillRect(0, 0, 640, 360); }, 33);
-    r.start();
-    await new Promise((ok) => setTimeout(ok, 3000));
-    r.stop();
-    await fin;
-    clearInterval(image);
-    const o = new Uint8Array(await new Blob(l).arrayBuffer());
-    let t = '';
-    for (const b of o) t += String.fromCharCode(b);
-    return btoa(t);
-  });
-  if (!film) return erreurs.push('vidéo : pas de MP4 sur Windows');
-  writeFileSync(`${dossier}\\R01.mp4`, Buffer.from(film, 'base64'));
-  writeFileSync(`${dossier}\\R01.video.json`, JSON.stringify({ origine: 58, pauses: [[45, 1]], duree: 3, cale: true }));
-  m.place = await appeler('r6_videos_place');
-  m.gardees = await appeler('r6_videos');
-  if (m.gardees[partie]?.join() !== '1') erreurs.push('vidéo du round introuvable');
-  await p.evaluate(async (partie) => {
-    const { ouvrirRounds } = await import('./video-rounds.js');
-    ouvrirRounds({ titre: 'Bank', manches: [1], source: async (manche) => window.__TAURI__.core.convertFileSrc((await window.__TAURI__.core.invoke('r6_video', { partie, manche })).chemin) });
-  }, partie);
-  m.video = await jusqua('Vidéo du round', () => p.evaluate(() => { const v = document.querySelector('.vr video'); return !v.hidden && v.readyState >= 2 && v.currentTime > 0 && { taille: [v.videoWidth, v.videoHeight], t: v.currentTime }; }), 15000);
-  await p.screenshot({ path: `${sortie}/21-video-du-round.png` });
-  await clic('.vr-fermer');
-  if (await p.evaluate(() => !!document.querySelector('.vr'))) erreurs.push('lecteur des rounds : ne se ferme pas');
 }
 
 try {
